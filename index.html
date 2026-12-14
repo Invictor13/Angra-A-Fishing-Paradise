@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Angra Fishing Paradise — Bonfim</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./styles/game.css">
+    <script defer src="./play/game.js"></script>
+  </head>
+  <body>
+    <main class="game" aria-label="Angra Fishing Paradise">
+      <canvas id="viewport" tabindex="-1" aria-label="Visão em primeira pessoa"></canvas>
+
+      <section id="menu" class="menubar" aria-labelledby="menu-title">
+        <div class="menu-content">
+          <h1 id="menu-title">Angra <em>Fishing<br>Paradise</em></h1>
+          <div class="menu-actions">
+            <button id="play" disabled>Carregando…</button>
+            <button id="overfly" class="secondary-button" disabled>Sobrevoar</button>
+            <button id="fps-test" class="secondary-button" disabled>Teste de FPS</button>
+          </div>
+          <button id="reef-open" class="reef-link" disabled>Comparar recife ↗</button>
+          <p id="load-error"  role="alert" hidden></p>
+        </div>
+      </section>
+      <section id="reef-review" hidden aria-label="Comparação do recife">
+        <button id="reef-before" aria-pressed="false">Antes</button>
+        <button id="reef-after" aria-pressed="true">Depois</button>
+        <button id="reef-close">Voltar</button>
+      </section>
+      <section id="fps-report"  class="fps-report" hidden aria-label="Medição de desempenho">
+        <pre id="fps-results"></pre>
+        <button id="fps-close" class="secondary-button">Voltar ao menu</button>
+      </section>
+      <dialog id="fishing-journal" class="fishing-journal" aria-labelledby="journal-title">
+        <header class="log-title">
+          <div><small>ANGRA · BONFIM</small><h2 id="journal-title">Caderno de bordo</h2></div>
+          <form method="dialog"><button id="journal-close" aria-label="Fechar">×</button></form>
+        </header>
+        <div class="log-level"><strong id="rank"></strong><progress id="log-progress" max="30"></progress><small id="xp"></small></div>
+        <nav id="log-nav" aria-label="Caderno">
+          <button data-page="inventory">Inventário</button><button data-page="species">Espécies</button>
+          <button data-page="upgrades">Mergulho</button><button data-page="album">Álbum</button>
+        </nav>
+        <section id="inventory" data-sheet>
+        <details id="sea-clock">
+          <summary><time id="clock-face"></time> <span id="clock-sky"></span><small>Hora e clima</small></summary>
+          <input type="range" aria-label="Minuto do dia" min="0" max="1439" id="clock-minute">
+          <label><input type="checkbox" id="clock-lock"> Manter esta hora</label>
+          <label>Clima<select id="climate"><option value="Auto">Automático</option></select></label>
+          <label>Mar<select id="sea-state"><option value="-1">Seguir o clima</option><option value="0">Calmo</option><option value="0.35">Brando</option><option value="0.68">Ondulado</option><option value="1">Agitado</option></select></label>
+          <button id="clock-auto">Retomar ciclos naturais</button>
+        </details>
+        <fieldset id="tackle">
+          <legend>Equipamento</legend>
+          <label>Isca<select id="bait"></select></label>
+          <label>Linha<select id="line"></select></label>
+          <label>Molinete<select id="reel"></select></label>
+          <small id="tackle-hint"></small>
+        </fieldset>
+          <h3 id="stock-title"></h3><div id="stock"></div>
+          <small>Soltar um peixe preserva seus recordes e XP.</small>
+        </section>
+        <section id="species" data-sheet hidden>
+          <div class="log-row"><label for="specimen" id="catalog"></label><select id="specimen"></select></div>
+          <canvas id="model-view" tabindex="0" aria-label="Modelo 3D. Arraste ou use as setas para girar."></canvas>
+          <small>Arraste ou use as setas para girar</small><div id="specimen-info"></div>
+        </section>
+        <section id="upgrades" data-sheet hidden>
+          <h3 id="points"></h3><div id="mods"></div>
+          <small>30 XP por nível · Captura +10 XP, espécie inédita +10 ou mais, local novo +5 e cada uma das primeiras dez fotos +3.</small>
+          <h3>Locais descobertos</h3><p id="journal-habitats"></p>
+        </section>
+        <section id="album" data-sheet hidden>
+          <div class="log-row"><h3>Fotos submarinas</h3><small id="photo-count"></small></div>
+          <small>Pressione P durante o mergulho para fotografar sem a interface.</small>
+          <div id="gallery"></div>
+        </section>
+        <footer><small id="save-state" role="status"></small><small>J · Voltar</small></footer>
+      </dialog>
+      <p id="flight-controls" class="flight-controls" hidden>
+        <span><kbd>WASD</kbd> mover</span>
+        <span><kbd>Espaço</kbd> subir</span>
+        <span><kbd>C</kbd> descer</span>
+        <span><kbd>Shift</kbd> acelerar</span>
+        <span><kbd>Esc</kbd> menu</span>
+      </p>
+
+      <section id="hud" hidden aria-label="Interface do jogo">
+        <header class="site-mark">
+          <span>Bonfim</span>
+          <small>Angra dos Reis</small>
+        </header>
+        <div id="photo-note" role="status" hidden></div>
+        <div id="air" role="meter" aria-label="Oxigênio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
+          O₂ <i></i><b>100%</b>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><title>Lanterna (L)</title><path d="M2 10h7l5-4v12l-5-4H2zM18 8l3-2m-3 6h4m-4 4 3 2"/></svg>
+        </div>
+        <div class="crosshair" aria-hidden="true"></div>
+        <div class="aim-ui">
+          <p id="interaction" class="interaction" aria-live="polite" hidden>
+            Aperte <kbd>E</kbd> <span id="interaction-label"></span>
+          </p>
+          <div id="feedback" class="feedback" hidden>
+            <span id="feedback-text" role="status"></span>
+            <progress id="tension" aria-label="Tensão da linha" max="1" value="0" hidden></progress>
+          </div>
+        </div>
+        <div id="fishing-controls" hidden>
+          <div class="catch-row">
+            <svg width="26" height="20" viewBox="0 0 32 22" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 3L9 9Q21 -4 31 11Q21 26 9 13L1 19L3 11ZM22 9a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"/></svg>
+            <b id="fish-action"></b><span id="fish-distance"></span><kbd id="fish-key"></kbd>
+          </div>
+          <div id="fish-fight" hidden>
+            <div class="catch-row"><span class="safe-zone"></span><kbd id="lift"></kbd></div>
+            <progress id="fish-stamina" aria-label="Fôlego do peixe" max="1" value="1"></progress>
+          </div>
+        </div>
+        <ol class="hotbar" id="hotbar" aria-label="Atalhos de itens"></ol>
+      </section>
+    </main>
+  </body>
+</html>
+

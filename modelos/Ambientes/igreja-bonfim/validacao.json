@@ -1,0 +1,2567 @@
+{
+  "cenario": "igreja-bonfim",
+  "preset": "final",
+  "cena": {
+    "dimensoes_blender_xyz": [
+      37.86000061035156,
+      46.65999984741211,
+      8.56000018119812
+    ],
+    "diagnostico": {
+      "sem_material": [],
+      "transformacao_inadequada": [],
+      "malha_invalida": []
+    },
+    "malhas": [
+      {
+        "objeto": "Igreja_Nave_Corpo",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Entrada_Principal_Moldura",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Entrada_Principal_Vao",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Janela_Direita_Moldura",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Janela_Direita_Vao",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Respiro_Direito",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Placa_Azul",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Sacristia_Corpo",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Porta_Verde_Batente",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Porta_Verde_FolhaEsq",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Porta_Verde_FolhaDir",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Cornija_Frontal",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Cornija_Lateral_Dir",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Cornija_Lateral_Esq",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Frontao_Barroco",
+        "vertices": 44,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Oculo_Moldura",
+        "vertices": 48,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Oculo_Vao",
+        "vertices": 48,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Cruz_Haste",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Cruz_Braco",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Pinaculo_NaveFrente",
+        "vertices": 32,
+        "componentes": 3,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Pinaculo_NaveFundo",
+        "vertices": 32,
+        "componentes": 3,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Campanario",
+        "vertices": 88,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Sino_Suporte_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Sino_0",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Sino_Suporte_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Sino_1",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Pinaculo_CampEsq",
+        "vertices": 32,
+        "componentes": 3,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Igreja_Pinaculo_CampDir",
+        "vertices": 32,
+        "componentes": 3,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Nave_Base",
+        "vertices": 10,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Nave_Telhas_0",
+        "vertices": 840,
+        "componentes": 60,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Nave_Telhas_1",
+        "vertices": 2548,
+        "componentes": 182,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Nave_Telhas_2",
+        "vertices": 812,
+        "componentes": 58,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Nave_Cumeeira",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Sacristia_Base",
+        "vertices": 10,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Sacristia_Telhas_0",
+        "vertices": 686,
+        "componentes": 49,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Sacristia_Telhas_1",
+        "vertices": 1834,
+        "componentes": 131,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Sacristia_Telhas_2",
+        "vertices": 560,
+        "componentes": 40,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Telhado_Sacristia_Cumeeira",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Piso",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Pedestal_0_0",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Fuste_0_0",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Capitel_0_0",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Pedestal_0_1",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Fuste_0_1",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Capitel_0_1",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Pedestal_0_2",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Fuste_0_2",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Capitel_0_2",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Pedestal_1_0",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Fuste_1_0",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Capitel_1_0",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Pedestal_1_1",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Fuste_1_1",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Capitel_1_1",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Pedestal_1_2",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Fuste_1_2",
+        "vertices": 36,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Capitel_1_2",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Viga_Frente",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Viga_Esq",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Viga_Dir",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Telhado_Base",
+        "vertices": 10,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Telhas_0",
+        "vertices": 1148,
+        "componentes": 82,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Telhas_1",
+        "vertices": 3682,
+        "componentes": 263,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Telhas_2",
+        "vertices": 1414,
+        "componentes": 101,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Cumeeira",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Espigao_0",
+        "vertices": 24,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Espigao_1",
+        "vertices": 24,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Assento_0_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Encosto_0_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_0_0_-0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_0_0_0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Assento_0_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Encosto_0_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_0_1_-0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_0_1_0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Assento_1_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Encosto_1_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_1_0_-0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_1_0_0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Assento_1_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Encosto_1_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_1_1_-0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_1_1_0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Assento_2_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Encosto_2_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_2_0_-0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_2_0_0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Assento_2_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Encosto_2_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_2_1_-0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Banco_Pe_2_1_0.38",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Luminaria_Fio",
+        "vertices": 16,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Alpendre_Luminaria_Cupula",
+        "vertices": 24,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Adro_Base",
+        "vertices": 12,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Adro_Terreiro",
+        "vertices": 5005,
+        "componentes": 1,
+        "arestas_abertas": 288,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Adro_Calcamento_A",
+        "vertices": 480,
+        "componentes": 60,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Adro_Calcamento_B",
+        "vertices": 480,
+        "componentes": 60,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Frontal",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Direito_Frente",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Direito_Meio",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Praia_Degrau_0",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Praia_Degrau_1",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Praia_Degrau_2",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Esquerdo_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Esquerdo_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Esquerdo_2",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Pilar_0",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Pilar_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Pilar_2",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Pilar_3",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Muro_Pilar_4",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Adro_Mastro_Esquerdo",
+        "vertices": 20,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Soleira",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Degrau_1",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Degrau_2",
+        "vertices": 8,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Apoio_0",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Apoio_1",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Apoio_2",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Apoio_3",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Apoio_4",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Arrimo",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Tabuleiro",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Borda_Sul",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Cais_Borda_Norte",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Ilha_Costao_Continuo",
+        "vertices": 28375,
+        "componentes": 1,
+        "arestas_abertas": 700,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_0_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_0_Copa_0",
+        "vertices": 2522,
+        "componentes": 507,
+        "arestas_abertas": 1976,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_0_Copa_1",
+        "vertices": 1746,
+        "componentes": 351,
+        "arestas_abertas": 1368,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_0_Copa_2",
+        "vertices": 1358,
+        "componentes": 273,
+        "arestas_abertas": 1064,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_1_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_1_Copa_0",
+        "vertices": 2328,
+        "componentes": 468,
+        "arestas_abertas": 1824,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_1_Copa_1",
+        "vertices": 1940,
+        "componentes": 390,
+        "arestas_abertas": 1520,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_1_Copa_2",
+        "vertices": 1358,
+        "componentes": 273,
+        "arestas_abertas": 1064,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_2_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_2_Copa_0",
+        "vertices": 2134,
+        "componentes": 429,
+        "arestas_abertas": 1672,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_2_Copa_1",
+        "vertices": 1940,
+        "componentes": 390,
+        "arestas_abertas": 1520,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_2_Copa_2",
+        "vertices": 1552,
+        "componentes": 312,
+        "arestas_abertas": 1216,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_3_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_3_Copa_0",
+        "vertices": 1746,
+        "componentes": 351,
+        "arestas_abertas": 1368,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_3_Copa_1",
+        "vertices": 1940,
+        "componentes": 390,
+        "arestas_abertas": 1520,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_3_Copa_2",
+        "vertices": 1940,
+        "componentes": 390,
+        "arestas_abertas": 1520,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_4_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_4_Copa_0",
+        "vertices": 2328,
+        "componentes": 468,
+        "arestas_abertas": 1824,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_4_Copa_1",
+        "vertices": 1552,
+        "componentes": 312,
+        "arestas_abertas": 1216,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Arvore_4_Copa_2",
+        "vertices": 1746,
+        "componentes": 351,
+        "arestas_abertas": 1368,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Dracena_0_Caules",
+        "vertices": 48,
+        "componentes": 3,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Dracena_0_Folhas",
+        "vertices": 360,
+        "componentes": 90,
+        "arestas_abertas": 360,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Dracena_1_Caules",
+        "vertices": 48,
+        "componentes": 3,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Dracena_1_Folhas",
+        "vertices": 360,
+        "componentes": 90,
+        "arestas_abertas": 360,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_0_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_0_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_0_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_0_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_1_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_1_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_1_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_1_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_2_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_2_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_2_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_2_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_4_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_4_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_4_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_4_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_7_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_7_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_7_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_7_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_8_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_8_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_8_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_8_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_11_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_11_Copa_0",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_11_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_11_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_14_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_14_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_14_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_14_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_19_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_19_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_19_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_19_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_21_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_21_Copa_0",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_21_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_21_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_23_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_23_Copa_0",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_23_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_23_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_28_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_28_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_28_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_28_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_30_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_30_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_30_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_30_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_33_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_33_Copa_0",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_33_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_33_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_35_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_35_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_35_Copa_1",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_35_Copa_2",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_38_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_38_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_38_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_38_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_40_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_40_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_40_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_40_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_44_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_44_Copa_0",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_44_Copa_1",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_44_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_45_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_45_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_45_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_45_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_46_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_46_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_46_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_46_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_49_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_49_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_49_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_49_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_54_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_54_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_54_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_54_Copa_2",
+        "vertices": 98,
+        "componentes": 15,
+        "arestas_abertas": 56,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_55_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_55_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_55_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_55_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_56_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_56_Copa_0",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_56_Copa_1",
+        "vertices": 392,
+        "componentes": 60,
+        "arestas_abertas": 224,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_56_Copa_2",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_58_Tronco",
+        "vertices": 62,
+        "componentes": 4,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_58_Copa_0",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_58_Copa_1",
+        "vertices": 196,
+        "componentes": 30,
+        "arestas_abertas": 112,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Veg_Mata_Rasteira_58_Copa_2",
+        "vertices": 294,
+        "componentes": 45,
+        "arestas_abertas": 168,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Diorama_Plinto",
+        "vertices": 32,
+        "componentes": 1,
+        "arestas_abertas": 0,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Mar_Lamina_Corte",
+        "vertices": 1440,
+        "componentes": 1,
+        "arestas_abertas": 1440,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Mar_Superficie",
+        "vertices": 32505,
+        "componentes": 1,
+        "arestas_abertas": 720,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Mar_Espuma_Costao",
+        "vertices": 1308,
+        "componentes": 109,
+        "arestas_abertas": 1308,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      },
+      {
+        "objeto": "Mar_Ondas_Prainha",
+        "vertices": 186,
+        "componentes": 3,
+        "arestas_abertas": 186,
+        "arestas_com_mais_de_duas_faces": 0,
+        "arestas_sem_face": 0,
+        "arestas_com_normais_incoerentes": 0,
+        "faces_degeneradas": 0
+      }
+    ]
+  },
+  "glb": {
+    "bytes": 9137408,
+    "malhas": 254,
+    "materiais": 27,
+    "animacoes": [
+      "Brisa e mare"
+    ],
+    "extensoes": []
+  }
+}
