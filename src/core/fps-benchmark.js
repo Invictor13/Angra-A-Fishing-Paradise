@@ -4,7 +4,7 @@ const stations = [
   { name: 'Superfície inicial', x: 1, z: 60, from: 1.2, to: 1.2, ms: 4000 },
   { name: 'Entrada no mergulho', x: 1, z: 60, from: 1.2, to: -2.0, ms: 2400 },
   { name: 'Banco de areia', x: 1, z: 60, from: -2.0, to: -2.0, ms: 4300, warmup: 450 },
-  { name: 'Recife de corais', x: 13, z: 48, from: -2.4, to: -2.4, ms: 4800, warmup: 750 },
+  { name: 'Recife de corais', x: 35, z: -17, from: -2.4, to: -2.4, ms: 4800, warmup: 750 },
   { name: 'Troca de trechos', x: 18, z: 48, travel: 32, from: -2.4, to: -2.4, ms: 5600 },
   { name: 'Bosque das fitas', x: 42, z: 46, from: -12, to: -12, ms: 3300, warmup: 550 },
   { name: 'Casco partido', x: 42, z: 78, from: -16, to: -16, ms: 3300, warmup: 550 },

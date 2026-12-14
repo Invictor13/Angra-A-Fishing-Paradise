@@ -9,7 +9,7 @@ import corals from '../../modelos/Ambientes/recife-referencia/corais-oceano.glb'
 import fauna from '../../modelos/Peixes/fauna-marinha/fauna-marinha.glb';
 import colonies from '../../modelos/Ambientes/recife-referencia/colonias.glb';
 import { DiveSites, discoveries } from './dive-sites.js';
-import { diveSite } from './seabed-field.js';
+import { diveSite, bankCover, bonfimHabitat, graniteRange } from './seabed-field.js';
 import { ReefRelief } from './reef-relief.js';
 import forest from '../../modelos/Ambientes/floresta-submarina/floresta-submarina.glb';
 import library from '../../modelos/Ambientes/recife-referencia/biblioteca-marinha.glb';
@@ -58,7 +58,7 @@ export class ProceduralSeabed {
         this.sites=new DiveSites(this.templates);
         await this.sites.prepare();
         this.underwater.shade(this.material);
-        this.wildlife = new Wildlife(this.group,this.templates,this.relief);
+        this.wildlife = new Wildlife(this.group,this.templates,this.relief,this.underwater.rayPose.value);
         this.life = new MarineLife(this.group, this.templates, this.relief);
       }).catch(error => {
         this.loading = null;
@@ -153,6 +153,9 @@ export class ProceduralSeabed {
     const roots=[];
     const colorAttr=terrain.getAttribute('color');
     function plant(name,x,z,id,base=false) {
+      if(graniteRange(x,z)<10+randomAt(cx,cz,26100+id)*2)return;
+      const cover=bankCover(x,z);
+      if(cover>0 && randomAt(cx,cz,22000+id)<cover)return;
       if(landmark?.solid && Math.hypot(x-landmark.x,z-landmark.z)<9.7)return;
       const u=(x-baseX)/gridStep,v=(z-baseZ)/gridStep;
       const ix=Math.floor(u),iz=Math.floor(v),tx=u-ix,tz=v-iz;
@@ -184,7 +187,10 @@ export class ProceduralSeabed {
       const px=baseX+sub*chunkSize,pz=baseZ+row*chunkSize;
       const depth=-heights[(1+Math.floor(row*(size-1)))*stride+1+Math.floor(sub*(size-1))];
       if(depth<1.15)continue;
-      const garden=noise(px/12,pz/12,64);
+      const habitat=bonfimHabitat(px,pz,depth);
+      if(habitat?.sediment===1)continue;
+      let garden=noise(px/12,pz/12,64);
+      if(habitat)garden+=(habitat.fertility-garden)*habitat.blend*.65;
       const coast=outsideAuthored(px,pz)<.12;
       const flora=depth<24 && ((garden>.47 && patch%3!==0) || patch%5===0);
       const biome=biomeAt(px,pz);
@@ -195,7 +201,9 @@ export class ProceduralSeabed {
       // the reef, giving way to bare strata and sponges below the light zone.
       const sand=biome===biomes[0] && !coast;
       const reef=biome===biomes[1] || coast;
-      const chance=depth>30 ? 0 : (sand ? .23 : reef ? .88 : .57)*Math.min(1,(31-depth)/10);
+      const baseChance=sand ? .23 : reef ? .88 : .57;
+      const habitatChance=habitat ? baseChance+habitat.blend*(.18+.5*habitat.rock+.29*habitat.fertility-baseChance) : baseChance;
+      const chance=depth>30 ? 0 : habitatChance*Math.min(1,(31-depth)/10);
       const colony=depth>2.35 && randomAt(cx,cz,960+patch)<chance;
       const n=flora?10:depth>38?4:colony?8:sand?4:8;
       if(colony) {

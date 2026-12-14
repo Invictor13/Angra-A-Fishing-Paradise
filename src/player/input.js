@@ -1,7 +1,7 @@
 const slots = Array.from({ length: 9 }, (_, index) => `Digit${index + 1}`);
 const bindings = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'KeyR', 'Escape', 'KeyE', 'KeyF', 'KeyG', 'KeyQ', 'KeyX', 'KeyJ', 'KeyL', 'KeyP', ...slots,
+  'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'KeyR', 'Escape', 'KeyE', 'KeyF', 'KeyG', 'KeyX', 'KeyJ', 'KeyL', 'KeyP', ...slots,
 ]);
 
 export class Input {
@@ -28,8 +28,16 @@ export class Input {
     });
     window.addEventListener('keyup', event => this.keys.delete(event.code));
     window.addEventListener('blur', () => this.clear());
+    canvas.addEventListener('contextmenu', event => {
+      if (this.active) event.preventDefault();
+    });
     canvas.addEventListener('pointerdown', event => {
-      if (!this.active || event.button !== 0) return;
+      if (!this.active) return;
+      if (event.button === 2) {
+        this.pressed.add('Secondary');
+        return;
+      }
+      if (event.button !== 0) return;
       this.dragging = true;
       this.mouseHeld = true;
       this.pressed.add('Primary');
@@ -89,9 +97,10 @@ export class Input {
       slot: slots.findIndex(code => this.pressed.has(code)) + 1,
       jump: this.pressed.has('Space'),
       fishing: {
-        cancel: this.pressed.has('KeyQ'),
-        pressed: this.pressed.has('KeyF') || this.pressed.has('Primary'),
-        held: this.keys.has('KeyF') || this.mouseHeld,
+        cancel: this.pressed.has('Secondary'),
+        castKey: this.pressed.has('KeyF'),
+        pressed: this.pressed.has('Primary'),
+        held: this.mouseHeld,
       },
     };
     this.pressed.clear();
@@ -109,10 +118,10 @@ export class Input {
     };
   }
 
-  look(dt) {
+  look(dt, mouseOnly = false) {
     const key = code => Number(this.keys.has(code));
-    const yaw = this.mouseX * 0.0025 + (key('ArrowRight') - key('ArrowLeft')) * dt * 1.55;
-    const pitch = this.mouseY * 0.0025 + (key('ArrowDown') - key('ArrowUp')) * dt * 1.4;
+    const yaw = this.mouseX * 0.0025 + (mouseOnly ? 0 : (key('ArrowRight') - key('ArrowLeft')) * dt * 1.55);
+    const pitch = this.mouseY * 0.0025 + (mouseOnly ? 0 : (key('ArrowDown') - key('ArrowUp')) * dt * 1.4);
     this.mouseX = 0;
     this.mouseY = 0;
     return { yaw, pitch };

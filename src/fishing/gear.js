@@ -5,6 +5,7 @@ import rare from '../../modelos/Peixes/DouradoMar/Fauna_DouradoMar.glb';
 import legend from '../../modelos/Peixes/Fantasma/Fauna_Fantasma.glb';
 import catches from '../../modelos/Peixes/fauna-marinha/fauna-marinha.glb';
 import { flightDuration } from './session.js';
+import { bedHeight } from '../world/seabed-field.js';
 import { species } from './species.js';
 
 const linePoints = 25;
@@ -46,10 +47,15 @@ class FishingGear {
     this.fishModels = fishModels;
     this.guides = rod.children.filter(part => /^(Passador|Suporte|Ponta_Linha)/.test(part.name))
       .map(part => ({ part, rest: part.position.clone() }));
-    const blank = rod.children.find(part => part.name.startsWith('Blank'));
-    this.blank = blank?.geometry?.attributes.position;
-    this.restBlank = this.blank?.array.slice();
+    // The binding wraps were exported as separate meshes in rod coordinates.
+    this.bendMeshes = rod.children.filter(part => /^(Blank|Amarra|Anel de cobre blank)/.test(part.name))
+      .map(part => {
+        const position = part.geometry.getAttribute('position');
+        position.setUsage(DynamicDrawUsage);
+        return { position, rest: position.array.slice() };
+      });
     this.flex = 0;
+    this.bendSide = 0;
     this.target = new Vector3();
     this.tipWorld = new Vector3();
     this.release = new Vector3();
@@ -85,17 +91,18 @@ class FishingGear {
       const deflection = displacement(rest.y);
       part.position.set(rest.x + deflection * side * .34, rest.y, rest.z - deflection);
     }
-    if (!this.blank) return;
-    for (let i = 0; i < this.blank.count; i++) {
-      const k = i * 3;
-      const deflection = displacement(this.restBlank[k + 1]);
-      this.blank.setXYZ(i, this.restBlank[k] + deflection * side * .34,
-        this.restBlank[k + 1], this.restBlank[k + 2] - deflection);
+    for (const { position, rest } of this.bendMeshes) {
+      for (let i = 0; i < position.count; i++) {
+        const k = i * 3;
+        const deflection = displacement(rest[k + 1]);
+        position.setXYZ(i, rest[k] + deflection * side * .34, rest[k + 1], rest[k + 2] - deflection);
+      }
+      position.needsUpdate = true;
     }
-    this.blank.needsUpdate = true;
   }
 
   update(dt, session, ocean, drawn) {
+    ocean.uniforms?.practiceLure?.value.set(0,-10000,0);
     this.draw = MathUtils.clamp(this.draw + dt * (drawn ? 1 / 0.24 : -1 / 0.19), 0, 1);
     if (this.draw <= 0) {
       this.hide();
@@ -103,6 +110,7 @@ class FishingGear {
     }
 
     const { state, elapsed, cast, tension } = session;
+    const freeLure = state === 'waiting' || state === 'bite';
     const stowed = 1 - MathUtils.smoothstep(this.draw, 0, 1);
     const sway = Math.sin(ocean.time * 2.5) * 0.013;
     let pitch = -1.25 + sway;
@@ -115,16 +123,18 @@ class FishingGear {
     this.rod.position.set(0.33 + stowed * 0.09, -0.29 - stowed * 0.88, -0.53 + stowed * 0.14);
     this.rod.rotation.set(pitch - stowed * 0.54 + session.rod.lift * .24,
       -0.09 - session.rod.side * .31, -0.12 + sway - stowed * 0.20 - session.rod.side * .13);
-    const flex = MathUtils.damp(this.flex, state === 'hooked' ? tension * (.29 + session.surge * .14) : 0, 12, dt);
-    if (Math.abs(flex - this.flex) > .00015 || state === 'hooked') {
+    const flex = MathUtils.damp(this.flex, state === 'hooked' ? tension * (.29 + session.surge * .14) : freeLure ? tension * .34 : 0, 12, dt);
+    const bendSide = freeLure ? session.rod.side : session.direction;
+    if (Math.abs(flex - this.flex) > .00015 || Math.abs(bendSide - this.bendSide) > .004) {
       this.flex = flex;
-      this.bend(flex, session.direction);
+      this.bendSide = bendSide;
+      this.bend(flex, bendSide);
     }
-    if (session.reeling) this.crank.rotateX(-dt * 15);
+    if (session.reeling) this.crank.rotateX(-dt * (state === 'hooked' ? 12 : 5.5));
     this.tip.getWorldPosition(this.tipWorld);
     this.bobber.visible = drawn && onWater.has(state);
     const landed=drawn && state==='landed';
-    const investigating=drawn && (state==='waiting'||state==='bite'||state==='hooked');
+    const investigating=drawn && (state==='bite' || state==='hooked');
     this.fish.visible = landed || investigating;
     if(this.fish.visible && this.individual!==session.fish){
       this.individual=session.fish;
@@ -141,15 +151,36 @@ class FishingGear {
       this.release.copy(this.tipWorld);
     }
 
-    if (landed) {
+    this.bobber.scale.set(.8,.44,.8);
+    if (freeLure) {
+      const lure = session.lure;
+      const sideLimit = (session.distance-cast.reach)*.48;
+      const side = MathUtils.clamp(lure.side,-sideLimit,sideLimit);
+      this.target.copy(cast.origin).addScaledVector(cast.direction, Math.max(cast.reach,session.distance-lure.pull));
+      this.target.x -= cast.direction.z * side;
+      this.target.z += cast.direction.x * side;
+      const surface = ocean.surface(this.target.x,this.target.z);
+      const bottom = cast.origin.y + bedHeight(this.target.x,this.target.z);
+      const dip = state === 'bite' ? .105 * Math.sin(Math.PI*Math.min(1,elapsed/.27)) : 0;
+      this.target.y = Math.min(surface-.023,Math.max(surface-lure.depth-dip,bottom+.06));
+      this.bobber.position.copy(this.target);
+      ocean.uniforms?.practiceLure?.value.copy(this.target);
+      this.bobber.rotation.z = -session.rod.side*tension*.45;
+      if (surface-this.target.y < .22 && (lure.speed > .18 || elapsed < .12)) {
+        ocean.wake.emit('lure',this.target,ocean.time,elapsed < .12 ? .21 : Math.min(.19,lure.speed*.11),.18);
+      }
+    } else if (landed) {
       this.target.copy(this.tipWorld);
       this.target.y -= 0.35;
       this.fish.position.copy(this.target);
       this.fish.rotation.set(-1.39 + Math.sin(ocean.time * 5) * .12, ocean.time * 1.35, 0, 'YXZ');
     } else {
-      const drift = state === 'hooked' ? session.drift * Math.min(1,session.distance*.22)
-        : Math.sin(ocean.time * 1.8) * .067 + session.rod.side * .46;
-      this.target.copy(cast.origin).addScaledVector(cast.direction, session.distance);
+      const carry = state === 'hooked' ? Math.exp(-elapsed*3.4) : 0;
+      const drift = state === 'hooked'
+        ? carry*session.lure.side+(1-carry)*(session.drift*1.45+session.rod.side*.28)*Math.min(1,session.distance*.22)
+        : 0;
+      this.target.copy(cast.origin).addScaledVector(cast.direction,
+        Math.max(cast.reach,session.distance-(session.lure?.pull ?? 0)*carry));
       this.target.x -= cast.direction.z * drift;
       this.target.z += cast.direction.x * drift;
       this.target.y = ocean.surface(this.target.x, this.target.z);
@@ -162,14 +193,15 @@ class FishingGear {
       if (state === 'waiting' && session.hasInterest && session.waitForBite - elapsed < .75) {
         this.target.y -= .044 * Math.abs(Math.sin(elapsed * 16));
       }
-      if (state === 'hooked') this.target.y -= 0.032 + 0.04 * Math.abs(Math.sin(elapsed * 7.2));
+      if (state === 'hooked') this.target.y += session.jump - carry*session.lure.depth - .032 - .04*Math.abs(Math.sin(elapsed*7.2));
       this.bobber.position.copy(this.target);
-      if(investigating){
+    }
+    if(investigating){
         const waiting=state==='waiting';
         const t=waiting?session.inspection:1;
         const retreat=waiting && !session.hasInterest?MathUtils.smoothstep(t,.73,1):0;
         const sniff=Math.sin(t*Math.PI*4)**2;
-        const radius=.18+(1-t)**2*2.9+retreat*2.3+(waiting ? .34*sniff:0);
+        const radius=state==='hooked' ? .08 : .18+(1-t)**2*2.9+retreat*2.3+(waiting ? .34*sniff:0);
         const angle=waiting?1.7+t*4.5:state==='hooked'?6.2+session.drift*1.8:6.2;
         const dx=Math.cos(angle),dz=Math.sin(angle);
         const oldX=this.fish.position.x,oldZ=this.fish.position.z;
@@ -180,23 +212,22 @@ class FishingGear {
         const vx=this.fish.position.x-oldX,vz=this.fish.position.z-oldZ;
         const moving=this.tracking && Math.hypot(vx,vz)>.0001;
         const yaw=moving && waiting && (t<.86 || retreat>.05)?Math.atan2(vx,vz):Math.atan2(-dx,-dz);
-        this.fish.rotation.set(-.19,yaw+.09*Math.sin(ocean.time*8),0,'YXZ');
+        const airborne = state === 'hooked' && session.jump > .02;
+        this.fish.rotation.set(airborne ? (session.jumpPhase - .5) * 1.65 : -.19,
+          (state === 'hooked' && moving ? Math.atan2(vx,vz) : yaw) + .13*Math.sin(ocean.time*10),
+          airborne ? Math.sin(session.jumpPhase * Math.PI * 2) * .52 : Math.sin(ocean.time * 8) * .12, 'YXZ');
         this.tracking=true;
         if(waiting && t>.48 && t<.94 && sniff<.08 && this.lastRipple!==Math.round(t*4)){
           this.lastRipple=Math.round(t*4);
           ocean.wake.emit('lure',this.fish.position,ocean.time,.058,.32);
         }
       }else this.lastRipple=0;
-      if (state === 'hooked' || state === 'bite') {
+      if ((state === 'hooked' && session.jump < .08) || state === 'bite') {
         ocean.wake.emit('lure', this.target, ocean.time, state === 'bite' ? .16 : .09 + session.surge*.24, .42);
-      } else if (state === 'waiting' && (elapsed < .09 || session.lastStroke === elapsed)) {
-        ocean.wake.emit('lure', this.target, ocean.time, elapsed < .09 ? .18 : .065, .28);
       }
-      this.bobber.rotation.z = state === 'hooked' ? Math.sin(elapsed * 9) * 0.32 : sway * 3;
-      this.target.y += 0.089;
-    }
+    if (state === 'hooked') this.bobber.rotation.z = Math.sin(elapsed*9)*.32;
 
-    const sag = landed ? 0 : 0.095 + (1 - Math.min(1, tension)) * 0.18;
+    const sag = freeLure ? .035 + (1-tension)**2 * .82 : landed ? 0 : 0.095 + (1 - Math.min(1, tension)) * 0.18;
     for (let i = 0; i < linePoints; i++) {
       const t = i / (linePoints - 1);
       this.vertices.setXYZ(i,
@@ -207,3 +238,4 @@ class FishingGear {
     this.vertices.needsUpdate = true;
   }
 }
+

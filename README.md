@@ -2,6 +2,26 @@
 
 Protótipo em primeira pessoa com navegação pelo mar, pesca no píer da Bonfim e mergulho pela prainha.
 
+## Alpha 1 · Banco de areia da Bonfim
+
+Selecione **Banco de areia → Imersão** para acompanhar uma volta de 20 segundos. A câmera atravessa a superfície, passa rente ao banco, vira para observar o rastro das nadadeiras e emerge. Use **H** para ver a cena sem o painel. [Microbolhas](docs/alpha-1/bolhas.png) · [Sedimentos em suspensão](docs/alpha-1/dissipa.png) · [Retorno à superfície](docs/alpha-1/gotas.png)
+
+Em **Jogar**, nade a menos de 1,42 m do fundo arenoso e olhe para trás. O rastro se dissipa em poucos segundos. Use **L** para iluminar as partículas. A preferência de redução de movimento do sistema desativa o balanço extra da câmera. Para testar o ciclo de partículas e os limites da câmera, compile `tools/testar-imersao.mjs` como o teste de recife.
+
+Abra **Banco de areia** no menu para visitar três câmeras fixas ou acompanhar o percurso de 24 segundos. Use **H** para ocultar ou mostrar o painel e **Esc** para voltar. Ao trocar de vista, o relógio da cena recomeça com brisa às 09h42. O teste não consome oxigênio. No modo Jogar, o centro do banco fica em X = 0, Z = 56, a cerca de 48 m do píer em linha reta. O fundo fica aproximadamente 4 m abaixo do nível do mar.
+
+A área de referência vai de X = −55 a 95 e Z = −45 a 105. O núcleo de 40 × 35 m exclui raízes de plantas, colônias e pedras procedurais. O relevo usa a mesma grade da colisão. O shader acrescenta as cristas finas, grãos, sombra aproximada da arraia e iluminação. Os feixes rasos usam seis amostras ao longo da visão, sem um mapa volumétrico de sombras para todos os obstáculos.
+
+Para comparar, selecione **Arraia**, aguarde o carregamento dos setores e use a mesma resolução. O painel resume até 300 intervalos após o primeiro segundo. GPU mede a passagem principal quando o navegador oferece um temporizador. As contagens de recursos não representam bytes de memória. Em uma execução local no Chrome a 960 × 540, a vista passou de 101 chamadas e 647.994 triângulos para 64 e 183.459. Os animais e as ondas se movem entre capturas.
+
+[Antes](docs/alpha-1/antes.png) · [Depois](docs/alpha-1/depois.png) · [Captura a 1600 × 900](docs/alpha-1/bonfim.png)
+
+No refinamento da Alpha 1, duas frentes de ondulação alteram a superfície vista de baixo. A largura e o brilho dos arcos de luz variam com o movimento da água. As cristas da areia têm inclinação assimétrica e ficam fixas no fundo enquanto a luz passa sobre elas.
+
+[Banco refinado a 1600 × 900](docs/alpha-1/refinado.png) · [Vista da superfície](docs/alpha-1/superficie.png)
+
+No laboratório, o seletor **Água** permite comparar [Cristalina](docs/alpha-1/clara.png), [Bonfim tropical](docs/alpha-1/tropical.png) e [Turva](docs/alpha-1/turva.png). A troca reinicia a câmera selecionada e as amostras de desempenho. A fase inicial das ondas é fixa durante a comparação. Ao sair, o jogo restaura a água e as ondas da partida. A GPU média usa até 60 medições da passagem principal, com intervalo mínimo de 100 ms entre consultas.
+
 ## Abrir no navegador
 
 Dê dois cliques em `index.html` e selecione **Jogar**. Você começa no pátio da Bonfim e pode caminhar, mergulhar, pescar ou embarcar no mesmo mundo. O jogo funciona offline e o navegador precisa ter WebGL 2 disponível. O Three.js 0.180.0 vem incluído com sua [licença MIT](vendor/three/LICENSE).
@@ -14,11 +34,11 @@ Ao voltar ao píer da Bonfim, freie, olhe para ele e pressione **E** quando apar
 
 ## Pesca a bordo
 
-Em água aberta, freie com **Espaço** e pressione **G** para baixar a âncora. Selecione a vara com **1**. Mire para fora do casco e use clique ou **F** para arremessar e fisgar. Segure para recolher e solte se a tensão subir. Recolha a âncora com **G** para voltar a pilotar e atracar.
+Em água aberta, freie com **Espaço** e pressione **G** para baixar a âncora. Selecione a vara com **1**. Mire para fora do casco e use clique esquerdo ou **F** para arremessar e clique esquerdo para fisgar. Segure para recolher e solte se a tensão subir. Recolha a âncora com **G** para voltar a pilotar e atracar.
 
 ## Pesca a partir da margem
 
-Use **1** para selecionar a vara. Da praia, das rochas ou do píer, mire em água aberta e clique ou pressione **F** para arremessar. Durante o arremesso e enquanto a linha estiver na água, o personagem fica parado. **W/S** levanta ou abaixa a vara, **A/D** inclina para os lados e **Q** cancela. Clique ou pressione **F** durante a fisgada. Depois, segure para recolher e incline a vara contra a corrida do peixe. A barra de tensão indica o risco de ruptura e a segunda barra mostra o fôlego do peixe.
+Use **1** para selecionar a vara. Da praia, das rochas ou do píer, mire em água aberta e clique ou pressione **F** para arremessar. Durante o arremesso e enquanto a linha estiver na água, o personagem fica parado. Mova o **mouse** para guiar a vara e a isca. Segure o **botão esquerdo** para recolher devagar, mesmo sem peixe. Clique ao receber o sinal de fisgada. Durante a briga, mova a vara contra a corrida e solte o botão se a tensão subir. A barra de tensão indica o risco de ruptura e a segunda barra mostra o fôlego do peixe.
 
 O cardume passa entre os apoios e aumenta a chance de mordida nas proximidades da boia. Movimentar a vara enquanto espera também ajuda a atrair os peixes. São cinco capturas possíveis, cada uma com peso, arrancadas e janela de fisgada próprios. Carapau, sargo, robalo, parati e garoupa.
 
@@ -32,7 +52,7 @@ O cardume passa entre os apoios e aumenta a chance de mordida nas proximidades d
 | J | Abrir o caderno com a primeira captura e o recorde de peso de cada espécie |
 | G | Baixar ou recolher a âncora |
 | 1–9 | Selecionar um atalho. A vara entra em cena no 1 e é guardada ao escolher um espaço vazio |
-| Clique ou F | Arremessar e fisgar. Segure para recolher |
+| Clique esquerdo | Arremessar e fisgar. Segure para recolher |
 | C | Mergulhar |
 | Espaço | Pular em terra, subir durante o nado ou frear o barco |
 | R | Voltar ao pátio e levar o barco de volta à Bonfim |
@@ -151,7 +171,7 @@ Os módulos de Blender ficam em pastas individuais dentro de modelos/Ambientes. 
 
 ## Pesca e equipamento
 
-Pressione J antes de arremessar para montar o conjunto. A escolha fica salva no caderno quando o armazenamento local está disponível. A linha lançada bloqueia a troca. F ou clique arremessa e fisga. Espere o sinal dourado para fisgar. Alterne A e D com pausas para provocar interesse. Controle a tensão com W e S, compense o lado da corrida e solte o recolhimento nas arrancadas. Q recolhe a linha sem captura.
+Pressione J antes de arremessar para montar o conjunto. A escolha fica salva no caderno quando o armazenamento local está disponível. A linha lançada bloqueia a troca. F ou clique esquerdo arremessa. Mova o mouse com pausas para animar a isca. Clique no sinal dourado para fisgar. Compense a corrida do peixe com o mouse e solte o botão esquerdo se a tensão subir.
 
 | Isca | Preferências |
 |---|---|

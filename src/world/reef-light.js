@@ -101,7 +101,12 @@ export const reefLight = `
     if(localAtlas>.001) shade=localAtlas*reliefShadow(p,axis);
     float direct=dayBeam*exp(-subDepth*.054);
     vec3 grazing=albedo*vec3(1.,.91,.72)*face*direct*.46;
-    float focus=lightNet(projection*1.31+vec2(4.,8.),waterTime*.77);
+    float secondary=1.;
+    #ifdef REEF_SAND
+      secondary=1.-sandWeight;
+    #endif
+    float focus=0.;
+    if(secondary*direct>.001)focus=secondary*lightNet(projection*1.31+vec2(4.,8.),waterTime*.77,footprint*1.31);
     grazing+=vec3(.28,.40,.32)*focus*direct*face;
     float directional=.67+.34*face;
     vec3 contrast=lit*directional*(1.-.51*shade*dayBeam)+grazing*(1.-shade);

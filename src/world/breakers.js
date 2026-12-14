@@ -3,7 +3,7 @@ import { surf } from './ocean-surface.js';
 import { waveGLSL } from './waves.js';
 
 // Sample the same filtered shoreline field as the ocean vertex shader.
-export function coastalLift(u,x,z,time){
+export function coastalLift(u,x,z,time,swell=0){
   const b=u.coastBounds?.value;
   if(!b || x<b.x || x>b.x+b.z || z>b.y || z<b.y-b.w)return 0;
   const {width:w,height:h,data}=u.coastDistance.value.image;
@@ -12,10 +12,15 @@ export function coastalLift(u,x,z,time){
   const i=Math.floor(row)*w+Math.floor(col), a=col%1, f=row%1;
   const d=((data[i]*(1-a)+data[i+1]*a)*(1-f)+(data[i+w]*(1-a)+data[i+w+1]*a)*f)*8/255;
   const state=u.seaState.value;
-  if(d>=1.6+2*state)return 0;
-  const k=Math.max(0,(d-.35)/(1.25+2*state));
-  const s=Math.sin(d*3.65+time*2.35+Math.sin(x*.56+z*.41+time*.35)*1.6+.72*Math.sin(z*1.4-x*.9));
-  return (.035+.16*state*state+.065*u.gust.value*state)*(s+.84*Math.max(0,s)**2)*(1-k*k*(3-2*k));
+  const smooth=(a,b,v)=>{
+    const k=Math.max(0,Math.min(1,(v-a)/(b-a)));
+    return k*k*(3-2*k);
+  };
+  const phase=d*2.72+time*2.35+Math.sin(x*.29+z*.21+time*.21)*.78+.22*Math.sin(z*.74-x*.49);
+  const envelope=smooth(.05,1.2,d)*(1-smooth(2,4.3+3.2*state,d));
+  const crest=Math.max(0,Math.sin(phase)), trough=Math.max(0,-Math.sin(phase));
+  return (.085+.25*state*state+.075*u.gust.value*state)*envelope*(crest**3-.33*trough)
+    - swell*smooth(.53,.92,state)*(1-smooth(2.3,7.4,d));
 }
 
 // One static point buffer, launched by the approaching wave phase on the GPU.
@@ -50,15 +55,15 @@ export function createSpray(scene,u,level){
       ${waveGLSL}
       void main(){
         vec3 p=position;
-        float strength=smoothstep(.42,1.,seaState);
-        float age=mod(surfPhase(p.xz,seed.z,time)-1.05-seed.w*.6,6.283185)/2.35;
+        float strength=.16+.84*smoothstep(.12,1.,seaState);
+        float age=mod(surfPhase(p.xz,seed.z,time)-1.57-seed.w*.35,6.283185)/2.35;
         float r=fract(seed.w*239.7);
         float life=.27+strength*(.32+.29*r);
         float t=age/life;
         if(t>=1. || distance(cameraPosition,p)>49.){
           gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;opacity=0.;return;
         }
-        float water=wavesAt(p.xz,time).x*seaStrength(time,seaState);
+        float water=wavesAt(p.xz,time).x*seaStrength(time,seaState)*(1.-coastalBlend(seed.z,seaState));
         p.y+=water+.15+strength*.19+t*(1.-t)*4.*(.12+strength*(.44+r*.85+gust*.31));
         p.xz+=age*(seed.xy*(.32+r)+vec2(seed.y,-seed.x)*(seed.w-.5)*1.9+vec2(.76,-.23)*strength);
         float dist=distance(cameraPosition,p);

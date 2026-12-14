@@ -84,18 +84,18 @@ export function createHud() {
       hotbar.hidden = active;
       if (active) {
         const fight = pull !== null;
+        const freeLure = session.state === 'waiting';
         const bite = session.state === 'bite';
-        const hint = session.state === 'waiting' && session.hasInterest && session.waitForBite-session.elapsed < .75;
         fishingControls.dataset.state = bite ? 'bite' : session.state;
-        el('fish-action').textContent = bite ? 'Fisgar' : fight ? session.fish.name : hint ? '•••' :
+        el('fish-action').textContent = freeLure ? (session.reeling ? 'Recolhendo a isca' : 'Isca na água') : bite ? 'Fisgar' : fight ? session.fish.name :
           session.state === 'casting' ? 'Arremesso' : session.nearSchool ? 'Cardume' : session.rig.bait.name;
-        el('fish-key').textContent = fight ? (session.direction > 0 ? '← A' : 'D →') : bite ? 'F' : 'A ↔ D';
+        el('fish-key').textContent = fight ? (session.direction > 0 ? 'Mouse ←' : 'Mouse →') : bite ? 'Clique esq.' : 'Segure clique esq.';
         el('fish-distance').textContent = session.distance.toFixed(1)+' m';
         el('fish-fight').hidden = !fight;
         if (fight) {
           fishingControls.style.setProperty('--pull', (pull*100)+'%');
           stamina.value = session.stamina;
-          el('lift').textContent = pull>.79 ? '↓ S' : pull<.27 ? '↑ W' : 'F';
+          el('lift').textContent = pull>.79 ? 'Mouse ↓ · Solte' : pull<.27 ? 'Mouse ↑' : 'Segure clique esq.';
         }
       }
       feedback.hidden = !text && pull === null;

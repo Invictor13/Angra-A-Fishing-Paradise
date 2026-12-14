@@ -52,13 +52,9 @@ export class WorldAudio {
   update(time, fishing, depth, stroke, dive) {
     const { state, reeling, tension, elapsed, waitForBite, hasInterest } = fishing;
     if (state === 'bite' && state !== this.previous) this.tone(420, 110, .13, .055, 'triangle');
-    if (state === 'waiting' && hasInterest && waitForBite - elapsed < .7 && time > (this.nextClick ?? 0)) {
-      this.tone(285, 110, .09, .023, 'triangle');
-      this.nextClick = time + .28;
-    }
-    if (state === 'hooked' && reeling && time > (this.nextClick ?? 0)) {
+    if ((state === 'hooked' || state === 'waiting') && reeling && time > (this.nextClick ?? 0)) {
       this.tone(140 + tension * 340, 105 + tension * 190, .045, .022, 'triangle');
-      this.nextClick = time + .072 + tension * .035;
+      this.nextClick = time + (state === 'waiting' ? .17 : .072) + tension * .035;
     }
     if(this.context){
       const now=this.context.currentTime;

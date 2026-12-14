@@ -1,5 +1,5 @@
 import { Group, InstancedMesh, Object3D } from 'three';
-import { islandScale, bedHeight, biomeAt, outsideAuthored, randomAt } from './seabed-field.js';
+import { islandScale, bedHeight, biomeAt, outsideAuthored, randomAt, bankCover, graniteRange } from './seabed-field.js';
 
 const sector = 14;
 const range = 26;
@@ -14,6 +14,7 @@ const nearBonfim = [
   { x: 46, z: -14.3, y: -.82, model: 'Fauna_Dourada', count: 12, phase: 2.4 },
   { x: 53, z: -17, y: -4.1, model: 'Fauna_Costal', count: 6, phase: 5.1 },
 ].map(s => s.x < 24 ? { ...s, x:s.x*islandScale, z:s.z*islandScale, y:s.y*islandScale } : s);
+nearBonfim.push({x:4,z:59,y:-.75,model:'Fauna_Prata',count:6,phase:1.8});
 
 export const pierSchool = nearBonfim[0];
 
@@ -57,7 +58,7 @@ export class MarineLife {
       for (let x = cx - span; x <= cx + span; x++) {
         const px = (x + .21 + .58 * randomAt(x,z,91)) * sector;
         const pz = (z + .21 + .58 * randomAt(x,z,92)) * sector;
-        if (outsideAuthored(px,pz) < .01) continue;
+        if (outsideAuthored(px,pz) < .01 || bankCover(px,pz)>.15 || graniteRange(px,pz)<14) continue;
         const biome = biomeAt(px,pz);
         const variant = Math.floor(randomAt(x,z,93) * biome.fauna.length);
         const phase = randomAt(x,z,94) * Math.PI * 2;

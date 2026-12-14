@@ -6,7 +6,7 @@ import a4 from '../../modelos/Peixes/peixe-borboleta/peixe-borboleta.glb';
 import a5 from '../../modelos/Peixes/agua-viva/agua-viva.glb';
 import a6 from '../../modelos/Peixes/polvo/polvo.glb';
 import { InstancedMesh, Object3D, Vector3 } from 'three';
-import { bedHeight, randomAt, biomeAt, biomes } from './seabed-field.js';
+import { bedHeight, randomAt, biomeAt, biomes, bankCover, graniteRange } from './seabed-field.js';
 import { centerAt } from './marine-life.js';
 
 export const animals=[a0,a1,a2,a3,a4,a5,a6];
@@ -16,7 +16,8 @@ const {sin,cos,hypot}=Math;
 // One school hunter per visible neighbourhood. Other territories belong
 // to the streamed terrain and expire with it.
 export class Wildlife {
-  constructor(parent,templates,relief){
+  constructor(parent,templates,relief,rayPose){
+    this.rayPose=rayPose;
     this.relief=relief;
     this.pose=new Object3D();
     this.batches=names.map(name=>{
@@ -68,7 +69,7 @@ export class Wildlife {
     for(let j=0;j<12;j++){
       const u=x+5+22*randomAt(x,z,j+71),v=z+5+22*randomAt(x,z,j+91);
       const y=bedHeight(u,v);
-      if(y> -2.1)continue;
+      if(y> -2.1 || bankCover(u,v)>0 || graniteRange(u,v)<13)continue;
       let clear=5;
       for(const r of rocks)clear=Math.min(clear,hypot(u-r.x,v-r.z)-r.reach);
       const quality=clear+(biomeAt(u,v)===biomes[0]?3:0);
@@ -108,6 +109,12 @@ export class Wildlife {
       this.pose.updateMatrix();
       batch.setMatrixAt(batch.count++,this.pose.matrix);
     };
+    // One resident ray crosses the channel, independent of chunk lifetime.
+    const phase=time*.19;
+    const u=-2.9+1.65*sin(phase),v=55.65+2.55*cos(phase);
+    const heading=Math.atan2(1.65*cos(phase),-2.55*sin(phase));
+    this.rayPose?.set(u,v,sin(heading),cos(heading));
+    place(1,'bonfim',u,bedHeight(u,v)+.45+.045*sin(phase*4),v,1.4,heading);
     for(const group of this.relief.chunks.values()){
       if(hypot(group.position.x+16-eye.x,group.position.z+16-eye.z)>54)continue;
       const sites=group.userData.sites??=this.territories(group);

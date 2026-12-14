@@ -1,6 +1,10 @@
 export const islandScale = 1.25;
 const seed = 260217;
 export const chunkSize = 32;
+export const graniteSite={id:'PassagemGranito',name:'Passagem de granito',x:34,z:-35,fish:'Garoupa'};
+export function graniteRange(x,z){
+  return Math.max(Math.abs(x-graniteSite.x),Math.abs(z-graniteSite.z));
+}
 export const gridStep = 1;
 
 export const biomes = [
@@ -35,8 +39,40 @@ export function noise(x,z,channel) {
   return a*(1-v)+b*v;
 }
 
+// 150 m square in world coordinates. The authored coast ends at z=32.
+export const bonfimBounds = { minX:-55, maxX:95, minZ:-45, maxZ:105 };
+export const sandBank = { x:0, z:56, halfWidth:20, halfLength:17.5 };
+export function bankDistance(x,z) {
+  const dx=Math.abs(x-sandBank.x)-sandBank.halfWidth;
+  const dz=Math.abs(z-sandBank.z)-sandBank.halfLength;
+  return Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz));
+}
+
+export function bankCover(x,z) {
+  if (z<=32 || z>84 || Math.abs(x)>31) return 0;
+  const d=bankDistance(x,z);
+  return smooth(32,35,z)*(1-smooth(2,6.5,d+smooth(2,5,d)*(noise(x/5,z/5,83)-.5)*2));
+}
+
+// Continuous habitat controls. Fade to the existing ocean in the last 8 metres.
+export function bonfimHabitat(x,z,depth) {
+  const b=bonfimBounds;
+  const blend=smooth(0,8,Math.min(x-b.minX,b.maxX-x,z-b.minZ,b.maxZ-z));
+  if(!blend)return null;
+  const sediment=bankCover(x,z);
+  const reef=1-smooth(10,23,Math.hypot(x-44,z+15));
+  const cliff=1-smooth(8,20,Math.hypot(x-10,z+24));
+  const rock=Math.max(reef,cliff,smooth(.4,.75,biomeValue(x,z)))*(1-sediment);
+  const current=noise(x/18,z/18,86);
+  const light=Math.exp(-depth*.074);
+  const fertility=(.45*noise(x/12,z/12,64)+.3*light+.25*current)*(1-sediment);
+  return {blend,rock,sediment,current,light,fertility};
+}
+
 export function biomeValue(x,z) {
-  return noise(x/61,z/61,2)*.68+noise(x/135,z/135,3)*.32;
+  const cover=bankCover(x,z);
+  if(cover===1)return .2;
+  return (noise(x/61,z/61,2)*.68+noise(x/135,z/135,3)*.32)*(1-cover)+.2*cover;
 }
 
 export function biomeAt(x,z) {
@@ -95,7 +131,12 @@ function originalBed(x,z) {
   const terrace = smooth(20,41,Math.hypot(x,z)) * (1-coastBlend);
   const open = -bathymetry(x,z) -terrace*2.1 + coastalFloor(x/islandScale,z/islandScale) * islandScale * (1-coastBlend) + (target+relief+ripples) * coastBlend;
   // The reef is rooted directly in this continuous surface.
-  return open;
+  if(z<=32 || z>=96 || Math.abs(x)>=32)return open;
+  // Long offshore slope, short join on the beach side. Keep solid sites intact.
+  const bank=(1-smooth(20,32,Math.abs(x)))*smooth(32,38.5,z)*(1-smooth(73.5,96,z));
+  const sand=-4.08-.012*(z-56)+.12*Math.sin(.29*x+.19*z)
+    +.048*Math.sin(x*1.41+z*.87+noise(x/6,z/6,82)*2);
+  return open+(sand-open)*bank;
 }
 
 // Fixed first encounters, then deterministic habitats on the outer shelf.
@@ -159,6 +200,8 @@ export function bedHeight(x,z) {
 }
 
 export function offshoreSite(x,z) {
+  if(graniteRange(x,z)<10)return graniteSite;
+  if(bankDistance(x,z)<=0)return {id:'BancoBonfim',name:'Banco de areia da Bonfim',fish:'Parati'};
   if (outsideAuthored(x,z)<.82) return null;
   const biome=biomeAt(x,z);
   const depth = -bedHeight(x,z);

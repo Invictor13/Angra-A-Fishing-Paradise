@@ -3,6 +3,54 @@ import { Vector3, Vector4, PointLight } from 'three';
 import { submergedLight, waterColumn } from './water-column.js';
 import { reefLighting, reefLibrary, reefPigment, reefNormal, reefLight, reefKind } from './reef-light.js';
 import { Plankton } from './plankton.js';
+import { sandBank } from './seabed-field.js';
+
+// Superimpose short wind ripples on the metre-scale collision mesh.
+const bankPigment = `
+  vec2 delta=abs(waterWorld.xz-vec2(${sandBank.x},${sandBank.z}))-vec2(${sandBank.halfWidth},${sandBank.halfLength});
+  float sandWeight=waterImmersion*(1.-smoothstep(0.,6.,length(max(delta,0.))));
+  vec2 qBed=waterWorld.xz;
+  // Smooth sediment waves run across the current. Keep grain out of their phase.
+  float drift=sedimentNoise(qBed*.42);
+  float crest=dot(qBed,vec2(10.4,-5.8))+1.45*sin(qBed.y*1.27+qBed.x*.59)
+    +4.7*drift+.56*sin(qBed.x*2.3+qBed.y*1.9);
+  float ridgeFade=1.-smoothstep(.65,2.5,fwidth(crest));
+  float dune=(sin(crest)-.26*cos(2.*crest+.48))*(.72+.54*drift);
+  float lee=smoothstep(-.62,.81,cos(crest-.42));
+  float nearGrain=1.-smoothstep(2.,7.,distance(cameraPosition,waterWorld));
+  float shell=smoothstep(.8,.96,pores)*smoothstep(.6,.95,grains);
+  vec3 quartz=vec3(.56,.356,.137)*(.75+.24*mottling+(.19*dune+.17*(lee-.5))*ridgeFade
+    +nearGrain*(.58*(grains-.5)+.36*(pores-.5)+.75*shell));
+  diffuseColor.rgb=mix(diffuseColor.rgb,quartz,sandWeight);
+  reefBump=mix(reefBump,.047*dune*ridgeFade+.0014*(grains+shell)*nearGrain,sandWeight);
+  vec2 offset=qBed-rayPose.xy;
+  vec2 localRay=vec2(dot(offset,vec2(rayPose.w,-rayPose.z)),dot(offset,rayPose.zw));
+  float shadow=length(localRay*vec2(1.13,1.65));
+  contact*=1.-.82*sandWeight*waterDay*(1.-smoothstep(.35,1.25,shadow));
+`;
+
+// Separate projections keep mineral grains visible on vertical faces.
+const granitePigment = `
+  vec3 gPos=waterWorld*vec3(1.,1.22,.92);
+  vec2 veinUV=gPos.xy+gPos.z*vec2(.56,-.78);
+  vec3 axes=abs(normalize(cross(dpX,dpY)));
+  axes*=axes;
+  float field=sedimentNoise(veinUV*1.35);
+  float fleck=dot(axes,vec3(sedimentNoise(gPos.yz*7.),sedimentNoise(gPos.zx*7.),sedimentNoise(gPos.xy*7.)));
+  vec3 crystals=vec3(texture2D(reefAtlas,gPos.yz*.43).b,texture2D(reefAtlas,gPos.zx*.43).b,texture2D(reefAtlas,gPos.xy*.43).b);
+  float mica=dot(axes,crystals)-.5;
+  mica+=.63*(dot(axes,vec3(sedimentNoise(gPos.yz*32.),sedimentNoise(gPos.zx*32.),sedimentNoise(gPos.xy*32.)))-.5)
+    *(1.-smoothstep(.016,.067,length(fwidth(gPos))));
+  float seam=abs(sin(dot(gPos,vec3(1.22,2.36,.83))+field*1.45+fleck*.26));
+  float fracture=(1.-smoothstep(.015,.083,seam))*smoothstep(.33,.62,field);
+  vec3 mineral=mix(vec3(.24,.27,.31),vec3(1.23,1.05,.86),smoothstep(.14,.91,fleck+.52*mica));
+  mineral+=vec3(.66,.57,.45)*smoothstep(.26,.54,mica);
+  vec3 biofilm=mix(vec3(.38,.12,.067),vec3(.34,.4,.09),smoothstep(.3,.68,fleck));
+  float coating=smoothstep(.49,.77,field+.43*(fleck-.5)+.32*mica);
+  diffuseColor.rgb=vColor.rgb*mix(mineral,biofilm,coating)*max(.09,1.+1.28*mica-.74*fracture);
+  reefBump=.016*fleck+.002*mica-.019*fracture+.011*coating;
+  contact*=.71+.27*field;
+`;
 
 const groundTexture = `
   float sedimentHash(vec2 p) {
@@ -44,6 +92,7 @@ export class Underwater {
     this.walker = new Vector3(0,1000,0);
     this.lamp={value:0};
     this.cave={value:new Vector4(0,0,0,0)};
+    this.rayPose={value:new Vector4(1000,1000,0,1)};
     this.plankton = new Plankton(scene, ocean, this.lamp);
     this.light = new PointLight('#dffaff', 0, 11, 1.6);
     scene.add(this.light);
@@ -69,7 +118,8 @@ export class Underwater {
   }
 
   shade(material) {
-    const reef = reefKind(material.name);
+    const granite=material.name==='Granito Bonfim';
+    const reef = granite ? 'STONE' : reefKind(material.name);
     const animal=material.name.startsWith('Animal_') ? material.name.slice(7) : '';
     const animation = animal || (material.name === "BonfimGrass" ? "grass" : material.name.startsWith('Fauna_') ? 'fish' : material.name.startsWith('Alga_') ? 'algae' : '');
     const sediments = material.name === 'Sedimento costeiro' || material.name.startsWith('Rocha_');
@@ -77,6 +127,7 @@ export class Underwater {
     material.onBeforeCompile = shader => {
       if (reef) Object.assign(shader.uniforms,this.reef);
       shader.uniforms.caveRoof=this.cave;
+      shader.uniforms.rayPose=this.rayPose;
       shader.uniforms.diveLamp = this.lamp;
       shader.uniforms.waterImmersion = this.ocean.uniforms.immersed;
       shader.uniforms.seaLevel = { value: this.ocean.seaLevel };
@@ -84,6 +135,7 @@ export class Underwater {
       shader.uniforms.waterDay = this.ocean.uniforms.daylight;
       shader.uniforms.waterCover=this.ocean.uniforms.cover;
       shader.uniforms.waterRain = this.ocean.uniforms.rain;
+      shader.uniforms.opticalDensity = this.ocean.uniforms.opticalDensity;
       shader.uniforms.waterSun = this.ocean.uniforms.sun;
       if (animation === 'grass') {
         shader.uniforms.walker = { value: this.walker };
@@ -146,14 +198,15 @@ export class Underwater {
       shader.fragmentShader = `
         #define DIVE_${kind}
         varying vec3 waterWorld;
-        uniform vec4 caveRoof;
+        uniform vec4 caveRoof, rayPose;
         uniform float seaLevel, waterTime, waterDay, waterRain, waterImmersion, diveLamp, waterCover;
         uniform vec3 waterSun;
         ${waterColumn}
         ${reef ? '#define REEF_'+reef+'\n'+reefLibrary : ''}
-        ${sediments ? groundTexture : ''}
+        ${sediments || granite ? groundTexture : ''}
       ` + shader.fragmentShader
-        .replace('#include <color_fragment>', '#include <color_fragment>\n'+(sediments ? groundPigment : '')+(reef ? reefPigment : ''))
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'+(sediments ? groundPigment : '')+(reef ? reefPigment : '')+(reef==='SAND' ? bankPigment : '')+
+          (granite ? granitePigment : '')+(animal==='arraia' ? 'diffuseColor.rgb*=vec3(2.85,1.12,.37);' : ''))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n'+
           (reef ? `roughnessFactor=mix(roughnessFactor,${roughness},inReef);` : '')+
           (reef==='SAND' && sediments ? 'roughnessFactor-=.46*wetSand*beachBand;' : ''))
@@ -165,7 +218,7 @@ export class Underwater {
           }
         `);
     };
-    material.customProgramCacheKey = () => `water-${reef}-${kind}-${animation}-${sediments}`;
+    material.customProgramCacheKey = () => `water-${reef}-${kind}-${animation}-${sediments}-${granite}`;
   }
 
   update(camera) {

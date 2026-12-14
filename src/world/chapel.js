@@ -59,22 +59,22 @@ export class Chapel {
   constructor(scene,model,collision){
     this.main=new HingedDoor(model,collision,'Porta_Bonfim',1.29,1.83);
     this.lavabo=new HingedDoor(model,collision,'Porta_Lavabo',1.056,1.61);
-    this.lamps=['Cais','Patio','Nave'].map((tag,i)=>{
+    this.lamps=['Cais','Patio','Nave','Varanda_A','Varanda_B'].map((tag,i)=>{
       const lamp=model.getObjectByName('Luz_'+tag);
       lamp.material=lamp.material.clone();
       lamp.material.emissive.setHex(i===0?0xffebbc:0xffc374);
-      const bulb=new PointLight(i===0?0xffebcf:0xffd197,0,i===2?3.9:9,2);
+      const bulb=new PointLight(i===0?0xffebcf:0xffd197,0,i===2?4.6:i>2?5.7:9,2);
       lamp.getWorldPosition(bulb.position);
       bulb.position.y-=i===2?.24:.13;
       scene.add(bulb);
-      return {bulb,lamp,inside:i===2};
+      return {bulb,lamp,inside:i===2, veranda:i>2};
     });
   }
 
   illuminate(day){
     const night=1-MathUtils.smoothstep(day,.05,.78);
-    for(const {lamp,bulb,inside} of this.lamps){
-      bulb.intensity=inside?3+night*3:night*38;
+    for(const {lamp,bulb,inside,veranda} of this.lamps){
+      bulb.intensity=inside?3+night*13:night*(veranda?24:38);
       lamp.material.emissiveIntensity=inside?.72+night:night*2.1;
     }
   }

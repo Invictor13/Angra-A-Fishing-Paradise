@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { Scene, PerspectiveCamera } from 'three';
+import { DiveParticles } from '../src/world/dive-particles.js';
+import { ViewMotion } from '../src/player/view-motion.js';
+import { bedHeight } from '../src/world/seabed-field.js';
+
+const camera=new PerspectiveCamera();
+const ocean={time:0, seaLevel:0, surface:()=>0, uniforms:{immersed:{value:1},diveDepth:{value:3}}};
+const particles=new DiveParticles(new Scene(),ocean,{value:0});
+const step=(time,exhale=false)=>{
+  ocean.time=time;
+  particles.update(camera,true,exhale,540);
+  assert(particles.position.array.every(Number.isFinite));
+  assert(particles.style.array.every(Number.isFinite));
+  return particles.points.geometry.drawRange.count;
+};
+camera.position.set(-9,-1,54);
+assert.equal(step(0),0);
+camera.position.x+=1;
+assert.equal(step(.5),0,'No sediment far from the floor');
+step(.6,true);
+assert(step(1)>0);
+const y=particles.position.getY(0);
+step(1.2);
+assert(particles.position.getY(0)>y,'Bubbles rise');
+assert.equal(step(5),0);
+camera.position.y=bedHeight(-8,54)+.6;
+step(6);
+assert.equal(step(7),0,'No emission at rest');
+camera.position.x+=1;
+step(7.5);
+assert(step(8)>0);
+assert.equal(particles.style.getZ(0),0);
+const x=particles.position.getX(0);
+camera.rotation.y=Math.PI;
+step(8);
+assert.equal(particles.position.getX(0),x,'Turning must not move the plume');
+assert.equal(step(14),0);
+step(15,true);
+assert(step(15.5)>0);
+assert.equal(step(0),0,'Restarting the tour clears particles');
+particles.update(camera,false,false,540);
+assert(!particles.points.visible);
+
+const player={eye:camera.position.clone(),swimming:true,seaLevel:0,yaw:0,pitch:0,pace:2};
+const motion=new ViewMotion(camera);
+motion.reset(player);
+let roll=0;
+for(let i=0;i<300;i++){
+  motion.follow(1/60,player);
+  roll=Math.max(roll,Math.abs(camera.rotation.z));
+  assert(camera.position.distanceTo(player.eye)<.06);
+}
+assert(roll>.001 && roll<.018);
+motion.reducedMotion={matches:true};
+motion.reset(player);
+motion.follow(1/60,player);
+assert.equal(camera.rotation.z,0);
+assert(camera.position.equals(player.eye));
+console.log('Imersão OK');

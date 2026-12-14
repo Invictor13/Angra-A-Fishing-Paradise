@@ -48,11 +48,13 @@ export class Ocean {
       ...coast,
       time: { value: 0 },
       diveDepth: { value: 0 },
+      opticalDensity: { value: 1 },
       immersed: { value: 0 },
       waterFog: { value: new Color() },
       motor: { value: 0 },
       boatCenter: { value: new Vector2(1e9, 1e9) },
       worldToHull: { value: new Matrix4() },
+      practiceLure: { value: new Vector3(0,-10000,0) },
       schoolCenter: { value: new Vector2(1e9, 1e9) },
       waveOffset: { value: new Vector2(Math.random() * 320, Math.random() * 320) },
       wakeEvents: { value: this.wake.events },
@@ -77,8 +79,8 @@ export class Ocean {
 
   surface(x, z) {
     const offset = this.uniforms.waveOffset.value;
-    return this.seaLevel + waveHeight(x + offset.x, z + offset.y, this.time, this.uniforms.seaState.value,this.uniforms.gust.value)
-      + coastalLift(this.uniforms,x,z,this.time)
+    const swell = waveHeight(x + offset.x, z + offset.y, this.time, this.uniforms.seaState.value,this.uniforms.gust.value);
+    return this.seaLevel + swell + coastalLift(this.uniforms,x,z,this.time,swell)
       + this.wake.heightAt(x, z, this.time);
   }
 
@@ -125,7 +127,7 @@ export class Ocean {
     const depth = this.surface(x, z) - y;
     const immersion = Math.min(1, Math.max(0, (depth + 0.020) / 0.13));
     this.uniforms.immersed.value = immersion;
-    if(this.spray)this.spray.visible=immersion<.8 && this.uniforms.seaState.value>.42 && x*x+z*z<10000;
+    if(this.spray)this.spray.visible=immersion<.8 && x*x+z*z<10000;
     this.uniforms.diveDepth.value = Math.max(0,this.seaLevel-y);
     const rain = this.uniforms.rain.value;
     const daylight = this.uniforms.daylight.value;

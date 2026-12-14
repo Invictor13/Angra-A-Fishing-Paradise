@@ -1,4 +1,4 @@
-import { waterColumn } from './water-column.js';
+import { waterColumn, waterline } from './water-column.js';
 import { DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipmapLinearFilter, BackSide, Mesh, ShaderMaterial, SphereGeometry } from 'three';
 
 // Seamless turbulence shared by the cloud volume, reflections and sea shadows.
@@ -168,13 +168,17 @@ export function createSky(far, uniforms) {
     depthWrite: false,
     vertexShader: `
       varying vec3 direction;
+      varying vec3 waterClip;
       void main() {
         direction = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        waterClip=gl_Position.xyw;
       }
     `,
     fragmentShader: `
       varying vec3 direction;
+      varying vec3 waterClip;
+      ${waterline}
       uniform float diveDepth;
       ${waterColumn}
       uniform float immersed;
@@ -183,8 +187,10 @@ export function createSky(far, uniforms) {
       void main() {
         vec3 dir=normalize(direction);
         vec3 waterFog=openWater(dir,diveDepth,shaftAxis(sun),daylight,rain);
+        if(immersed>.001) waterFog+=shallowRays(dir,shaftAxis(sun),diveDepth,14.,time,
+          daylight*smoothstep(.01,.32,sun.y)*(1.-rain*.48-cover*.43));
         vec3 sky = immersed > 0.997 ? waterFog : paintSky(dir);
-        gl_FragColor = vec4(mix(sky, waterFog, immersed), 1.0);
+        gl_FragColor = vec4(mix(sky, waterFog, wetPixel(waterClip,immersed,time)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

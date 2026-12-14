@@ -4,7 +4,7 @@ import { WorldCollision } from '../src/world/collision.js';
 import { Scene,PerspectiveCamera,Matrix4,Vector3,Frustum } from 'three';
 import { Underwater } from '../src/world/underwater.js';
 import { ProceduralSeabed } from '../src/world/procedural-seabed.js';
-import { bedHeight,biomeAt } from '../src/world/seabed-field.js';
+import { bedHeight,biomeAt,bankDistance,bankCover,bonfimBounds } from '../src/world/seabed-field.js';
 import assert from 'node:assert/strict';
 
 async function test(){
@@ -76,6 +76,20 @@ async function test(){
     return [...seen].sort();
   }
   const a=point(13,48);
+  assert.equal(bonfimBounds.maxX-bonfimBounds.minX,150);
+  assert.equal(bonfimBounds.maxZ-bonfimBounds.minZ,150);
+  for(let x=-20;x<=20;x++)for(let z=38.5;z<=73.5;z++){
+    assert.equal(bankCover(x,z),1);
+    assert.equal(biomeAt(x,z).name,'Banco de areia');
+    assert(Math.abs(bedHeight(x,z)+4.08)<.41);
+  }
+  for(const chunk of bed.chunks.values())for(const mesh of chunk.children){
+    const m=mesh.userData.original?.matrices;
+    if(!m)continue;
+    for(let i=12;i<m.length;i+=16)
+      assert(bankDistance(chunk.position.x+m[i],chunk.position.z+m[i+2])>2);
+  }
+  assert(bed.wildlife.previous.has('bonfim'));
   for(const pair of [[1,60],[80,99],[172,-300],[42,-15],[-50,-33],[238,48],[998,991],[4,-33]])point(...pair);
   assert.deepEqual(a,point(13,48));
   assert.equal(covered.size,5);
@@ -139,7 +153,8 @@ async function test(){
   }
   console.log('Tartaruga',low,high);
   assert(high>-.15 && low<-1);
-  camera.position.set(13,bedHeight(13,48)+2.5,48);
+  // Exercise hunting on the reef, away from the deliberately sparse bank.
+  point(-50,-33);
   bed.life.last.clear();
   bed.life.update(camera,12,0,bed.wildlife);
   const hunted=bed.life.last;

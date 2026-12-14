@@ -21,6 +21,8 @@
             <button id="fps-test" class="secondary-button" disabled>Teste de FPS</button>
           </div>
           <button id="reef-open" class="reef-link" disabled>Comparar recife ↗</button>
+          <button id="sand-open" class="reef-link" disabled>Banco de areia ↗</button>
+          <button id="granite-open" class="reef-link" disabled>Costão granítico ↗</button>
           <p id="load-error"  role="alert" hidden></p>
         </div>
       </section>
@@ -28,6 +30,26 @@
         <button id="reef-before" aria-pressed="false">Antes</button>
         <button id="reef-after" aria-pressed="true">Depois</button>
         <button id="reef-close">Voltar</button>
+      </section>
+      <section id="sand-review" class="fps-report" hidden aria-label="Laboratório de mergulho">
+        <label id="granite-options" hidden>Granito
+          <select id="granite-mode">
+            <option value="mesh">Geometria</option>
+            <option value="hybrid">Com splats experimentais</option>
+          </select>
+        </label>
+        <label>Água
+          <select id="sand-water">
+            <option value="0.8">Cristalina</option>
+            <option value="1" selected>Bonfim tropical</option>
+            <option value="2.8">Turva</option>
+          </select>
+        </label>
+        <pre></pre>
+        <button>Arraia</button> <button>Fundo</button> <button>Superfície</button>
+        <button>Percurso</button> <button>Imersão</button>
+        <button>Canal</button> <button>Garoupa</button> <button>Parede</button>
+        <button>Travessia</button> <button id="sand-close">Voltar</button>
       </section>
       <section id="fps-report"  class="fps-report" hidden aria-label="Medição de desempenho">
         <pre id="fps-results"></pre>

@@ -1,6 +1,32 @@
-// Animate only on emergence. Keep the optical center clear for fishing.
+import { Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import { waterline } from './water-column.js';
+
+// A short meniscus pass during a crossing. The lens clears on both sides.
 export class Lens {
-  constructor(){
+  constructor(scene,ocean){
+    this.line=new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({
+      transparent:true,depthTest:false,depthWrite:false,
+      uniforms:ocean.uniforms,
+      vertexShader:`
+        varying vec2 screen;
+        void main(){screen=uv; gl_Position=vec4(position.xy,0.,1.);}
+      `,
+      fragmentShader:`
+        varying vec2 screen;
+        uniform float immersed, time, daylight;
+        ${waterline}
+        void main(){
+          float y=filmDistance(screen,immersed,time);
+          float edge=exp(-abs(y)*106.);
+          float film=exp(-abs(y+.042)*13.);
+          vec3 tint=mix(vec3(.013,.32,.31),vec3(.88,1.,.97),edge)*(.18+.82*daylight);
+          gl_FragColor=vec4(tint,.48*edge+.32*film);
+        }`
+    }));
+    this.line.frustumCulled=false;
+    this.line.renderOrder=1000;
+    this.line.visible=false;
+    scene.add(this.line);
     this.wet=false;
     this.layer=document.createElement('div');
     this.layer.style.cssText='position:fixed;inset:0;pointer-events:none;overflow:hidden;opacity:0;z-index:1';
@@ -16,11 +42,13 @@ export class Lens {
     }
   }
   update(active,immersion){
+    this.line.visible=active && immersion>0 && immersion<1;
     if(!active || immersion>.88){
       if(!this.wet || !active)this.effect?.cancel();
       this.wet=active;
     }else if(this.wet && immersion<.08){
       this.wet=false;
+      this.effect?.cancel();
       this.effect=this.layer.animate([{opacity:.84,transform:'translateY(-2%)'},{opacity:0,transform:'translateY(7%)'}],
         {duration:1850,easing:'ease-out'});
     }

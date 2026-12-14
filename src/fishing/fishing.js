@@ -5,13 +5,11 @@ import { fishingSite } from '../world/dive-habitats.js';
 
 const results = {
   badAim: 'Mire em água aberta',
-  noBite: 'Sem mordida',
-  missed: 'O peixe escapou',
-  early: 'Espere a boia afundar',
   broken: 'A linha rompeu',
   escaped: 'O peixe soltou a linha',
   ranOut: 'O peixe levou a linha toda',
-  retrieved: 'Arremesso cancelado',
+  retrieved: 'Isca recolhida',
+  cancelled: 'Pesca cancelada',
 };
 
 export class Fishing {
@@ -90,7 +88,7 @@ export class Fishing {
     return { origin, direction, distance, reach, landing, weather, habitat: fishingSite(landing) };
   }
 
-  update(dt, input, player, ocean, movement) {
+  update(dt, input, player, ocean, look) {
     this.noticeFor = Math.max(0, this.noticeFor - dt);
     const platform = this.platformAt(player);
     if (platform !== this.platform) {
@@ -102,9 +100,9 @@ export class Fishing {
       this.waterTime = ocean.time;
       this.session.update(dt,input,()=>this.aim(player,{
         daylight:ocean.uniforms.daylight.value,twilight:ocean.uniforms.twilight.value,rain:ocean.uniforms.rain.value,
-      }),this.schoolNear,movement);
+      }),this.schoolNear,look);
     }
-    else if (this.selected && input.pressed) {
+    else if (this.selected && (input.pressed || input.castKey)) {
       this.notice = this.boat.aboard ? 'Ancore com G para pescar' : 'Saia da água para arremessar';
       this.noticeFor = 2.4;
     }
@@ -117,16 +115,15 @@ export class Fishing {
     if (this.noticeFor > 0) return this.notice;
     if (!this.platform) return '';
     const { state, elapsed, nearSchool, tension, fish, direction, waitForBite } = this.session;
-    if (state === 'bite') return 'Fisgue agora · Clique ou F';
+    if (state === 'bite') return 'Fisgue agora · Clique esquerdo';
     if (state === 'hooked') {
-      const counter = direction > 0 ? 'A' : 'D';
-      if (tension >= .79) return `Tensão alta · Solte o recolhimento e abaixe com S · Compense com ${counter}`;
-      if (tension <= .23) return `Linha frouxa · Levante com W · Compense com ${counter}`;
-      return `${fish.name} puxando para a ${direction > 0 ? 'direita' : 'esquerda'} · ${counter} para compensar · F ou clique para recolher`;
+      const counter = direction > 0 ? 'esquerda' : 'direita';
+      if (tension >= .79) return `Tensão alta · Solte o recolhimento e abaixe a vara com o mouse · Mova para a ${counter}`;
+      if (tension <= .23) return `Linha frouxa · Levante a vara com o mouse · Mova para a ${counter}`;
+      return `${fish.name} puxando para a ${direction > 0 ? 'direita' : 'esquerda'} · ${counter} para compensar · Segure o clique esquerdo para recolher`;
     }
-    if (state === 'waiting' && this.session.hasInterest && waitForBite - elapsed < .75) return 'A boia mexeu…';
     if (state === 'waiting' && nearSchool && elapsed < 2.1) return 'Cardume perto da boia';
-    if (state === 'waiting' && elapsed < 3 && !this.session.lureAction) return 'Alterne A e D com pausas para atrair peixes';
+    if (state === 'waiting' && elapsed < 3 && !this.session.lureAction) return 'Mova o mouse com pausas para animar a isca';
     if (state === 'ready' && pitch < -0.14) return 'F · Arremessar   J · Equipar';
     if (elapsed > 2.4) return '';
     if (state === 'landed') return `${fish.rarity ? fish.rarity+' · ' : ''}${fish.name} · ${fish.kilograms.toFixed(2).replace('.', ',')} kg · ${fish.cm} cm`;

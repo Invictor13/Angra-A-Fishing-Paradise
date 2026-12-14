@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Points, ShaderMaterial, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import asset from '../../modelos/Ambientes/recifes-bonfim/recifes-bonfim.glb';
 import previousReef from '../../modelos/Ambientes/recife-referencia/3-Fases no Blender/recife-fase-luz.glb';
@@ -27,27 +27,6 @@ export class DiveHabitats {
     this.collision = collision;
     this.groups = [];
     this.probe = new Vector3();
-    this.bubbles = Array.from({ length: 15 }, () => new Vector3());
-    this.geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(45), 3));
-    this.spray = new Points(this.geometry, new ShaderMaterial({
-      transparent:true,depthWrite:false,
-      vertexShader:`
-        void main(){
-          vec4 pos=modelViewMatrix*vec4(position,1.);
-          gl_Position=projectionMatrix*pos;
-          gl_PointSize=clamp((6.+4.*sin(float(gl_VertexID)*7.))/max(.2,-pos.z),1.,26.);
-        }`,
-      fragmentShader:`
-        void main(){
-          vec2 q=gl_PointCoord*2.-1.;
-          float rim=smoothstep(.42,.83,length(q))*(1.-smoothstep(.83,1.,length(q)));
-          float shine=1.-smoothstep(.04,.32,length(q+vec2(.34,.44)));
-          gl_FragColor=vec4(.71,.94,1.,.39*rim+.76*shine);
-        }`,
-    }));
-    this.spray.frustumCulled = false;
-    this.spray.visible = false;
-    scene.add(this.spray);
   }
 
   async load() {
@@ -114,7 +93,7 @@ export class DiveHabitats {
       });
   }
 
-  update(camera, time, rainy, daylight, exhale=false) {
+  update(camera, time, rainy, daylight) {
     const underwater = this.underwater.ocean.uniforms.immersed.value > .42;
     const referenceDistance = Math.hypot(camera.position.x - referenceReef.x, camera.position.z - referenceReef.z);
     const nearReference = referenceDistance < 47;
@@ -133,29 +112,9 @@ export class DiveHabitats {
       this.loading = true;
       this.load().catch(error => console.warn('Não foi possível carregar os recifes da Bonfim.', error));
     }
-    this.spray.visible = underwater;
     if (this.model) this.model.visible = underwater && nearBonfim;
     if (this.rockCollision) this.rockCollision.enabled = underwater && nearBonfim;
-    if (!underwater) { this.breath=undefined; return; }
-    if(exhale) {
-      this.breath=time;
-      for(const [i,p] of this.bubbles.entries()){
-        p.set((i%2?1:-1)*(.13+.025*(i%5)),-.21,-.39-.026*i)
-          .applyQuaternion(camera.quaternion).add(camera.position);
-      }
-    }
-    const age=time-this.breath;
-    this.spray.visible=age>=0 && age<2.05;
-    if(this.spray.visible){
-      const attr=this.geometry.attributes.position;
-      for(let i=0;i<this.bubbles.length;i++){
-        const p=this.bubbles[i], t=age-i*.042;
-        const y=p.y+t*(.62+(i%4)*.126);
-        attr.setXYZ(i,p.x+Math.sin(i+t*5)*.058*t+.085*t,t<0 || y>this.underwater.ocean.seaLevel-.015?1000:y,
-          p.z+.08*t*Math.cos(i+t*3));
-      }
-      attr.needsUpdate=true;
-    }
+    if (!underwater) return;
     for (const { site, group, fish } of this.groups) {
       const distance = Math.hypot(camera.position.x - site.x, camera.position.z - site.z);
       group.visible = distance < 23;
