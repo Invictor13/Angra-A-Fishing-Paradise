@@ -3,6 +3,25 @@ import {
   PerspectiveCamera, Scene, WebGLRenderer,
 } from 'three';
 
+// Separate thresholds prevent repeated buffer reallocations near 30 FPS.
+export function diveResolution(){
+  const scales=[1,.92,.84];
+  let step=0,slow=0,fast=0;
+  return (submerged,dt)=>{
+    if(!submerged){
+      step=0;slow=fast=0;
+    }else if(dt>0 && dt<.15){
+      slow=Math.max(0,slow+(dt>1/29?dt:-dt*1.5));
+      fast=Math.max(0,fast+(dt<1/43?dt:-dt*2));
+      if(slow>2.5 || fast>6){
+        step=slow>2.5?Math.min(2,step+1):Math.max(0,step-1);
+        slow=fast=0;
+      }
+    }
+    return scales[step];
+  };
+}
+
 export function createView(canvas) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = ACESFilmicToneMapping;
@@ -32,8 +51,16 @@ export function createView(canvas) {
   scene.add(sun, sun.target);
 
   const camera = new PerspectiveCamera(64, 1, 0.045, 1600);
+  const resolution=diveResolution();
+  let scale=1;
+  function adjustDiveResolution(submerged,dt){
+    const target=resolution(submerged,dt);
+    if(scale===target)return;
+    scale=target;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1,1.5)*scale);
+  }
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)*scale);
     renderer.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, false);
     camera.aspect = (canvas.clientWidth || 1) / (canvas.clientHeight || 1);
     camera.updateProjectionMatrix();
@@ -41,5 +68,5 @@ export function createView(canvas) {
 
   window.addEventListener('resize', resize);
   resize();
-  return { renderer, scene, camera, lighting: { sun, ambient } };
+  return { renderer, scene, camera, adjustDiveResolution, lighting: { sun, ambient } };
 }

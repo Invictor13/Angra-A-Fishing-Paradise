@@ -1,3 +1,13 @@
+import dolphin from '../../modelos/Encontros/dolphin.jpg';
+import shark from '../../modelos/Encontros/shark.jpg';
+import whaleShark from '../../modelos/Encontros/whaleShark.jpg';
+import star from '../../modelos/Encontros/star.jpg';
+import urchin from '../../modelos/Encontros/urchin.jpg';
+import siri from '../../modelos/Encontros/siri.jpg';
+import crab from '../../modelos/Encontros/crab.jpg';
+import goia from '../../modelos/Encontros/goia.jpg';
+import puffer from '../../modelos/Encontros/puffer.jpg';
+import anemone from '../../modelos/Encontros/anemone.jpg';
 import kelp from '../../modelos/Ambientes/kelp-gigante/saccharina-noaa.jpg';
 import octopus from '../../modelos/Peixes/polvo/pigment.jpg';
 import sand from '../../modelos/Ambientes/recife-referencia/pbr/sand_01_diff_1k.jpg';
@@ -21,7 +31,8 @@ import coral from '../../modelos/Ambientes/recife-referencia/pbr/brain-coral.jpg
 export async function loadReefMaps(underwater,renderer){
   const loader=new TextureLoader();
   const maps={};
-  await Promise.all(Object.entries({kelp,octopus,sand,turtle,ray,albedo,normal,arm,skin,chromis,yellowtail,jack,grunt,snapper,grouper,needle,coral}).map(async ([key,url])=>{
+  const portraits={dolphin,shark,whaleShark,star,urchin,siri,crab,goia,puffer,anemone};
+  await Promise.all(Object.entries({...portraits,kelp,octopus,sand,turtle,ray,albedo,normal,arm,skin,chromis,yellowtail,jack,grunt,snapper,grouper,needle,coral}).map(async ([key,url])=>{
     const texture=await loader.loadAsync(url);
     if(key==='octopus'||key==='turtle')texture.flipY=false;
     if(key!=='arm' && key!=='normal')texture.colorSpace=SRGBColorSpace;

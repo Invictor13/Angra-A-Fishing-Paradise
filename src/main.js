@@ -41,7 +41,7 @@ const reportBoot = async (percent, stage) => {
 
 async function start() {
   await reportBoot(66, 'Desempacotando ilha do Bonfim e embarcação…');
-  const { scene, camera, renderer, lighting } = createView(canvas);
+  const { scene, camera, renderer, lighting, adjustDiveResolution } = createView(canvas);
   const [bonfim, gear, school, boatModel] = await Promise.all([
     loadBonfim(scene, renderer.capabilities.getMaxAnisotropy()), loadFishingGear(scene, camera), loadFishSchool(scene), loadBoat(scene),
   ]);
@@ -217,6 +217,7 @@ async function start() {
     previousTime = now;
     if (mode === 'journal') {
       if(clock.preview){
+        adjustDiveResolution(false,0);
         // Animate the preview without advancing fishing, physiology or world time.
         ocean.uniforms.time.value+=dt;
         weather.advanceSky(dt,camera,true);
@@ -365,6 +366,7 @@ async function start() {
     granite.update(activeCamera, ocean.time, false);
 
     const swimming = mode === 'play' && player.swimming && !boat.aboard;
+    adjustDiveResolution(!photograph && (mode==='tour'||swimming) && ocean.uniforms.immersed.value>.95,dt);
     particles.update(activeCamera, swimming, dive.exhale, canvas.height);
     const visited = habitats.update(activeCamera, ocean.time, ocean.uniforms.rain.value, ocean.uniforms.daylight.value) ?? offshore;
     garden.update(activeCamera, ocean.time, swimming);

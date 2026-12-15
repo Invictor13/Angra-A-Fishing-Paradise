@@ -2,6 +2,7 @@ import {seaFan,sponge} from './reef-garden.js';
 import {buildGorge} from './gorge.js';
 import { slopeLife } from './deep-slope.js';
 import { Meadow, ribbons } from './meadow.js';
+import {Encounters} from './encounters.js';
 import { installPhotoFish } from './reef-fish.js';
 import { sedimentColor } from './beach.js';
 import {
@@ -37,6 +38,8 @@ const abyss = ['Rocha_Estrato','Rocha_Bloco','Rocha_Espigao','Esponja_Lanterna',
 export class ProceduralSeabed {
   constructor(scene, underwater) {
     this.group = new Group();
+    this.surfaceGroup=new Group();
+    scene.add(this.surfaceGroup);
     this.meadow=new Meadow(this.group,underwater);
     this.group.visible = false;
     scene.add(this.group);
@@ -46,6 +49,7 @@ export class ProceduralSeabed {
     this.material = new MeshStandardMaterial({ vertexColors: true, roughness: .94 });
     this.material.name = 'Sedimento oceânico';
     this.transform = new Object3D();
+    this.viewDirection=new Vector3();
     this.tint = new Color();
     this.normal = new Vector3();
   }
@@ -89,6 +93,7 @@ export class ProceduralSeabed {
         this.wildlife = new Wildlife(this.group,this.templates,this.relief,this.underwater.rayPose.value);
         this.wildlife.octPose=this.underwater.octPose.value;
         this.life = new MarineLife(this.group, this.templates, this.relief);
+        this.encounters=new Encounters(this.group,this.underwater,this.relief,this.surfaceGroup);
       }).catch(error => {
         this.loading = null;
         throw error;
@@ -98,6 +103,7 @@ export class ProceduralSeabed {
   }
 
   update(camera, immersed, time = 0) {
+    if(!immersed)this.encounters?.update(camera,time,this.underwater.ocean.seaLevel,false);
     if (!immersed && (!this.templates || camera.position.y > this.underwater.ocean.seaLevel + 1.35)) {
       this.group.visible = false;
       return null;
@@ -128,14 +134,22 @@ export class ProceduralSeabed {
     }
     if (this.pending.length) this.build(...this.pending.shift());
     if (!immersed) return null;
-    for(const group of this.chunks.values()){
-      trimInstances(group,camera.position);
+      const direction=this.viewDirection;
+      let cone=-1;
+      if(camera.isPerspectiveCamera){
+        camera.getWorldDirection(direction);
+        const p=camera.projectionMatrix.elements;
+        cone=1/Math.sqrt(1+1/(p[0]*p[0])+1/(p[5]*p[5]));
+      }else direction.set(0,0,0);
+      for(const group of this.chunks.values()){
+        trimInstances(group,camera.position,direction,cone);
       group.userData.updateDrift?.(time);
     }
     const site = offshoreSite(camera.position.x,camera.position.z);
     this.meadow.update(camera);
     const {daylight,twilight}=this.underwater.ocean.uniforms;
     this.life.update(camera,time,this.underwater.ocean.seaLevel,this.wildlife,daylight?.value,twilight?.value);
+    this.encounters.update(camera,time,this.underwater.ocean.seaLevel);
     const landmark=diveSite(cx,cz);
     if(landmark && Math.hypot(camera.position.x-landmark.x,camera.position.z-landmark.z,
       camera.position.y-this.underwater.ocean.seaLevel-landmark.y-2)<10)return landmark;
@@ -445,9 +459,19 @@ export class ProceduralSeabed {
       };
       if(name==='Gorgonia_Bonfim'||name==='Coral_Esponja')batch.userData.detail=true;
       batch.computeBoundingSphere();
+      // Bound each placement about its pivot, including sway and both LODs.
+      const bounds=batch.geometry.boundingSphere;
+      const low=this.templates.get(name+'_LOD');
+      if(low && !low.geometry.boundingSphere)low.geometry.computeBoundingSphere();
+      const other=low?.geometry.boundingSphere??bounds;
+      const radius=Math.max(bounds.center.length()+bounds.radius,other.center.length()+other.radius);
+      const margins=batch.userData.original.margins=new Float32Array(placements.length);
+      for(let i=0;i<margins.length;i++){
+        batch.getMatrixAt(i,this.transform.matrix);
+        margins[i]=radius*this.transform.matrix.getMaxScaleOnAxis()+2;
+      }
       if(name.startsWith("Alga_"))batch.boundingSphere.radius+=1;
       group.add(batch);
-      const low=this.templates.get(name+'_LOD');
       if(low) {
         const far=new InstancedMesh(low.geometry,low.material,placements.length);
         far.name=low.name;
@@ -470,9 +494,13 @@ export class ProceduralSeabed {
 
 // Repack only after a metre of travel. The last metre is already faded into
 // open water. Keep the full tile bounds so turns never need to rebuild it.
-function trimInstances(group,eye) {
+function trimInstances(group,eye,direction,cone) {
   const local=group.userData;
-  if(local.last && local.last.distanceToSquared(eye)<1)return;
+  if(local.last && local.last.distanceToSquared(eye)<1 && local.cone===cone &&
+    local.direction.distanceToSquared(direction)<.01)return;
+  local.cone=cone;
+  local.direction??=new Vector3();
+  local.direction.copy(direction);
   local.last ??= eye.clone();
   local.last.copy(eye);
   const x=eye.x-group.position.x,y=eye.y-group.position.y,z=eye.z-group.position.z;
@@ -489,7 +517,7 @@ function trimInstances(group,eye) {
       continue;
     }
     if(!batch.isInstancedMesh)continue;
-    const {matrices,colors}=batch.userData.original;
+    const {matrices,colors,margins}=batch.userData.original;
     const target=batch.instanceMatrix.array,tints=batch.instanceColor.array;
     const small=!batch.userData.far && !batch.userData.near && batch.geometry.boundingSphere.radius<1.75;
     const grass=batch.name.startsWith('Alga_Oceano');
@@ -499,6 +527,9 @@ function trimInstances(group,eye) {
       const dx=matrices[j+12]-x,dy=matrices[j+13]-y,dz=matrices[j+14]-z;
       const d2=dx*dx+dy*dy+dz*dz;
       if(d2>range2 || (batch.userData.near && d2>near2) || (batch.userData.far && d2<=near2))continue;
+      // Pad for cached translation, rotation and objects crossing the screen edge.
+      if(cone>0 && dx*direction.x+dy*direction.y+dz*direction.z <
+        (cone-.1)*Math.sqrt(d2)-2*margins[j/16])continue;
       const off=count*16;
       if(target[off+12]!==matrices[j+12]||target[off+13]!==matrices[j+13]||target[off+14]!==matrices[j+14]){
         for(let k=0;k<16;k++)target[off+k]=matrices[j+k];

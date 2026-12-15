@@ -146,6 +146,7 @@ export class Underwater {
   }
 
   shade(material) {
+    const marine=material.userData.marine;
     const wreck=material.name==='Madeira_Sal';
     const school=material.userData.reefSpecies;
     const granite=material.name==='Granito Bonfim';
@@ -168,6 +169,87 @@ export class Underwater {
     const bonfim = (!reef && !granite && !growth && !sediments && !wreck) ? bonfimKind(material.name) : '';
     const kind = animal==='agua-viva' || material.name==='Luz_Abissal' ? 'LUMEN' : animal || animation==='fish' ? 'FISH' : (animation==='algae' || animation==='landleaf' || animation==='landfrond') ? 'FOLIAGE' : material.name==='Esponja_Lanterna' ? 'SPONGE' : 'STATIC';
     material.onBeforeCompile = shader => {
+      if(marine){
+        const swimmer=['dolphin','shark','whaleShark'].includes(marine);
+        const soft=['anemone','puffer'].includes(marine);
+        if(marine!=='shoal' && this.reefMaps){
+          // A single filtered photographic sample drives pigment, roughness and
+          // screen-space surface relief. UVs follow the undeformed skin.
+          // Lower left, span and exposure for each flank / carapace crop.
+          const [u,v,w,h,gain]={
+            dolphin:[.39,.48,.18,.17,2.7],shark:[.525,.59,.145,.105,1.1],
+            whaleShark:[.327,.505,.135,.103,9],star:[.35,.41,.28,.29,1.4],
+            urchin:[.33,.38,.22,.22,5],siri:[.41,.36,.19,.205,9],
+            crab:[.375,.595,.088,.07,2],goia:[.43,.62,.135,.087,10],
+            puffer:[.345,.64,.135,.11,1.6],anemone:[.31,.615,.11,.175,1.4]
+          }[marine];
+          shader.uniforms.marinePhoto={value:this.reefMaps[marine]};
+          shader.vertexShader='varying vec2 skinUV;\n'+shader.vertexShader.replace('#include <uv_vertex>',
+            '#include <uv_vertex>\nskinUV=uv;');
+          shader.fragmentShader='uniform sampler2D marinePhoto; varying vec2 skinUV;\n'+shader.fragmentShader
+            .replace('#include <map_fragment>',`
+              #include <map_fragment>
+              vec2 tile=1.-abs(mod(skinUV,2.)-1.);
+              vec2 sampleUV=vec2(${u},${v})+tile*vec2(${w},${h});
+              vec3 tissue=texture2D(marinePhoto,sampleUV).rgb;
+              float relief=clamp(dot(tissue,vec3(.23,.65,.12))*${gain.toFixed(2)},0.,1.);
+              vec3 pigment=clamp(tissue*${gain.toFixed(2)},vec3(.06),vec3(1.));
+              diffuseColor.rgb*=mix(vec3(1.),.55+pigment,${swimmer?'.41':'.61'});
+              diffuseColor.rgb*=1.+(relief-.45)*${swimmer?'.24':soft?'.35':'.63'};
+            `)
+            .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+              roughnessFactor+=.16*(.52-relief);`)
+            .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+              vec3 tx=dFdx(-vViewPosition),ty=dFdy(-vViewPosition);
+              vec3 rx=cross(ty,normal),ry=cross(normal,tx);
+              float area=dot(tx,rx);
+              vec3 slope=(rx*dFdx(relief)+ry*dFdy(relief))*sign(area)/max(abs(area),1e-9);
+              normal=normalize(normal-slope*${swimmer?'.0012':soft?'.0006':'.0015'});
+            `);
+        }
+        shader.vertexShader='attribute float marinePhase; varying vec3 marinePoint; uniform float waterTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          marinePoint=position;
+          float rhythm=waterTime*${marine==='shoal'?'9.2':marine==='whaleShark'?'1.96':marine==='dolphin'?'4.8':'3.52'}+marinePhase;
+          float glide=.5+.5*sin(.31*rhythm);
+          float wave=sin(rhythm+position.z*5.+.42*glide);
+          float flex=1.-smoothstep(-.58,.18,position.z);
+          ${swimmer?`
+            float beat=flex*wave*(.42+.58*glide);
+            float paddle=smoothstep(.105,.205,abs(position.x))*smoothstep(-.02,.08,position.z);
+            transformed.y+=paddle*(.019*sin(.46*rhythm+sign(position.x))-.012*wave);
+            transformed.z+=.016*beat*beat;
+            ${marine==='dolphin'?'transformed.y+=.113*beat;':'transformed.x+=.138*beat;'}
+          `:marine==='shoal'?'transformed.x+=.127*flex*wave;':
+            marine==='puffer'?`
+              transformed.x+=.036*flex*sin(2.*rhythm+position.z*12.);
+              transformed.z+=.013*smoothstep(.088,.116,abs(position.x))*sin(4.*rhythm+sign(position.x));`:
+            marine==='anemone'?'transformed.xz+=smoothstep(.07,.23,position.y)*vec2(.031*sin(.34*rhythm+position.x*8.),.022*cos(.28*rhythm+position.z*12.));':
+            ['crab','siri','goia'].includes(marine)?`
+              float gait=rhythm*2.+position.z*63.+sign(position.x)*1.57;
+              float leg=smoothstep(.102,.17,abs(position.x))*(1.-smoothstep(.073,.096,position.z));
+              transformed.y+=leg*.014*max(0.,sin(gait));
+              transformed.x+=leg*.012*cos(gait);
+              float claw=smoothstep(.085,.193,position.z)*sin(.52*rhythm+sign(position.x));
+              transformed.y+=claw*(.012+.006*sign(position.y-.077));`:''}
+        `);
+        shader.fragmentShader='varying vec3 marinePoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec3 mp=marinePoint;
+          ${['goia','siri','crab','star'].includes(marine)?`
+            float flecks=.5+.5*sin(mp.x*217.+mp.z*194.);
+            float mottling=sin(87.*mp.x+sin(mp.z*67.)*2.)*cos(79.*mp.z+sin(mp.x*133.));
+            diffuseColor.rgb*=.82+.27*mottling+.18*flecks;
+            diffuseColor.rgb+=vec3(.27,.18,.073)*smoothstep(.76,.98,mottling)*flecks;
+          `:''}
+          ${marine==='whaleShark'||marine==='puffer'?`
+            vec2 cells=vec2(mp.z,atan(mp.y,abs(mp.x)+.0001)*.124)*${marine==='puffer'?'28.':'31.'};
+            cells.x+=.22*sin(cells.y*1.24);
+            float dots=1.-smoothstep(.108,.21,length(fract(cells)-.5));
+            diffuseColor.rgb=mix(diffuseColor.rgb,${marine==='puffer'?'vec3(.043,.024,.009)':'vec3(.86,.91,.86)'},dots*smoothstep(-.04,.01,mp.y));
+          `:''}
+        `);
+      }
       const hasRockTex = (bonfim === 'rock' || bonfim === 'path') && !!this.reefMaps?.albedo;
       if(offshore){
         shader.vertexShader='attribute vec3 habitat; varying vec3 oceanBed;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\noceanBed=habitat;');
@@ -458,7 +540,7 @@ export class Underwater {
           }
         `);
     };
-    material.customProgramCacheKey = () => `water-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
+    material.customProgramCacheKey = () => `water-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
   }
 
   update(camera) {

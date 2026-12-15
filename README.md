@@ -2,6 +2,41 @@
 
 Protótipo em primeira pessoa com navegação pelo mar, pesca no píer da Bonfim e mergulho pela prainha.
 
+## Alpha 6.8 · Superfície Viva e Interação Oceânica
+
+Em **Tour Automático → H → Bioma / Câmera**, escolha **33. Golfinhos a bordo** ou **34. Saltos por baixo**. As câmeras acompanham o mesmo percurso na altura do barco e a cerca de dois metros de profundidade. O primeiro salto chega ao ponto mais alto em 5,4 segundos. Os demais golfinhos se alternam entre saltos e respirações.
+
+No jogo livre, navegue em mar aberto perto de X 0, Z 272 e aguarde a passagem do grupo. O mesmo relógio rege os encontros a bordo e no mergulho. As duas câmeras do tour usam o tempo local da estação para repetir a passagem.
+
+A altura da onda local orienta a saída e o retorno. O deslocamento da água usa o sistema de ondas do barco. Respingos, espuma divergente e bolhas usam dois conjuntos de até 768 partículas com ordem de desenho invertida ao mergulhar.
+
+[Salto](docs/alpha-6/68-boat0.png) · [Reentrada](docs/alpha-6/68-boat1.png) · [Visão submersa](docs/alpha-6/68-dive1.png)
+
+## Alpha 6.7.2 · Grandes Encontros Marinhos
+
+Dez [fotografias individuais com créditos e licenças](modelos/Encontros/README.md) fornecem pigmentação e microtextura aos modelos procedurais. A luminância modula a rugosidade e a normal aparente do material PBR. Os recortes se repetem nas UVs locais. O cardume migratório usa um material simplificado.
+
+Cada animal seleciona uma das três malhas de acordo com seu tamanho aparente. A malha próxima entra acima de 31% da altura da tela e permanece até 24%. O cardume usa dois níveis. Cada grupo de mesmo nível e espécie compartilha uma chamada de desenho. A fase de nado acompanha o indivíduo ao mudar de grupo.
+
+Observe as nadadeiras peitorais nas curvas e a alternância entre os passos dos crustáceos. O cenário filtra instâncias fora do campo visual com margem para rotação, movimento e troca de nível de detalhe. A colisão continua usando o terreno completo.
+
+Abra **Tour Automático** e pressione **H**. Em **Bioma / Câmera**, escolha uma estação e feche o painel com **H**.
+
+| Estação | O que observar |
+| --- | --- |
+| 29. Golfinhos e migração | Cinco golfinhos acompanhando o cardume. A cauda se move verticalmente. |
+| 30. Tubarões em mar aberto | Dois tubarões com movimento lateral da cauda. |
+| 31. Tubarão-baleia | Encontro raro com um animal de aproximadamente seis metros. |
+| 32. Pequenos habitantes do fundo | Vista próxima da areia e das rochas, entre X −268 e −264, Z 77. |
+
+As três primeiras estações mostram os encontros sob demanda. No mergulho livre, as rotas atravessam o oceano a mais de 135 m da origem, em fundos com mais de 14 m. Perto de X 0 e Z 272, observe entre 3 e 10 m de profundidade. As passagens dependem do tempo do jogo e podem demorar. O tubarão-baleia completa um ciclo em cerca de 22 minutos na mesma faixa. Os cardumes migratórios têm até 224 indivíduos desenhados em conjunto.
+
+Na areia, nas bordas de rochas e nos recifes, procure estrelas-do-mar, ouriços, siris, caranguejos, goiás, anêmonas e baiacus. A distribuição do goiá junto às pedras segue um [registro sobre a Baía da Ilha Grande](https://www.communityconservation.net/wp-content/uploads/directory/2354/2354_Rodrigo_Rodrigues_de_Freitas.pdf#page=173). Os modelos, a frequência e as rotas são interpretações para o jogo.
+
+[Golfinhos](docs/alpha-6/672-pod.png) · [Tubarões](docs/alpha-6/672-shark.png) · [Tubarão-baleia](docs/alpha-6/672-rare.png) · [Goiá](docs/alpha-6/672-floor2.png)
+
+O teste `tools/testar-encontros.mjs` cobre as rotas livres e guiadas, a frequência do encontro raro, as sete formas de vida menores e a passagem da câmera junto ao fundo.
+
 ## Alpha 6.6 · Vida no Recife
 
 Em **Tour Automático**, abra o painel com **H** e escolha **28. Mergulho · Vida no Recife**. A câmera passa 32 segundos perto de uma área de alimentação em X −269,65 e Z 79,88. Para comparar o mesmo recife à tarde e à noite, altere **Horário** de 16h30 para 22h. A seleção manual mantém a câmera nessa estação.
@@ -11,6 +46,8 @@ Em **Tour Automático**, abra o painel com **H** e escolha **28. Mergulho · Vid
 - As garoupas defendem uma área em torno de uma rocha. Os peixes-borboleta percorrem os corais em pares e diminuem o raio de movimento à noite.
 
 [Recife à tarde](docs/alpha-6/recife-tarde.png) · [Recife à noite](docs/alpha-6/recife-noite.png)
+
+O mergulho e o tour mantêm até sete cardumes próximos em simulação. Se a taxa ficar abaixo de 29 FPS por cerca de 2,5 segundos, a resolução interna pode cair primeiro para 92% e depois para 84% por dimensão. Acima de 43 FPS por cerca de seis segundos, ela sobe um nível. Fotos e cenas de superfície usam a resolução normal. A interface mantém o tamanho original.
 
 O teste `tools/testar-comportamento.mjs` acompanha a alimentação, as fases da caça, o efeito da luz, o retorno territorial e a passagem da câmera. As durações são escolhas de jogabilidade.
 

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { summarizeFrames } from './fps-benchmark.js';
+import {encounterViews,tidePoolView,surfaceViews} from '../world/encounters.js';
 import { meadowPassage, oceanSamples, wreckPassage } from './sand-review.js';
 import { bedHeight, kelpAxis, diveSite, gorgeSite, meadowAxis, slopeSite } from '../world/seabed-field.js';
 import { climates } from '../world/weather.js';
@@ -489,6 +490,9 @@ export const tourStations = [
       cam.lookAt(x,y+1.1,z);
     },
   },
+  ...encounterViews,
+  tidePoolView,
+  ...surfaceViews,
 ];
 
 // Strictly alternate Igrejinha <-> Mergulho em Bioma in the main menu showcase too (no turtle).
@@ -795,6 +799,7 @@ export class AutoTour {
 
     const activeStation = tourStations[this.index];
     this.camera.userData.fauna = activeStation.fauna ? { ...activeStation.fauna, yaw: -0.18 } : null;
+    this.camera.userData.encounter=null;
     activeStation.pose(this.camera, this.stationElapsed, this.ocean.seaLevel);
     if (this.camera.aspect !== this.base.aspect) {
       this.camera.aspect = this.base.aspect;
