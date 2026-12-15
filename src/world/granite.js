@@ -1,22 +1,23 @@
 import {
-  Color, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh,
+  Color, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh,
   LatheGeometry, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector2, Vector3
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { IslandCollision } from './collision.js';
-import { bedHeight, randomAt } from './seabed-field.js';
+import { frondTuft, trimGrowth } from './granite-growth.js';
+import { bedHeight, randomAt, graniteSite } from './seabed-field.js';
 
 const up=new Vector3(0,1,0);
 const forward=new Vector3(0,0,1);
 const {sin,cos,abs,pow}=Math;
-const detail=11;
+const detail=14;
 
 // Positions relative to the channel centre, then half-extents, dip and strike.
 // Staggered outcrops leave an open ascent above the full length of the swim.
 const blocks=[
   [-8,-5.9,-5.6,3.7,3.6,3.3,-.12,.34],
-  [-4.8,-2.92,-4.85,3.75,2.46,3.43,-.19,.1],
-  [-4.4,-6.86,-4.28,3.22,1.79,3.13,.08,-.1],
+  [-4.8,-2.72,-4.85,3.75,2.37,3.43,-.19,.1],
+  [-4.4,-7.04,-4.28,3.22,1.79,3.13,.08,-.1],
   [-3.2,-5.35,-6.52,4.55,4.3,2.74,.09,.18],
   [1.7,-5.24,-5.25,3.6,3.69,3.52,.18,-.34],
   [5.5,-5.48,-5.36,3.65,4.36,3.17,.12,.22],
@@ -47,10 +48,17 @@ function stone(spec,id) {
     // Round the corners of a fractured block without shrinking its planar faces.
     const r=pow(pow(abs(p.x),exponent)+pow(abs(p.y),exponent)+pow(abs(p.z),exponent),-1/exponent);
     const fold=sin(p.x*3+p.y*4+id)*cos(p.z*4-id)+.4*sin(p.z*9+p.y*7);
-    p.multiplyScalar(r*(.96+.059*fold+.012*cos(p.x*15+p.y*9+id)));
+    const ledge=abs(sin(3.6*p.y+1.5*p.x+.62*p.z+.34*sin(p.x*5+id)+id));
+    const cut=.037*Math.exp(-ledge*10)+.014*cos(p.z*19+p.x*8+id)*sin(p.y*17);
+    p.multiplyScalar(r*(.96+.059*fold+.012*cos(p.x*15+p.y*9+id)-cut));
     pos.setXYZ(i,p.x*rx,p.y*ry,p.z*rz);
   }
   geometry.rotateZ(dip).rotateY(strike).translate(x,y,z);
+  // Keep swimmers clear of the top even when a trough hides the seabed.
+  for(let i=0;i<pos.count;i++){
+    const h=pos.getY(i);
+    if(h> -1.35)pos.setY(i,-1.35+(h+1.35)*.52);
+  }
   geometry.computeVertexNormals();
   const colors=[],normal=geometry.attributes.normal;
   const tone=new Color().setHSL(.077+randomAt(id,1,41)*.038,.13,.47+.15*randomAt(id,1,42));
@@ -77,7 +85,7 @@ export function graniteGeometry() {
     const x=randomAt(i,53,2)*19-9.5;
     const z=(i%2?1:-1)*(.34+randomAt(i,54,2)*3.2);
     const s=.19+.92*randomAt(i,55,2)**2;
-    const y=bedHeight(34+x,z-35)-.18*s;
+    const y=bedHeight(graniteSite.x+x,z+graniteSite.z)-.18*s;
     pieces.push(stone([x,y,z,s*1.37,s*.79,s,.26*sin(i),i*.73],i+blocks.length));
   }
   const geometry=mergeGeometries(pieces);
@@ -86,11 +94,12 @@ export function graniteGeometry() {
 }
 
 // Use triangle samples so colonies follow the sides and undersides too.
-function samples(geometry,count,visit) {
+function samples(geometry,count,visit,wallOnly=false) {
   const point=new Vector3(),normal=new Vector3(),v=new Vector3();
   const {position}=geometry.attributes;
   for(let i=0;i<count;i++){
-    const tri=3*Math.floor(randomAt(i,9,8)*geometry.userData.largeTriangles);
+    const unit=geometry.userData.largeTriangles/blocks.length;
+    const tri=3*Math.floor(wallOnly ? unit*(1+randomAt(i,9,78)) : randomAt(i,9,8)*geometry.userData.largeTriangles);
     const u=Math.sqrt(randomAt(i,61,5)),w=randomAt(i,51,7);
     point.set(0,0,0);normal.set(0,0,0);
     for(let j=0;j<3;j++){
@@ -101,67 +110,93 @@ function samples(geometry,count,visit) {
     }
     normal.normalize();
     if(abs(point.z)>7.6 || point.y>-.44 || point.y< -7.7)continue;
-    if(abs(point.z)<1.22 && point.y> -5.2)continue;
-    visit(point,normal,i);
+    if(abs(point.z)<.98 && point.y> -5.2)continue;
+    visit(point,normal,i,tri);
   }
 }
 
-function colonies(group,geometry,templates,underwater) {
-  const pose=new Object3D(), batches=new Map();
-  const shells=[];
-  samples(geometry,9400,(p,n,i)=>{
-    const patch=sin(p.x*2.6+p.y*1.8)+cos(p.z*3.7-p.y*2.4)+.62*sin(p.x*6.5+p.z*4.4);
-    if(patch<.68 || n.y<-.65 || n.z*p.z>1 || p.y<bedHeight(34+p.x,-35+p.z))return;
-    const alga=n.y>-.14 && p.y> -5.9;
-    if(!alga || i%3===0){
-      const tube=patch>1.35 && i%3===0;
-      for(let k=0;k<6;k++){
+function colonies(group,geometry,underwater) {
+  const pose=new Object3D(), shells=[],kelp=[],turf=[];
+  // Bake a soft footprint into nearby rock vertices once, even beyond the detail range.
+  const {position,color}=geometry.attributes;
+  const occlusion=new Float32Array(position.count);
+  function grow(p,n,i,tri){
+    const band=abs(p.y+3.36-.46*sin(p.x*1.66)-.13*cos(7*p.x));
+    const ledge=p.z<0 && p.x< -2 && p.z> -3.5 && band<.46;
+    const patch=sin(p.x*2.6+p.y*1.8)+cos(p.z*3.7-p.y*2.4)+.62*sin(p.x*6.5+p.z*4.4)+(ledge?2.1:0);
+    if(patch<.32 || n.y<-.78 || n.z*p.z>.45 || abs(p.z)>5.8 || p.y<bedHeight(graniteSite.x+p.x,graniteSite.z+p.z))return;
+    for(let j=0;j<3;j++){
+      const k=geometry.index.getX(tri+j);
+      const d2=(position.getX(k)-p.x)**2+(position.getY(k)-p.y)**2+(position.getZ(k)-p.z)**2;
+      occlusion[k]=Math.max(occlusion[k],.54*Math.exp(-d2/.024));
+    }
+    const bright=(n.y>.12 || (ledge && n.y>-.19 && i%3===0)) && p.y> -5.9;
+    if(i%4===0 || n.y<-.31){
+      const tube=patch>1.55 && i%5===0;
+      for(let k=0;k<(tube?4:6);k++){
         pose.quaternion.setFromUnitVectors(up,n);
         pose.rotateY(i*4.21+k*2.4);
-        pose.position.copy(p).addScaledVector(n,-.017);
-        pose.translateX(.064*Math.sqrt(k));
-        const r=.026+.053*randomAt(i,k,213);
-        pose.scale.set(r,r*(tube ? 3.8 : 1.05),r);
+        pose.position.copy(p).addScaledVector(n,-.011);
+        pose.translateX((tube? .065:.034)*Math.sqrt(k));
+        pose.rotateZ(.15*sin(i+k));
+        const r=(tube? .043:.014)+(tube? .038:.031)*randomAt(i,k,213);
+        pose.scale.set(r,r*(tube ? 2.15+.72*sin(k+i) : 1.16),r);
         pose.updateMatrix();
-        shells.push([pose.matrix.clone(),tube?0xbd6929:[0x997d57,0xc1ad8e,0x6b4730,0x87342a][(i+k)%4]]);
+        shells.push([pose.matrix.clone(),tube?[0xbe541c,0xdf8632,0xa93812][(i+k)%3]:[0xb59a72,0xe0c9a4,0x92785c,0x9f542e][(i+k)%4]]);
       }
       return;
     }
-    const name=['Alga_Sargaco','Alga_Rubra','Alga_Carmesim','Alga_Sargaco'][i%4];
-    const template=templates.get(name);
-    if(!template)return;
-    const size=(.09+.32*randomAt(i,4,51))/Math.max(.15,template.geometry.boundingBox.max.y);
-    pose.position.copy(p).addScaledVector(n,-.033);
-    pose.quaternion.setFromUnitVectors(up,n);
+    const leafy=bright && i%3!==1;
+    const size=(leafy? .16:.086)+(leafy? .38:.19)*randomAt(i,4,51);
+    pose.position.copy(p).addScaledVector(n,-.018);
+    pose.quaternion.setFromUnitVectors(up,n.lerp(up,leafy? .48:.26).normalize());
     pose.rotateY(i*2.39);
-    pose.scale.setScalar(Math.min(.53,size));
+    pose.scale.setScalar(size);
     pose.updateMatrix();
-    if(!batches.has(name))batches.set(name,[]);
-    batches.get(name).push(pose.matrix.clone());
-  });
-  const lip=new LatheGeometry([[1,-.32],[.79,.48],[.58,1],[.37,.92],[.19,.23],[0,.18]]
-    .map(([x,y])=>new Vector2(x,y)),7);
+    const palette=leafy?[0x8e710f,0xb19829,0x8a9427,0x63751e]:[0xb83836,0xb9452b,0x96263b,0x9f3044];
+    (leafy?kelp:turf).push([pose.matrix.clone(),palette[Math.floor(4*randomAt(i,81,6))]]);
+  }
+  samples(geometry,18000,grow);
+  samples(geometry,5100,(p,n,i,tri)=>{
+    if(p.z> -3.5 && n.z>.17)grow(p,n,i+18000,tri);
+  },true);
+  for(let k=0;k<color.count;k++){
+    const light=1-occlusion[k];
+    color.setXYZ(k,color.getX(k)*light,color.getY(k)*light,color.getZ(k)*light);
+  }
+  const lip=new LatheGeometry([[1,-.7],[.83,.49],[.62,1],[.39,.93],[.28,.25],[0,.18]]
+    .map(([x,y])=>new Vector2(x,y)),16);
   const colors=[];
   for(let i=0;i<lip.attributes.position.count;i++){
-    const shade=[.24,.69,1,.63,.09,.04][i%6];
+    const rib=Math.floor(i/6)%2;
+    const shade=[.13,.66,1,.47,.07,.018][i%6]*(rib? .76:1);
+    const pos=lip.attributes.position;
+    const radius=(rib? .94:1)+.043*sin(Math.floor(i/6)*Math.PI*6/16);
+    pos.setXYZ(i,pos.getX(i)*radius,pos.getY(i)*(rib? .96:1),pos.getZ(i)*radius);
     colors.push(shade,shade,shade);
   }
   lip.setAttribute('color',new Float32BufferAttribute(colors,3));
+  lip.computeVertexNormals();
   const shellMat=new MeshStandardMaterial({roughness:.8,vertexColors:true});
+  shellMat.name='Cracas Bonfim';
   underwater.shade(shellMat);
-  const encrusted=new InstancedMesh(lip,shellMat,shells.length);
-  shells.forEach(([m,c],i)=>{
-    encrusted.setMatrixAt(i,m);
-    encrusted.setColorAt(i,new Color(c));
-  });
-  group.add(encrusted);
-  for(const [name,matrices] of batches){
-    const model=templates.get(name);
-    const mesh=new InstancedMesh(model.geometry,model.material,matrices.length);
-    matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+  const details=[];
+  // Retain the immutable roots; submit only the nearby portion of each bed.
+  function distribute(name,geo,material,items){
+    const mesh=new InstancedMesh(geo,material,items.length);
     mesh.name=name;
+    mesh.frustumCulled=false;
+    const roots=items.map(([m,c])=>[m,new Color(c)]);
     group.add(mesh);
+    details.push({mesh,roots,range:name==='Cracas'?4.7:name==='Sargaço'?12:6.5});
   }
+  distribute('Cracas',lip,shellMat,shells);
+  const leaves=new MeshStandardMaterial({side:DoubleSide,vertexColors:true,roughness:.62});
+  leaves.name='Alga_Bonfim';
+  underwater.shade(leaves);
+  distribute('Sargaço',frondTuft(false),leaves,kelp);
+  distribute('Algas vermelhas',frondTuft(true),leaves,turf);
+  return details;
 }
 
 // Synthetic tangent-plane Gaussian kernels, with the solid mesh as depth support.
@@ -203,7 +238,7 @@ export class GranitePass {
     this.underwater=underwater;
     this.group=new Group();
     this.group.name='Passagem de granito';
-    this.group.position.set(34,underwater.ocean.seaLevel,-35);
+    this.group.position.set(graniteSite.x,underwater.ocean.seaLevel,graniteSite.z);
     this.group.visible=false;
     scene.add(this.group);
     const material=new MeshStandardMaterial({vertexColors:true,roughness:.79});
@@ -214,7 +249,11 @@ export class GranitePass {
     this.group.updateMatrixWorld(true);
     this.collider=new IslandCollision(this.rock);
     collision.islands.push(this.collider);
-    colonies(this.group,this.rock.geometry,templates,underwater);
+    this.details=colonies(this.group,this.rock.geometry,underwater);
+    this.eye=new Vector3();
+    this.lastEye=new Vector3(Infinity,0,0);
+    this.direction=new Vector3();
+    this.lastDirection=new Vector3();
     const fish=templates.get('Fauna_Prata');
     this.school=new InstancedMesh(fish.geometry,fish.material,64);
     this.school.frustumCulled=false;
@@ -229,6 +268,16 @@ export class GranitePass {
     this.group.visible=this.underwater.ocean.uniforms.immersed.value>.34 &&
       camera.position.distanceToSquared(this.group.position)<46*46;
     if(!this.group.visible)return;
+    this.eye.subVectors(camera.position,this.group.position);
+    camera.getWorldDirection(this.direction);
+    const slope=Math.tan(camera.getEffectiveFOV()*Math.PI/360)*Math.hypot(1,camera.aspect);
+    if(this.lastSlope!==slope || this.eye.distanceToSquared(this.lastEye)>.014 || this.direction.dot(this.lastDirection)<.995){
+      this.lastSlope=slope;
+      const cone=Math.cos(Math.atan(slope)+.15);
+      for(const bed of this.details)trimGrowth(bed,this.eye,this.direction,cone);
+      this.lastEye.copy(this.eye);
+      this.lastDirection.copy(this.direction);
+    }
     if(hybrid && !this.splats){
       this.splats=mineralSplats(this.rock.geometry,this.underwater);
       this.group.add(this.splats);
@@ -241,6 +290,7 @@ export class GranitePass {
       p.position.set(x,-2.8+.52*cos(i*4.3)+.42*cos(t*2+i*.13),z);
       p.rotation.set(.06*sin(t+i),Math.atan2(-3.95*sin(t),.96*cos(t)),0,'YXZ');
       p.scale.setScalar(.84+.52*randomAt(i,7,11));
+      p.scale.y*=.68;
       p.updateMatrix();
       this.school.setMatrixAt(i,p.matrix);
     }

@@ -5,17 +5,37 @@ import { wakeGLSL } from './wake.js';
 import { boatWaterlineGLSL } from './boat-waterline.js';
 
 export const surf=`
-  float surfPhase(vec2 pos,float d,float t){
-    return d*2.72+t*2.35+sin(dot(pos,vec2(.29,.21))+t*.21)*.78+.22*sin(pos.y*.74-pos.x*.49);
+  float surfSet(float t){
+    return .72+.34*sin(t*.24+sin(t*.11)*1.3);
+  }
+  float surfAlong(vec2 pos,float t){
+    return sin(pos.x*.18-pos.y*.14+t*.16)*.55+sin(pos.x*.39+pos.y*.31)*.22;
   }
   float coastalBlend(float d,float state){
-    return smoothstep(.53,.92,state)*(1.-smoothstep(2.3,7.4,d));
+    return smoothstep(.42,.92,state)*(1.-smoothstep(2.2,7.2,d));
   }
-  float breakerLift(float d,float phase,float state,float gust){
-    float envelope=smoothstep(.05,1.2,d)*(1.-smoothstep(2.,4.3+3.2*state,d));
-    float crest=max(0.,sin(phase));
-    float trough=max(0.,-sin(phase));
-    return (.085+.25*state*state+.075*gust*state)*envelope*(crest*crest*crest-.33*trough);
+  float swashCurve(float s){
+    float up=pow(smoothstep(.0,.32,s),.72);
+    float down=1.-pow(smoothstep(.32,.88,s),1.35);
+    return s<.32?up:down;
+  }
+  float breakerLift(vec2 pos,float d,float t,float state,float gust){
+    float setPulse=surfSet(t);
+    float along=surfAlong(pos,t);
+    float dWarp=d+.34*sqrt(max(0.,d));
+    float cycle=fract(dWarp*.36+t*.24+along*.08);
+    float rise=smoothstep(.06,.34,cycle);
+    float fall=1.-smoothstep(.34,.78,cycle);
+    float bore=rise*fall;
+    float trough=smoothstep(.68,.92,cycle)*(1.-smoothstep(.92,1.,cycle));
+    float shoalEnv=smoothstep(.15,1.4,d)*(1.-smoothstep(2.2,4.8+3.*state,d));
+    float waveAmp=(.075+.24*state*state+.07*gust*state)*setPulse;
+    float breaker=waveAmp*shoalEnv*(pow(bore,.85)*1.15-.28*trough);
+
+    float s=fract(t*.24+along*.08);
+    float swashReach=swashCurve(s)*setPulse*(.055+.24*state+.05*gust*state);
+    float swashZone=1.-smoothstep(0.,2.8+1.2*state,d);
+    return breaker+swashReach*swashZone;
   }
 `;
 
@@ -33,14 +53,18 @@ export const oceanVertex = `
   void main() {
     vec4 p = modelMatrix * vec4(position, 1.0);
     float waveDetail = 1.0 - smoothstep(42.0, 155.0, length(position.xz));
-    float swell = wavesAt(p.xz,time).x * seaStrength(time,seaState) * waveDetail;
-    p.y += swell + wakesAt(p.xz,time).x * waveDetail;
+    float sVal = seaStrength(p.xz, time, seaState);
+    float beach = 8.0;
     vec2 uvShore = vec2(p.x-coastBounds.x, coastBounds.y-p.z)/coastBounds.zw;
     if (min(uvShore.x,uvShore.y)>0. && max(uvShore.x,uvShore.y)<1.) {
-      float beach = texture2D(coastDistance,uvShore).r*8.;
-      // Dissipate offshore swell over the shallows as the shoreward breaker takes over.
-      p.y += breakerLift(beach,surfPhase(p.xz,beach,time),seaState,gust)
-        - swell*coastalBlend(beach,seaState);
+      beach = texture2D(coastDistance,uvShore).r*8.;
+    }
+    float shoreCalm = 1.0 - coastalBlend(beach, seaState);
+    p.xz += gerstnerHorizontal(p.xz, time, sVal) * waveDetail * shoreCalm;
+    float swell = wavesAt(p.xz, time).x * sVal * waveDetail;
+    p.y += swell + wakesAt(p.xz, time).x * waveDetail;
+    if (min(uvShore.x,uvShore.y)>0. && max(uvShore.x,uvShore.y)<1.) {
+      p.y += breakerLift(p.xz, beach, time, seaState, gust) - swell * coastalBlend(beach, seaState);
     }
     world = p.xyz;
     gl_Position = projectionMatrix * viewMatrix * p;
@@ -97,14 +121,19 @@ export const oceanFragment = `
 
 
 
-  float rainRings(vec2 p) {
-    vec2 id = floor(p * 2.0);
+  vec3 rainRipples(vec2 p) {
+    vec2 g = p * 2.1;
+    vec2 id = floor(g);
     vec2 seed = vec2(hash21(id), hash21(id + 15.28));
-    vec2 local = fract(p * 2.0) - vec2(0.19) - seed * 0.62;
-    float age = fract(time * (1.4 + seed.y * 0.45) + seed.x * 39.0);
-    float radius = age * 0.36;
-    return (1.0 - smoothstep(0.013, 0.056, abs(length(local) - radius)))
-      * (1.0 - age) * smoothstep(0.02, 0.22, age) * step(0.25, seed.y);
+    vec2 local = fract(g) - vec2(0.19) - seed * 0.62;
+    float age = fract(time * (1.45 + seed.y * 0.5) + seed.x * 39.0);
+    float radius = age * 0.37;
+    float d = length(local);
+    float ring = (1.0 - smoothstep(0.012, 0.058, abs(d - radius)))
+      * (1.0 - age) * smoothstep(0.02, 0.20, age) * step(0.22, seed.y);
+    float wave = sin((d - radius) * 52.0) * exp(-abs(d - radius) * 28.0) * (1.0 - age) * smoothstep(0.02, 0.16, age) * step(0.22, seed.y);
+    vec2 dir = local / max(0.004, d);
+    return vec3(dir * wave, ring);
   }
 
   void main() {
@@ -115,10 +144,11 @@ export const oceanFragment = `
     vec3 view = -normalize(ray);
     vec3 wave = wavesAt(p, time);
     vec4 wake = wakesAt(p, time);
-    vec2 slope = (wave.yz * seaStrength(time, seaState) + wake.yz) * (1.0 - smoothstep(43.0, 153.0, range));
+    vec2 slope = (wave.yz * seaStrength(p, time, seaState) + wake.yz) * (1.0 - smoothstep(43.0, 153.0, range));
     vec2 surfUV=vec2(p.x-coastBounds.x,coastBounds.y-p.y)/coastBounds.zw;
-    if(seaState>.53 && min(surfUV.x,surfUV.y)>0. && max(surfUV.x,surfUV.y)<1.){
-      float blend=coastalBlend(texture2D(coastDistance,surfUV).r*8.,seaState);
+    if(min(surfUV.x,surfUV.y)>0. && max(surfUV.x,surfUV.y)<1.){
+      float dCoast=texture2D(coastDistance,surfUV).r*8.;
+      float blend=max(coastalBlend(dCoast,seaState), (1.-smoothstep(1.6,4.2,dCoast))*.65);
       vec3 geometric=cross(dFdy(world),dFdx(world));
       vec2 coastalSlope=-geometric.xz/(abs(geometric.y)>.00001?geometric.y:1.);
       slope=mix(slope,clamp(coastalSlope,vec2(-1.5),vec2(1.5)),blend);
@@ -135,6 +165,12 @@ export const oceanFragment = `
     float capillary = (1.0-smoothstep(5.,32.,range))*(.005+.028*seaState);
     vec2 rippleUV = p*vec2(14.7,19.2)+time*vec2(-3.2,4.1);
     slope += capillary*sin(rippleUV+sin(rippleUV.yx*.63+wave.x*9.));
+    vec3 rainImpact = vec3(0.0);
+    if (rain > 0.05 && range < 24.0) {
+      float falloff = rain * (1.0 - smoothstep(8.0, 24.0, range));
+      rainImpact = rainRipples(p) + rainRipples(p + vec2(3.71, -2.43));
+      slope += rainImpact.xy * 0.11 * falloff;
+    }
     vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
     vec2 shoreUV = vec2(p.x - coastBounds.x, coastBounds.y - p.y) / coastBounds.zw;
@@ -147,7 +183,7 @@ export const oceanFragment = `
       coast = 1.0 - smoothstep(1.6, 4.6, shoreDistance);
       if (shoreDistance < 6.) {
         depth = depthAt(shoreUV);
-        if(depth < -.035) discard;
+        if(depth < -.004) discard;
         depth=max(0.,depth);
       }
     }
@@ -160,8 +196,10 @@ export const oceanFragment = `
       vec2 projection = cloudCoordinates(reflectionRay);
       float reflectedCloud = smoothstep(0.76 - cover * 0.49, 0.89 - cover * 0.38,
         cloudMass(projection));
-      reflection = mix(reflection, mix(vec3(.81,.88,.92),vec3(.045,.076,.12),rain) * (.1+.9*daylight),
-        reflectedCloud * .58 * smoothstep(0.0, 0.24, reflectionRay.y));
+      vec3 cloudReflectCol = mix(vec3(0.84, 0.90, 0.94), vec3(0.075, 0.115, 0.165), rain);
+      cloudReflectCol = mix(cloudReflectCol, vec3(1.05, 0.56, 0.30), twilight * (1.0 - rain * 0.85));
+      reflection = mix(reflection, cloudReflectCol * (0.12 + 0.88 * max(daylight, twilight * 0.55)),
+        reflectedCloud * 0.62 * smoothstep(0.0, 0.24, reflectionRay.y));
 
       if(flash>.007){
         float lateral=dot(reflectionRay.xz,vec2(-sin(bearing),cos(bearing)));
@@ -195,19 +233,34 @@ export const oceanFragment = `
       float backlight = pow(max(0.,dot(-view,sun)),3.) * smoothstep(.025,.14,wave.x);
       above += vec3(.028,.21,.17)*backlight*daySpecular*(1.-fresnel);
       float foam=0.;
-      if (shoreDistance < 4.7+.7*seaState) {
-        float phase=surfPhase(p,shoreDistance,time);
-        float crest=smoothstep(.67,.97,sin(phase));
-        float breakZone=smoothstep(.08,.49,shoreDistance)*(1.-smoothstep(1.25,3.2+1.25*seaState,shoreDistance));
-        float sinceImpact=mod(surfPhase(p,0.,time)-1.57,6.283185)/2.35;
-        // The wash first reaches the rocks, then the foam follows the retreating water.
-        float retreat=smoothstep(.11,1.27,sinceImpact);
-        float washEdge=.16+retreat*(.76+seaState*.97);
-        float wash=(1.-smoothstep(.11,.54,abs(shoreDistance-washEdge)))*(1.-smoothstep(.5,1.75,sinceImpact));
-        float grain=texture2D(turbulence,p*.52+vec2(.019,-.013)*time).r;
-        float lace=smoothstep(.28,.69,grain+.12*sin(phase*2.));
-        float wet=smoothstep(.015,.16,depth);
-        foam=wet*lace*(breakZone*crest*(.65+.32*seaState)+wash*(.53+.36*seaState));
+      if (shoreDistance < 5.0 + 1.4 * seaState) {
+        float setPulse = surfSet(time);
+        float along = surfAlong(p, time);
+        float dWarp = shoreDistance + 0.34 * sqrt(max(0.0, shoreDistance));
+        float cycle = fract(dWarp * 0.36 + time * 0.24 + along * 0.08);
+        // Thick frothy foam on the steep breaking crest.
+        float crestBreak = smoothstep(0.22, 0.34, cycle) * (1.0 - smoothstep(0.35, 0.56, cycle));
+        float breakZone = smoothstep(0.25, 1.15, shoreDistance) * (1.0 - smoothstep(1.8, 3.8 + 1.6 * seaState, shoreDistance));
+
+        // Swash advancing lip + retreating lacy backwash on the beach.
+        float s = fract(time * 0.24 + along * 0.08);
+        float advancing = 1.0 - smoothstep(0.24, 0.40, s);
+        float receding = smoothstep(0.28, 0.44, s) * (1.0 - smoothstep(0.68, 0.90, s));
+        float lip = (1.0 - smoothstep(0.015, 0.14 + 0.08 * seaState, depth)) * smoothstep(0.0, 0.015, depth);
+        float sheet = (1.0 - smoothstep(0.04, 0.24 + 0.12 * seaState, depth)) * smoothstep(0.002, 0.025, depth);
+
+        float g1 = texture2D(turbulence, p * 0.46 + vec2(0.024, -0.016) * time).r;
+        float g2 = texture2D(turbulence, p * 1.18 - vec2(0.031, 0.021) * time).r;
+        float grain = 0.62 * g1 + 0.38 * g2;
+        float denseLace = smoothstep(0.26, 0.66, grain + 0.10 * sin(cycle * 6.283));
+        float thinLace = smoothstep(0.36, 0.78, grain - 0.14 * receding);
+
+        float shoreStrength = (0.34 + 0.66 * smoothstep(0.05, 0.75, seaState)) * setPulse;
+        foam = shoreStrength * (
+          breakZone * crestBreak * denseLace * (0.72 + 0.35 * seaState)
+          + lip * advancing * denseLace * 0.92
+          + sheet * receding * thinLace * 0.55
+        );
       }
       if (motor>.02 && distance(p,boatCenter)<11.) {
         vec3 localSea = (worldToHull * vec4(world,1.)).xyz;
@@ -229,7 +282,7 @@ export const oceanFragment = `
         foam+=bow*(1.-smoothstep(.0,.47,abs(rim)))*(.36+wind)*(.65*motor+roughSea*smoothstep(.0,.24,hullPoint.y));
       }
       foam += whitecap * (0.04 + seaState * 0.65 + gust*.5) * (1.0 - smoothstep(15.0, 76.0, range));
-      if (rain > 0.07 && range < 21.0) foam += rainRings(p) * rain * 0.22 * (1.0 - smoothstep(7.0, 21.0, range));
+      if (rain > 0.07 && range < 24.0) foam += rainImpact.z * rain * 0.26 * (1.0 - smoothstep(8.0, 24.0, range));
       vec3 foamColor = mix(vec3(0.18, 0.30, 0.36), vec3(0.80, 0.94, 0.88), daylight);
       above = mix(above, foamColor * (1.0 - rain * 0.22), clamp(foam, 0.0, 0.93));
 
@@ -277,6 +330,9 @@ export const oceanFragment = `
       below+=shallowRays(dir,axis,diveDepth,range,time,sunEnergy);
     }
     float alpha=1.;
+    if(shoreDistance < 6.0 && immersed < 0.5){
+      alpha *= smoothstep(-0.002, 0.042, depth);
+    }
     if(practiceLure.y > -9999. && immersed < .1 && range<32.){
       float along=dot(practiceLure-world,-view);
       float depthToLure=max(0.,world.y-practiceLure.y);

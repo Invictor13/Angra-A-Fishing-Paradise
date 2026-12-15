@@ -26,7 +26,7 @@ export class Fishing {
     this.notice = '';
     this.castRay = new Ray();
     this.castProbe = new Vector3();
-    this.schoolNear = point => this.school.near(point) || schoolAtLure(point, this.waterTime);
+    this.schoolNear = point => this.school.near(point) || schoolAtLure(point, this.waterTime,this.daylight);
   }
 
   select(selected) {
@@ -98,6 +98,7 @@ export class Fishing {
     }
     if (platform) {
       this.waterTime = ocean.time;
+      this.daylight = ocean.uniforms.daylight.value;
       this.session.update(dt,input,()=>this.aim(player,{
         daylight:ocean.uniforms.daylight.value,twilight:ocean.uniforms.twilight.value,rain:ocean.uniforms.rain.value,
       }),this.schoolNear,look);

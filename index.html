@@ -3,88 +3,123 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Angra Fishing Paradise — Bonfim</title>
+    <title>Angra-A Fishing Paradise — Bonfim</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="./styles/game.css">
-    <script defer src="./play/game.js"></script>
+    <script defer src="./play/intro.js"></script>
   </head>
   <body>
-    <main class="game" aria-label="Angra Fishing Paradise">
+    <main class="game" aria-label="Angra-A Fishing Paradise">
+      <div id="intro-overlay" class="intro-overlay" role="region" aria-label="Apresentação do jogo">
+        <div class="intro-backdrop" aria-hidden="true"></div>
+        <div class="intro-stage-center" aria-hidden="true">
+          <div id="intro-signature" class="intro-signature">
+            <span class="intro-kicker">Desenvolvido por</span>
+            <div class="intro-sun-wrap">
+              <div class="intro-sun-rays"></div>
+              <div class="intro-sun-halo"></div>
+              <div class="intro-sun-disc"></div>
+            </div>
+            <div class="intro-horizon">
+              <span class="intro-glint g1"></span>
+              <span class="intro-glint g2"></span>
+              <span class="intro-glint g3"></span>
+              <span class="intro-glint g4"></span>
+            </div>
+            <strong class="intro-author">Victor Ladislau Viana</strong>
+          </div>
+        </div>
+        <div class="intro-loader">
+          <div class="intro-loader-row">
+            <span id="intro-stage">Conectando ao arquipélago…</span>
+            <span id="intro-percent">0%</span>
+          </div>
+          <div class="intro-bar"><div id="intro-bar-fill" class="intro-bar-fill"></div></div>
+          <div class="intro-loader-actions">
+            <p id="intro-error" class="intro-error" role="alert" hidden></p>
+            <button type="button" id="intro-skip" class="intro-skip" hidden>Pular intro</button>
+          </div>
+        </div>
+      </div>
       <canvas id="viewport" tabindex="-1" aria-label="Visão em primeira pessoa"></canvas>
 
       <section id="menu" class="menubar" aria-labelledby="menu-title">
         <div class="menu-content">
-          <h1 id="menu-title">Angra <em>Fishing<br>Paradise</em></h1>
+          <div class="brand-lockup">
+            <h1 id="menu-title"><span class="brand-prefix">Angra-A</span> <em>Fishing Paradise</em></h1>
+          </div>
           <div class="menu-actions">
             <button id="play" disabled>Carregando…</button>
-            <button id="overfly" class="secondary-button" disabled>Sobrevoar</button>
-            <button id="fps-test" class="secondary-button" disabled>Teste de FPS</button>
+            <button id="tour-open" class="secondary-button" disabled>Tour Automático</button>
           </div>
-          <button id="reef-open" class="reef-link" disabled>Comparar recife ↗</button>
-          <button id="sand-open" class="reef-link" disabled>Banco de areia ↗</button>
-          <button id="granite-open" class="reef-link" disabled>Costão granítico ↗</button>
-          <p id="load-error"  role="alert" hidden></p>
+          <p id="load-error" role="alert" hidden></p>
         </div>
       </section>
-      <section id="reef-review" hidden aria-label="Comparação do recife">
-        <button id="reef-before" aria-pressed="false">Antes</button>
-        <button id="reef-after" aria-pressed="true">Depois</button>
-        <button id="reef-close">Voltar</button>
+
+      <section id="tour-hud" class="tour-hud" hidden aria-label="Informações do Tour Automático">
+        <div class="tour-info">
+          <strong id="tour-title">Tour Automático</strong>
+          <small id="tour-meta"></small>
+          <small id="tour-stats" class="tour-stats"></small>
+        </div>
+        <div class="tour-top-actions">
+          <button type="button" id="tour-report-btn" class="secondary-button">Resumo FPS</button>
+          <button type="button" id="tour-close" class="secondary-button">Voltar ao menu</button>
+        </div>
       </section>
-      <section id="sand-review" class="fps-report" hidden aria-label="Laboratório de mergulho">
-        <label id="granite-options" hidden>Granito
-          <select id="granite-mode">
-            <option value="mesh">Geometria</option>
-            <option value="hybrid">Com splats experimentais</option>
-          </select>
-        </label>
-        <label>Água
-          <select id="sand-water">
-            <option value="0.8">Cristalina</option>
-            <option value="1" selected>Bonfim tropical</option>
-            <option value="2.8">Turva</option>
-          </select>
-        </label>
-        <pre></pre>
-        <button>Arraia</button> <button>Fundo</button> <button>Superfície</button>
-        <button>Percurso</button> <button>Imersão</button>
-        <button>Canal</button> <button>Garoupa</button> <button>Parede</button>
-        <button>Travessia</button> <button id="sand-close">Voltar</button>
+
+      <section id="tour-footer" class="tour-footer" hidden aria-label="Controles do Tour Automático">
+        <button type="button" id="tour-toggle" class="tour-toggle" aria-expanded="false">▲ Câmeras, biomas e clima (H)</button>
+        <div id="tour-drawer" class="tour-drawer" hidden>
+          <div class="tour-drawer-row">
+            <button type="button" id="tour-prev" title="Câmera anterior (←)">◀</button>
+            <button type="button" id="tour-auto-btn" aria-pressed="true">Tour automático: Ligado</button>
+            <button type="button" id="tour-next" title="Próxima câmera (→)">▶</button>
+          </div>
+          <div class="tour-drawer-grid">
+            <label>Bioma / Câmera
+              <select id="tour-biome" aria-label="Bioma ou câmera"></select>
+            </label>
+            <label>Clima
+              <select id="tour-climate" aria-label="Clima"></select>
+            </label>
+            <label>Cor da água
+              <select id="tour-water" aria-label="Cor da água">
+                <option value="0.8">Cristalina</option>
+                <option value="1" selected>Bonfim tropical</option>
+                <option value="2.8">Turva</option>
+              </select>
+            </label>
+            <label>Estado do mar
+              <select id="tour-sea" aria-label="Estado do mar">
+                <option value="-1">Seguir o clima</option>
+                <option value="0">Calmo</option>
+                <option value="0.35">Brando</option>
+                <option value="0.68">Ondulado</option>
+                <option value="1">Agitado</option>
+              </select>
+            </label>
+            <label class="tour-hour-field">Horário <span id="tour-hour-label">09:30</span>
+              <input type="range" id="tour-hour" min="0" max="1439" aria-label="Horário do dia">
+            </label>
+          </div>
+        </div>
       </section>
-      <section id="fps-report"  class="fps-report" hidden aria-label="Medição de desempenho">
+
+      <section id="fps-report" class="fps-report" hidden aria-label="Medição de desempenho">
         <pre id="fps-results"></pre>
-        <button id="fps-close" class="secondary-button">Voltar ao menu</button>
+        <button id="fps-close" class="secondary-button">Fechar resumo</button>
       </section>
-      <dialog id="fishing-journal" class="fishing-journal" aria-labelledby="journal-title">
+      <dialog id="fishing-journal" class="fishing-journal game-modal" aria-labelledby="journal-title">
         <header class="log-title">
           <div><small>ANGRA · BONFIM</small><h2 id="journal-title">Caderno de bordo</h2></div>
-          <form method="dialog"><button id="journal-close" aria-label="Fechar">×</button></form>
+          <form method="dialog"><button id="journal-close" class="modal-close" aria-label="Fechar">×</button></form>
         </header>
         <div class="log-level"><strong id="rank"></strong><progress id="log-progress" max="30"></progress><small id="xp"></small></div>
         <nav id="log-nav" aria-label="Caderno">
-          <button data-page="inventory">Inventário</button><button data-page="species">Espécies</button>
-          <button data-page="upgrades">Mergulho</button><button data-page="album">Álbum</button>
+          <button data-page="species">Espécies</button><button data-page="upgrades">Mergulho</button><button data-page="album">Álbum</button>
         </nav>
-        <section id="inventory" data-sheet>
-        <details id="sea-clock">
-          <summary><time id="clock-face"></time> <span id="clock-sky"></span><small>Hora e clima</small></summary>
-          <input type="range" aria-label="Minuto do dia" min="0" max="1439" id="clock-minute">
-          <label><input type="checkbox" id="clock-lock"> Manter esta hora</label>
-          <label>Clima<select id="climate"><option value="Auto">Automático</option></select></label>
-          <label>Mar<select id="sea-state"><option value="-1">Seguir o clima</option><option value="0">Calmo</option><option value="0.35">Brando</option><option value="0.68">Ondulado</option><option value="1">Agitado</option></select></label>
-          <button id="clock-auto">Retomar ciclos naturais</button>
-        </details>
-        <fieldset id="tackle">
-          <legend>Equipamento</legend>
-          <label>Isca<select id="bait"></select></label>
-          <label>Linha<select id="line"></select></label>
-          <label>Molinete<select id="reel"></select></label>
-          <small id="tackle-hint"></small>
-        </fieldset>
-          <h3 id="stock-title"></h3><div id="stock"></div>
-          <small>Soltar um peixe preserva seus recordes e XP.</small>
-        </section>
-        <section id="species" data-sheet hidden>
+        <section id="species" data-sheet>
           <div class="log-row"><label for="specimen" id="catalog"></label><select id="specimen"></select></div>
           <canvas id="model-view" tabindex="0" aria-label="Modelo 3D. Arraste ou use as setas para girar."></canvas>
           <small>Arraste ou use as setas para girar</small><div id="specimen-info"></div>
@@ -92,14 +127,112 @@
         <section id="upgrades" data-sheet hidden>
           <h3 id="points"></h3><div id="mods"></div>
           <small>30 XP por nível · Captura +10 XP, espécie inédita +10 ou mais, local novo +5 e cada uma das primeiras dez fotos +3.</small>
-          <h3>Locais descobertos</h3><p id="journal-habitats"></p>
+          <h3>Locais descobertos</h3><div id="journal-habitats" class="habitat-tags"></div>
         </section>
         <section id="album" data-sheet hidden>
-          <div class="log-row"><h3>Fotos submarinas</h3><small id="photo-count"></small></div>
-          <small>Pressione P durante o mergulho para fotografar sem a interface.</small>
+          <div class="log-row"><h3>Fotos do passeio</h3><small id="photo-count"></small></div>
+          <small>Selecione a câmera (3) e pressione P para fotografar sem a interface.</small>
           <div id="gallery"></div>
         </section>
         <footer><small id="save-state" role="status"></small><small>J · Voltar</small></footer>
+      </dialog>
+
+      <dialog id="backpack-modal" class="game-modal backpack-modal" aria-labelledby="backpack-title">
+        <header class="log-title">
+          <div><small>ANGRA · BONFIM</small><h2 id="backpack-title">Mochila</h2></div>
+          <form method="dialog"><button id="backpack-close" class="modal-close" aria-label="Fechar">×</button></form>
+        </header>
+        <section class="backpack-section">
+          <div class="log-row"><h3 id="stock-title">Viveiro</h3><small id="stock-hint">Soltar preserva recordes e XP</small></div>
+          <div id="stock" class="stock-grid"></div>
+        </section>
+        <fieldset id="tackle">
+          <legend>Equipamento</legend>
+          <label>Isca<select id="bait"></select></label>
+          <label>Linha<select id="line"></select></label>
+          <label>Molinete<select id="reel"></select></label>
+          <small id="tackle-hint"></small>
+        </fieldset>
+        <footer><small id="backpack-save" role="status"></small><small>B · Voltar</small></footer>
+      </dialog>
+
+      <dialog id="clock-modal" class="game-modal clock-modal" aria-labelledby="clock-title">
+        <header class="log-title">
+          <div><small>ATMOSFERA · BONFIM</small><h2 id="clock-title">Relógio e clima</h2></div>
+          <form method="dialog"><button id="clock-close" class="modal-close" aria-label="Fechar">×</button></form>
+        </header>
+        <section class="clock-dial-section">
+          <div class="clock-face-wrap">
+            <svg id="analog-clock" viewBox="0 0 200 200" role="slider" tabindex="0" aria-label="Relógio analógico. Arraste os ponteiros para ajustar a hora">
+              <defs>
+                <radialGradient id="dial-glow" cx="50%" cy="35%" r="65%">
+                  <stop offset="0%" stop-color="var(--dial-top, #24586a)"/>
+                  <stop offset="100%" stop-color="var(--dial-bot, #081e29)"/>
+                </radialGradient>
+              </defs>
+              <circle class="dial-bezel" cx="100" cy="100" r="92"/>
+              <circle class="dial-bg" cx="100" cy="100" r="84" fill="url(#dial-glow)"/>
+              <g id="clock-ticks"></g>
+              <text class="dial-num" x="100" y="34">12</text>
+              <text class="dial-num" x="168" y="104">3</text>
+              <text class="dial-num" x="100" y="174">6</text>
+              <text class="dial-num" x="32" y="104">9</text>
+              <g id="clock-celestial" transform="translate(100, 62)"></g>
+              <line id="clock-hand-hour" x1="100" y1="106" x2="100" y2="54"/>
+              <line id="clock-hand-min" x1="100" y1="109" x2="100" y2="34"/>
+              <circle class="dial-pin" cx="100" cy="100" r="5.5"/>
+            </svg>
+          </div>
+          <div class="clock-readout-row">
+            <div>
+              <time id="clock-face"></time>
+              <small id="clock-phase"></small>
+            </div>
+            <span id="clock-sky" class="weather-pill"></span>
+          </div>
+          <div class="clock-presets" aria-label="Atalhos de horário">
+            <button type="button" data-hour="5.8">Amanhecer</button>
+            <button type="button" data-hour="12">Meio-dia</button>
+            <button type="button" data-hour="17.75">Entardecer</button>
+            <button type="button" data-hour="22">Noite</button>
+          </div>
+          <input type="range" aria-label="Minuto do dia" min="0" max="1439" id="clock-minute">
+          <label class="clock-lock-row"><input type="checkbox" id="clock-lock"> Fixar este horário</label>
+        </section>
+        <section class="weather-section">
+          <h3>Clima</h3>
+          <div id="weather-grid" class="weather-grid" role="radiogroup" aria-label="Clima"></div>
+        </section>
+        <section class="sea-section">
+          <h3>Estado do mar</h3>
+          <div id="sea-pills" class="sea-pills" role="radiogroup" aria-label="Estado do mar"></div>
+        </section>
+        <footer>
+          <button type="button" id="clock-auto" class="secondary-action">Retomar ciclos naturais</button>
+          <small>4 · Voltar</small>
+        </footer>
+      </dialog>
+
+      <dialog id="chart-modal" class="game-modal chart-modal" aria-labelledby="chart-title">
+        <header class="log-title">
+          <div><small>ANGRA · BONFIM</small><h2 id="chart-title">Mapa náutico</h2></div>
+          <form method="dialog"><button id="chart-close" class="modal-close" aria-label="Fechar">×</button></form>
+        </header>
+        <section id="chart">
+          <div id="chart-map">
+            <canvas width="360" height="200" aria-label="Profundidades da Bonfim"></canvas>
+            <svg id="chart-course" viewBox="-180 -65 360 200" aria-hidden="true"><line stroke="#ffe39f" stroke-dasharray="3 2"/></svg>
+            <i id="chart-player" title="Sua posição">▲</i>
+            <small>N ↑</small><span class="chart-scale">50 m</span>
+          </div>
+          <small class="chart-key">▲ Você · Verde indica descoberta · Azul escuro indica maior profundidade</small>
+          <div class="chart-row">
+            <select id="chart-destination" aria-label="Destino de mergulho"></select>
+            <button id="chart-action"></button>
+          </div>
+          <small id="chart-detail" role="status"></small>
+        </section>
+        <footer><small>O ponto marcado guia a bússola (2)</small><small>M · Voltar</small></footer>
       </dialog>
       <p id="flight-controls" class="flight-controls" hidden>
         <span><kbd>WASD</kbd> mover</span>
@@ -112,13 +245,26 @@
       <section id="hud" hidden aria-label="Interface do jogo">
         <header class="site-mark">
           <span>Bonfim</span>
-          <small>Angra dos Reis</small>
+          <small>Angra dos Reis · J · Caderno</small>
         </header>
         <div id="photo-note" role="status" hidden></div>
-        <div id="air" role="meter" aria-label="Oxigênio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
-          O₂ <i></i><b>100%</b>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><title>Lanterna (L)</title><path d="M2 10h7l5-4v12l-5-4H2zM18 8l3-2m-3 6h4m-4 4 3 2"/></svg>
+
+        <div id="camera-overlay" class="camera-overlay" hidden aria-hidden="true">
+          <span class="cam-corner cam-tl"></span>
+          <span class="cam-corner cam-tr"></span>
+          <span class="cam-corner cam-bl"></span>
+          <span class="cam-corner cam-br"></span>
+          <span class="cam-focus"></span>
+          <div class="camera-meta">
+            <span class="cam-rec">●</span>
+            <span>Câmera ativa</span>
+            <kbd>P</kbd>
+            <span>Fotografar</span>
+            <small id="camera-count">0 / 12</small>
+          </div>
         </div>
+        <div id="camera-flash" class="camera-flash" hidden aria-hidden="true"></div>
+
         <div class="crosshair" aria-hidden="true"></div>
         <div class="aim-ui">
           <p id="interaction" class="interaction" aria-live="polite" hidden>
@@ -129,6 +275,28 @@
             <progress id="tension" aria-label="Tensão da linha" max="1" value="0" hidden></progress>
           </div>
         </div>
+
+        <div class="hud-tray">
+          <div id="compass-hud" class="compass-hud" hidden>
+            <div class="compass-dial" aria-hidden="true">
+              <span id="compass-north">N</span>
+              <span id="compass-needle"></span>
+            </div>
+            <div class="compass-readout">
+              <strong id="compass-title">Bússola</strong>
+              <small id="compass-dist">Marque um destino no Mapa (M)</small>
+            </div>
+          </div>
+          <div id="air" role="meter" aria-label="Oxigênio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
+            O₂ <i></i><b>100%</b>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><title>Lanterna (L)</title><path d="M2 10h7l5-4v12l-5-4H2zM18 8l3-2m-3 6h4m-4 4 3 2"/></svg>
+          </div>
+          <div id="dive-hint" class="dive-hint" hidden>
+            <kbd>C</kbd>
+            <span>Mergulhar abaixo da superfície</span>
+          </div>
+        </div>
+
         <div id="fishing-controls" hidden>
           <div class="catch-row">
             <svg width="26" height="20" viewBox="0 0 32 22" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 3L9 9Q21 -4 31 11Q21 26 9 13L1 19L3 11ZM22 9a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0"/></svg>
@@ -139,7 +307,28 @@
             <progress id="fish-stamina" aria-label="Fôlego do peixe" max="1" value="1"></progress>
           </div>
         </div>
+
+        <button type="button" id="hud-map-btn" class="corner-shortcut corner-left" aria-label="Abrir mapa náutico (M)" title="Mapa náutico (M)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/>
+            <path d="M9 4v13.5M15 6.5V20"/>
+          </svg>
+          <span class="corner-label">Mapa</span>
+          <kbd>M</kbd>
+        </button>
+
         <ol class="hotbar" id="hotbar" aria-label="Atalhos de itens"></ol>
+
+        <button type="button" id="hud-bag-btn" class="corner-shortcut corner-right" aria-label="Abrir mochila (B)" title="Mochila (B)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 10a6 6 0 0 1 12 0v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/>
+            <path d="M9 4.5V4a3 3 0 0 1 6 0v.5"/>
+            <path d="M6 13.5h12M9.5 16.5h5"/>
+          </svg>
+          <span class="corner-label">Mochila</span>
+          <kbd>B</kbd>
+          <em id="bag-count" class="corner-badge" hidden></em>
+        </button>
       </section>
     </main>
   </body>

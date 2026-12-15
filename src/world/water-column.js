@@ -18,6 +18,9 @@ export const waterColumn = `
     vec2 flatSun = sunDir.xz * .735;
     return vec3(flatSun.x,sqrt(max(.01,1.-dot(flatSun,flatSun))),flatSun.y);
   }
+  float gorgeWater(){
+    return 1.-smoothstep(13.,29.,length(cameraPosition.xz-vec2(-144.,16.)));
+  }
   vec3 openWater(vec3 dir, float depth, vec3 axis, float day, float storm) {
     float up = smoothstep(-.52,1.,dir.y);
     float transmission = exp(-depth*.071*opticalDensity);
@@ -27,7 +30,11 @@ export const waterColumn = `
     blue += vec3(.012,.28,.265)*up*up + vec3(.08,.39,.34)*zenith*day;
     blue=mix(blue,vec3(.127,.24,.118)*(.65+up),smoothstep(1.,3.,opticalDensity)*.8);
     blue.b*=1.+.37*(1.-smoothstep(.8,1.,opticalDensity));
-    return vec3(.001,.006,.021) + blue*transmission*(.22+.78*day)*(1.-.4*storm);
+    blue=mix(blue,vec3(.003,.035,.17)+vec3(.006,.39,.68)*pow(up,2.1),gorgeWater());
+    float reefWater=1.-smoothstep(8.,18.,length(cameraPosition.xz-vec2(44.,-15.)));
+    float slope=smoothstep(16.,31.,depth)*(1.-smoothstep(16.,36.,length(cameraPosition.xz-vec2(144.,16.))));
+    blue=mix(blue,vec3(.015,.194,.68)*(.11+2.25*pow(up,1.72)),slope);
+    return vec3(.001,.006,.021) + reefWater*day*(1.-storm)*vec3(.002,.101,.061) + blue*transmission*(.22+.78*day)*(1.-.4*storm);
   }
   // Project a moving caustic field along the underwater solar direction.
   float lightNet(vec2 q,float t,float footprint) {
@@ -69,6 +76,11 @@ export const waterColumn = `
   vec3 shallowRays(vec3 dir,vec3 axis,float depth,float travel,float t,float energy) {
     float forwardLight=pow(max(0.,dot(dir,axis)),3.);
     float amount=energy*(1.-smoothstep(4.,15.,depth*opticalDensity))*forwardLight*smoothstep(-.14,.26,dir.y);
+    float meadow=1.-smoothstep(10.,23.,length(cameraPosition.xz-vec2(-36.,54.)));
+    amount+=meadow*energy*exp(-depth*.21)*smoothstep(-.38,.55,dir.y)*(.21+.44*forwardLight);
+    float gorge=gorgeWater()*energy*exp(-depth*.069);
+    amount+=gorge*smoothstep(-.46,.55,dir.y)*(.24+.76*smoothstep(-.3,.65,-dir.x));
+    amount*=1.-gorgeWater()*(.29+.64*smoothstep(-.48,.35,dir.x));
     if(amount<.001)return vec3(0.);
     vec2 origin=cameraPosition.xz+axis.xz*(depth/axis.y);
     vec2 drift=dir.xz-axis.xz*(dir.y/axis.y);
@@ -81,6 +93,15 @@ export const waterColumn = `
       sum+=smoothstep(.32,1.,focus)*(1.-.65*s);
     }
     float beams=sunBands(dir,axis,cameraPosition,t);
+    float ribbons=pow(max(0.,sin(3.7*dir.x+1.6*dir.y+7.*beams+.08*t)),4.);
+    if(gorge>.001){
+      float slit=(dir.x+.41*dir.y)/max(.49,.93+dir.y*.37);
+      float wave=slit*23.+1.43*sin(slit*7.+t*.19)+.17*sin(t*.57);
+      float streak=pow(.5+.5*cos(wave),5.)+.32*pow(.5+.5*cos(2.37*wave+.72),8.);
+      float opening=1.-smoothstep(.09,.72,abs(slit+.18));
+      beams+=gorge*opening*(.2+1.67*streak);
+    }
+    beams+=meadow*(.38+.94*ribbons)*beams;
     return vec3(.71,1.,.65)*amount*(1.-exp(-lengthRay*.38))*(.08+.063*sum+beams*.58);
   }
 `;
@@ -94,7 +115,12 @@ export const submergedLight = `
     float eyeDepth=max(.0,seaLevel-cameraPosition.y);
     vec3 axis=shaftAxis(waterSun);
     vec3 haze=openWater(dir,eyeDepth,axis,waterDay,waterRain);
+    float gardenLight=1.-smoothstep(8.,18.,length(cameraPosition.xz-vec2(44.,-15.)));
+
     float dayBeam=waterDay*(1.-waterRain*.48-waterCover*.43)*smoothstep(.01,.32,waterSun.y);
+    float twilight=smoothstep(16.,32.,subDepth)*(1.-smoothstep(16.,36.,length(waterWorld.xz-vec2(144.,16.))));
+    twilight=max(twilight,smoothstep(145.,200.,length(waterWorld.xz))*smoothstep(22.,36.,subDepth));
+    dayBeam*=1.-.94*twilight;
     float localDay=exp(-subDepth*.092)*(.13+.87*waterDay)*(1.-.34*waterCover);
     float face=max(0.,dot(normal,mat3(viewMatrix)*axis));
     float skyFill=.45+.55*max(.0,dot(normal,viewMatrix[1].xyz));
@@ -106,6 +132,7 @@ export const submergedLight = `
     // Local bounce and a broad neutrally coloured dive light, especially at night.
     float cone=smoothstep(.57,.985,-normalize((viewMatrix*vec4(dir,0.)).xyz).z);
     float beam=smoothstep(.893,.985,-dir.x*viewMatrix[0].z-dir.y*viewMatrix[1].z-dir.z*viewMatrix[2].z);
+    beam=mix(beam,.62*cone*cone+.22*beam,twilight);
     float lamp=(.033+.043*cone+3.4*diveLamp*beam)*exp(-travel*.143)*(.68+.66*(1.-localDay));
     vec3 bounced=albedo*(vec3(.62,.94,1.04)*localDay*skyFill+vec3(1.,.97,.9)*lamp);
     vec3 lit=outgoingLight*(.032+.64*localDay) + bounced;
@@ -113,6 +140,12 @@ export const submergedLight = `
     lit += (albedo+.055)*vec3(3.12,2.56,1.32)*caustic*(.24+.76*face);
     #ifdef DIVE_FOLIAGE
       lit += albedo*(.036+.29*localDay)*(.63+.37*abs(dot(normal,normalize(vViewPosition))));
+    #endif
+    #ifdef LEAF_TRANSMISSION
+      float thin=smoothstep(.05,.92,growthUV.y)*(.52+.48*abs(growthUV.x));
+      float through=max(0.,-dot(normal,mat3(viewMatrix)*axis));
+      float rim=pow(max(0.,dot(dir,axis)),2.);
+      lit+=sqrt(max(albedo,vec3(0.)))*vec3(.76,.91,.19)*thin*dayBeam*(.09+.71*through+.42*rim);
     #endif
     #ifdef DIVE_LUMEN
       float pulse=.78+.22*sin(waterTime*1.64+dot(waterWorld,vec3(.52,.28,.89)));
@@ -122,9 +155,24 @@ export const submergedLight = `
       lit += albedo * smoothstep(.43,.85,albedo.g)*vec3(.08,.81,1.1)*(.84+.16*sin(waterTime*1.2+waterWorld.x));
     #endif
     #ifdef DIVE_FISH
-      lit += albedo*(.045+.59*localDay);
+      #ifdef SCHOOL
+        if(fishUV.x>1.5){
+          float backlight=max(0.,dot(dir,axis));
+          lit+=vec3(.13,.19,.17)*localDay*(.26+backlight)*(1.-diffuseColor.a);
+        }
+        float sheen=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+        lit+=albedo*(.03+.24*localDay)+vec3(.09,.14,.16)*sheen*dayBeam;
+      #else
+        lit += albedo*(.045+.59*localDay);
+      #endif
     #endif
     /* REEF_LIGHT */
+    lit+=albedo*vec3(.045,.11,.23)*twilight*waterDay;
+    float channel=gorgeWater();
+    float recess=smoothstep(4.,6.5,waterWorld.x+144.)*(1.-smoothstep(1.,3.,abs(waterWorld.z-19.3)))
+      *(1.-smoothstep(1.1,2.55,abs(subDepth-9.2)));
+    lit*=1.-channel*(.96*recess+.72*smoothstep(12.,24.,subDepth)*(1.-recess))*(1.-diveLamp*beam);
+    lit+=channel*albedo*dayBeam*vec3(.51,.54,.56)*smoothstep(1.8,3.6,waterWorld.x+144.)*(1.-recess)*exp(-subDepth*.094);
     float glow=pow(max(.0,dot(dir,axis)),3.);
     float shafts=1.55*sunBands(dir,axis,cameraPosition,waterTime)*dayBeam*exp(-eyeDepth*.095);
     vec3 scattered=haze+vec3(.15,.22,.24)*beam*diveLamp*exp(-travel*.14)+vec3(.071,.23,.24)*shafts*(.24+glow);
@@ -138,18 +186,114 @@ export const submergedLight = `
     scattered*=1.-below*fade*(.23+.31*layer);
     scattered+=vec3(.045,.21,.26)*shafts*fade*smoothstep(.0,.86,dir.y);
     lit*=mix(vec3(1.),vec3(.72,.91,1.04),layer*(1.-cone*exp(-travel*.22)));
+    float deckLight=0.;
+    // The broken side decks cast shade except at the hatch and missing bays.
+    if(abs(wreckSite.w)>.001){
+      vec3 q=waterWorld-wreckSite.xyz;
+      vec2 hull=abs(wreckSite.w>0.?q.xz:q.zx);
+      float cover=(1.-smoothstep(1.42,2.24,hull.x))*(1.-smoothstep(4.8,6.2,hull.y))
+        *(1.-smoothstep(2.36,2.66,q.y))*abs(wreckSite.w);
+      float opening=1.-smoothstep(.54,.94,hull.x);
+      opening=max(opening,1.-smoothstep(.29,.58,abs(hull.y-3.5)));
+      lit*=1.-cover*(.72-.47*opening)*(1.-beam*diveLamp);
+      scattered*=1.-.56*cover;
+      vec3 eyeLocal=cameraPosition-wreckSite.xyz;
+      if(abs(eyeLocal.y-1.45)<3. && dot(eyeLocal.xz,eyeLocal.xz)<58.){
+        float span=min(travel,5.);
+        for(int i=0;i<4;i++){
+          vec3 r=eyeLocal+dir*(span*(float(i)+.5)*.25);
+          vec2 deck=abs(wreckSite.w>0.?r.xz:r.zx);
+          float gap=abs(deck.y+.18*(2.54-r.y)-3.5);
+          float slot=1.-smoothstep(.15,.58,gap);
+          slot+=.72*(1.-smoothstep(.07,.36,abs(deck.x+.23*(2.54-r.y)-.49)));
+          deckLight+=slot*(1.-smoothstep(1.45,2.1,deck.x))*(1.-smoothstep(4.6,5.15,deck.y))
+            *smoothstep(.04,.9,r.y)*(1.-smoothstep(2.53,2.84,r.y));
+        }
+        deckLight*=span*.25*dayBeam*abs(wreckSite.w)*exp(-.22*span);
+      }
+    }
+    float caveBeam=0.;
     // Local roof occlusion. Keep the torch and luminous polyps visible.
     if(abs(caveRoof.w)>.001){
       vec3 rel=waterWorld-caveRoof.xyz;
       vec2 footprint=abs(caveRoof.w>0.?rel.xz:rel.zx);
-      vec2 mask=1.-smoothstep(vec2(1.85,3.8),vec2(4.1,7.3),footprint);
-      float shelter=mask.x*mask.y*abs(caveRoof.w)*(1.-smoothstep(3.7,5.1,rel.y));
+      vec2 mask=1.-smoothstep(vec2(2.9,4.65),vec2(4.65,7.45),footprint);
+      float shelter=mask.x*mask.y*abs(caveRoof.w)*(1.-smoothstep(4.8,6.35,rel.y));
+      // Project the roof opening and integrate a soft shaft only along the
+      // visible part of the ray, stopping at the first opaque surface.
+      vec3 eye=cameraPosition-caveRoof.xyz;
+      vec2 lean=vec2(.13,-.08)+.025*sin(waterTime*.65+vec2(0.,2.));
+      vec2 source=eye.xz+lean*(5.45-eye.y);
+      vec2 ray=dir.xz-lean*dir.y;
+      float len2=max(.001,dot(ray,ray));
+      float center=-dot(source,ray)/len2;
+      float offset=length(source+ray*center);
+      float halfSpan=sqrt(max(0.,1.12-offset*offset)/len2);
+      float enter=max(0.,center-halfSpan);
+      float leave=min(travel,center+halfSpan);
+      float path=clamp(leave-enter,0.,3.);
+      float nearest=.5*(enter+leave);
+      float height=eye.y+nearest*dir.y;
+      float fadeBeam=smoothstep(-.16,.62,height)*(1.-smoothstep(5.36,6.62,height));
+      float flecks=.88+.12*sin(offset*12.+waterTime*.63+height*.77);
+      caveBeam=dayBeam*abs(caveRoof.w)*fadeBeam*(1.-smoothstep(.12,1.08,offset))
+        *path*exp(-max(0.,nearest)*.14)*flecks*smoothstep(.0,2.3,max(0.,leave));
+      float sunPatch=1.-smoothstep(.53,1.37,length(source+ray*travel));
       #ifndef DIVE_LUMEN
-        lit=mix(lit,lit*.16+albedo*beam*diveLamp*2.4*exp(-travel*.16),shelter);
+        lit=mix(lit,lit*(.27+.75*sunPatch*dayBeam)+albedo*beam*diveLamp*1.79*exp(-travel*.16),shelter);
+        lit+=albedo*vec3(.56,1.35,1.12)*sunPatch*dayBeam*shelter;
       #endif
-      scattered*=1.-.72*shelter;
+      scattered*=1.-.77*shelter;
     }
-    vec3 subColor=lit*trans+scattered*(1.-trans);
+    trans*=exp(-gardenLight*vec3(.059,.044,.05)*max(0.,travel-3.));
+    // Shallow suspended matter near the grass bed. Keep the foreground clear.
+    float shelfMist=(1.-smoothstep(10.,23.,length(cameraPosition.xz-vec2(-36.,54.))))
+      *smoothstep(1.8,9.,travel)*(1.-smoothstep(5.,12.,eyeDepth));
+    float forwardScatter=pow(max(0.,dot(dir,axis)),4.);
+    trans*=exp(-vec3(.08,.038,.029)*shelfMist*min(travel,18.));
+    scattered+=vec3(.064,.154,.125)*shelfMist*dayBeam*(.38+.94*forwardScatter);
+    trans*=exp(-twilight*vec3(.19,.102,.063)*max(0.,travel-2.3));
+    scattered+=twilight*vec3(.001,.018,.059)*smoothstep(2.,13.,travel)*(1.-smoothstep(13.,24.,travel))*waterDay;
+    trans*=exp(-channel*vec3(.106,.055,.039)*max(0.,travel-3.));
+    scattered*=1.-channel*.71*below;
+    scattered+=channel*vec3(.0,.068,.094)*dayBeam*smoothstep(2.,13.,travel)*(1.-below);
+    scattered*=1.-channel*.78*recess*(1.-smoothstep(4.,11.,travel));
+    vec3 subColor=lit*trans+scattered*(1.-trans)+vec3(.015,.045,.042)*deckLight+vec3(.024,.092,.087)*caveBeam;
+    if(glowSite.w>0.){
+      vec3 rel=waterWorld-glowSite.xyz;
+      float band=abs(rel.z-.84*sin(rel.x*.48));
+      float pulse=.65+.35*sin(waterTime*1.64+dot(waterWorld,vec3(.52,.28,.89)));
+      float pool=(1.-smoothstep(.25,2.,abs(band-2.49)))*(1.-smoothstep(1.,3.,abs(rel.y)));
+      float response=glowWake.w*(1.-smoothstep(.35,3.8,travel));
+      vec3 tint=mix(vec3(.08,.82,1.),vec3(.53,.21,1.),.5+.5*sin(rel.x*1.2+rel.z));
+      subColor+=glowSite.w*tint*(albedo+.055)*trans*(pool*pulse*.69+response*.31);
+      #ifdef DIVE_LUMEN
+        subColor+=glowSite.w*trans*albedo*(1.35*pulse+response*2.1);
+      #endif
+    }
+    if(abs(kelpSite.w)>.001 && dayBeam>.01){
+      // Integrate the visible chord through the two gaps in the canopy.
+      vec3 eye=cameraPosition-kelpSite.xyz;
+      vec2 slope=axis.xz/axis.y;
+      vec2 ray=dir.xz-dir.y*slope;
+      float speed=max(.001,dot(ray,ray));
+      float light=0.;
+      for(int i=0;i<2;i++){
+        float side=i==0?-1.:1.;
+        vec2 gap=side*vec2(2.45,3.);
+        vec2 delta=eye.xz+(9.-eye.y)*slope-(kelpSite.w>0.?gap:gap.yx);
+        float along=-dot(ray,delta)/speed;
+        vec2 miss=delta+ray*along;
+        float radius=1.28+.15*sin(waterTime*.81+side);
+        float span=sqrt(max(0.,radius*radius-dot(miss,miss))/speed);
+        float lo=max(0.,along-span),hi=min(travel,along+span);
+        float h=eye.y+dir.y*.5*(lo+hi);
+        float bands=.73+.27*sin(12.*miss.x+8.*miss.y+waterTime*.92);
+        light+=bands*clamp((hi-lo)*.33,0.,1.)*(1.-smoothstep(8.,11.,h))
+          *smoothstep(-1.,4.,h)*exp(-lo*.093);
+      }
+      subColor+=vec3(.094,.20,.13)*light*dayBeam*abs(kelpSite.w);
+    }
     // Fade before the 32 m streaming boundary, including in clear water.
     float visibility=min(31.,mix(24.,31.,layer)/opticalDensity);
     float distanceFade=smoothstep(visibility*mix(.3333,.613,layer),visibility,travel*(1.+1.25*waterRain));

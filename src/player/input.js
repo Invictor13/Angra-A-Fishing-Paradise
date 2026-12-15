@@ -1,7 +1,7 @@
 const slots = Array.from({ length: 9 }, (_, index) => `Digit${index + 1}`);
 const bindings = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'KeyR', 'Escape', 'KeyE', 'KeyF', 'KeyG', 'KeyX', 'KeyJ', 'KeyL', 'KeyP', ...slots,
+  'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'KeyR', 'Escape', 'KeyE', 'KeyF', 'KeyG', 'KeyX', 'KeyJ', 'KeyB', 'KeyM', 'KeyL', 'KeyP', ...slots,
 ]);
 
 export class Input {
@@ -93,6 +93,8 @@ export class Input {
       lamp: this.pressed.has('KeyL'),
       photo: this.pressed.has('KeyP'),
       journal: this.pressed.has('KeyJ'),
+      backpack: this.pressed.has('KeyB'),
+      map: this.pressed.has('KeyM'),
       anchor: this.pressed.has('KeyG'),
       slot: slots.findIndex(code => this.pressed.has(code)) + 1,
       jump: this.pressed.has('Space'),

@@ -15,7 +15,7 @@ export function reefLighting() {
 }
 
 export function reefKind(name) {
-  if (name==='Sedimento costeiro') return 'SAND';
+  if (name==='Sedimento costeiro'||name==='Sedimento oceânico') return 'SAND';
   if (/^Rocha[ _]/.test(name)) return 'STONE';
   if (/^(Placa |Colônia |Ramos |Coral_|Gorgonia_)/.test(name)) return 'POLYP';
   if (/^Alga[ _]/.test(name)) return 'KELP';
@@ -73,6 +73,31 @@ export const reefPigment = `
       vec3 ochre=mix(vec3(.28,.36,.16),vec3(1.06,.83,.65),smoothstep(-.22,.18,grain));
       diffuseColor.rgb*=mix(vec3(1.),ochre*(.77+.23*pore),inReef);
       reefBump=.049*grain+.002*pore;
+      float ledge=1.-smoothstep(16.,36.,length(waterWorld.xz-vec2(144.,16.)));
+      float gorge=1.-smoothstep(16.,30.,length(waterWorld.xz-vec2(-144.,16.)));
+      ledge=max(max(ledge,gorge),smoothstep(126.,180.,length(waterWorld.xz))*.84);
+      // The chamber and both mouths share the offshore granite material.
+      ledge=max(ledge,abs(caveRoof.w)*(1.-smoothstep(8.,12.,length(waterWorld.xz-caveRoof.xz))));
+      if(ledge>.001){
+        vec3 blend=pow(abs(normalize(cross(dpX,dpY))),vec3(4.));
+        blend/=max(.0001,blend.x+blend.y+blend.z);
+        vec3 pStone=waterWorld*1.14;
+        vec3 rockPhoto=texture2D(slopeRock,pStone.yz).rgb*blend.x
+          +texture2D(slopeRock,pStone.xz).rgb*blend.y
+          +texture2D(slopeRock,pStone.xy).rgb*blend.z;
+        if(gorge>.001){
+          vec3 detail=texture2D(slopeRock,vec2(pStone.z+.23*pStone.x,pStone.y)*.34).rgb;
+          rockPhoto=mix(rockPhoto,rockPhoto*(.52+detail*3.4),gorge);
+        }
+        float mineral=dot(rockPhoto,vec3(.33,.55,.12));
+        float crust=smoothstep(.28,.48,mineral+.23*pore+.13*grain);
+        vec3 rockTint=vec3(.024,.026,.028)+mineral*vec3(.46,.45,.41)+crust*vec3(.19,.14,.084);
+        #ifdef USE_COLOR
+          rockTint*=mix(vec3(1.),vec3(1.15,1.14,1.18)*vColor.rgb*1.54,gorge);
+        #endif
+        diffuseColor.rgb=mix(diffuseColor.rgb,rockTint,ledge*.93);
+        reefBump=mix(reefBump,.017*mineral+.004*crust+.006*grain,ledge);
+      }
     #elif defined(REEF_POLYP)
       vec3 pigment=diffuseColor.rgb;
       pigment=mix(vec3(dot(pigment,vec3(.21,.72,.07))),pigment,1.16);
@@ -104,6 +129,7 @@ export const reefLight = `
     float secondary=1.;
     #ifdef REEF_SAND
       secondary=1.-sandWeight;
+      lit+=localAtlas*albedo*vec3(.65,.92,.78)*dayBeam*(.54+caustic)*face;
     #endif
     float focus=0.;
     if(secondary*direct>.001)focus=secondary*lightNet(projection*1.31+vec2(4.,8.),waterTime*.77,footprint*1.31);

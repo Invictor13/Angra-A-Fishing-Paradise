@@ -1,6 +1,11 @@
+import {seaFan,sponge} from './reef-garden.js';
+import {buildGorge} from './gorge.js';
+import { slopeLife } from './deep-slope.js';
+import { Meadow, ribbons } from './meadow.js';
+import { installPhotoFish } from './reef-fish.js';
 import { sedimentColor } from './beach.js';
 import {
-  BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh,
   MeshStandardMaterial, Object3D, Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,14 +14,14 @@ import corals from '../../modelos/Ambientes/recife-referencia/corais-oceano.glb'
 import fauna from '../../modelos/Peixes/fauna-marinha/fauna-marinha.glb';
 import colonies from '../../modelos/Ambientes/recife-referencia/colonias.glb';
 import { DiveSites, discoveries } from './dive-sites.js';
-import { diveSite, bankCover, bonfimHabitat, graniteRange } from './seabed-field.js';
+import { kelpAxis, gorgeCover,gorgeSite,slopeCover, slopeSite, diveSite, bankCover, bonfimHabitat, meadowCover, graniteRange } from './seabed-field.js';
 import { ReefRelief } from './reef-relief.js';
 import forest from '../../modelos/Ambientes/floresta-submarina/floresta-submarina.glb';
 import library from '../../modelos/Ambientes/recife-referencia/biblioteca-marinha.glb';
 import { Wildlife, animals } from './wildlife.js';
 import { MarineLife } from './marine-life.js';
 import {
-  noise, bedVertex, biomeAt, biomes, modeledCell, chunkSize, gridStep, offshoreSite, outsideAuthored, randomAt,
+  noise, oceanHabitat, habitatAtRoll, bedVertex, coastalMixture, biomes, modeledCell, chunkSize, gridStep, offshoreSite, outsideAuthored, randomAt,
 } from './seabed-field.js';
 
 const meadow = ['Alga_Pradaria','Alga_Pradaria','Alga_Carmesim','Alga_Sargaco'];
@@ -32,13 +37,14 @@ const abyss = ['Rocha_Estrato','Rocha_Bloco','Rocha_Espigao','Esponja_Lanterna',
 export class ProceduralSeabed {
   constructor(scene, underwater) {
     this.group = new Group();
+    this.meadow=new Meadow(this.group,underwater);
     this.group.visible = false;
     scene.add(this.group);
     this.underwater = underwater;
     this.chunks = new Map();
     this.relief = new ReefRelief(this.chunks);
     this.material = new MeshStandardMaterial({ vertexColors: true, roughness: .94 });
-    this.material.name = 'Sedimento costeiro';
+    this.material.name = 'Sedimento oceânico';
     this.transform = new Object3D();
     this.tint = new Color();
     this.normal = new Vector3();
@@ -54,11 +60,34 @@ export class ProceduralSeabed {
           scene.traverse(object => { if (object.isMesh) this.templates.set(object.name, object); });
           this.underwater.shadeScene(scene);
         }
+        const blades=ribbons(false,7);
+        blades.computeBoundingBox();
+        const leaf=new MeshStandardMaterial({name:'Alga_Bonfim',vertexColors:true,side:DoubleSide,roughness:.55});
+        this.underwater.shade(leaf);
+        const grass=new Mesh(blades,leaf);
+        grass.name='Alga_Oceano';
+        this.templates.set(grass.name,grass);
+        const farBlades=ribbons(false,3,3);
+        farBlades.computeBoundingBox();
+        farBlades.computeBoundingSphere();
+        const farGrass=new Mesh(farBlades,leaf);
+        farGrass.name='Alga_Oceano_LOD';
+        this.templates.set(farGrass.name,farGrass);
+        for(const [name,geo] of [['Gorgonia_Bonfim',seaFan(2)],['Coral_Esponja',sponge()]]){
+          geo.computeBoundingBox();
+          const mat=new MeshStandardMaterial({name,vertexColors:true,side:DoubleSide,roughness:.78});
+          this.underwater.shade(mat);
+          const model=new Mesh(geo,mat);
+          model.name=name;
+          this.templates.set(name,model);
+        }
+        installPhotoFish(this.underwater,this.templates);
         this.relief.prepare(this.templates);
-        this.sites=new DiveSites(this.templates);
+        this.sites=new DiveSites(this.templates,this.underwater.ocean.uniforms);
         await this.sites.prepare();
         this.underwater.shade(this.material);
         this.wildlife = new Wildlife(this.group,this.templates,this.relief,this.underwater.rayPose.value);
+        this.wildlife.octPose=this.underwater.octPose.value;
         this.life = new MarineLife(this.group, this.templates, this.relief);
       }).catch(error => {
         this.loading = null;
@@ -99,9 +128,14 @@ export class ProceduralSeabed {
     }
     if (this.pending.length) this.build(...this.pending.shift());
     if (!immersed) return null;
-    for(const group of this.chunks.values()) trimInstances(group,camera.position);
+    for(const group of this.chunks.values()){
+      trimInstances(group,camera.position);
+      group.userData.updateDrift?.(time);
+    }
     const site = offshoreSite(camera.position.x,camera.position.z);
-    this.life.update(camera, time, this.underwater.ocean.seaLevel, this.wildlife);
+    this.meadow.update(camera);
+    const {daylight,twilight}=this.underwater.ocean.uniforms;
+    this.life.update(camera,time,this.underwater.ocean.seaLevel,this.wildlife,daylight?.value,twilight?.value);
     const landmark=diveSite(cx,cz);
     if(landmark && Math.hypot(camera.position.x-landmark.x,camera.position.z-landmark.z,
       camera.position.y-this.underwater.ocean.seaLevel-landmark.y-2)<10)return landmark;
@@ -113,7 +147,7 @@ export class ProceduralSeabed {
     const baseX = cx*chunkSize;
     const baseZ = cz*chunkSize;
     group.position.set(baseX,this.underwater.ocean.seaLevel,baseZ);
-    const positions=[],indices=[],palette=[],normals=[];
+    const positions=[],indices=[],palette=[],normals=[],sediments=[];
     const size=chunkSize/gridStep+1;
     const stride = size + 2;
     const heights = new Float32Array(stride * stride);
@@ -124,6 +158,7 @@ export class ProceduralSeabed {
         );
       }
     }
+    const landmark=diveSite(cx,cz);
     for(let j=0;j<size;j++) for(let i=0;i<size;i++){
       const x=baseX+i*gridStep,z=baseZ+j*gridStep;
       const sample = (j + 1) * stride + i + 1;
@@ -134,6 +169,23 @@ export class ProceduralSeabed {
       normals.push(dx/norm,2*gridStep/norm,dz/norm);
       const hollow=Math.max(0,heights[sample-1]+heights[sample+1]+heights[sample-stride]+heights[sample+stride]-4*heights[sample]);
       const blendColor=sedimentColor(x,z,heights[sample],norm,hollow);
+      const eco=oceanHabitat(x,z,-heights[sample],Math.hypot(dx,dz)/(2*gridStep));
+      if(eco){
+        const w=eco.weights;
+        const turf=eco.blend*w.meadow,stone=eco.blend*(w.granite+w.gorge);
+        blendColor.r*=1-.29*turf-.26*stone;
+        blendColor.g*=1-.09*turf-.18*stone;
+        blendColor.b*=1-.33*turf-.08*stone;
+      }
+      sediments.push(eco?eco.blend*(eco.weights.sand+.49*eco.weights.meadow):0,
+        eco?eco.blend*eco.weights.deep:0,eco?eco.blend*eco.weights.meadow:0);
+      if(landmark?.kind==='kelp-gigante'){
+        const dx=x-landmark.x,dz=z-landmark.z;
+        const c=Math.cos(landmark.angle),s=Math.sin(landmark.angle);
+        const v=s*dx+c*dz,u=c*dx-s*dz-kelpAxis(v);
+        const shade=Math.max(0,Math.min(1,(Math.abs(u)-1)/3,(14-Math.abs(v))/3,(13-Math.abs(u))/3));
+        blendColor.multiplyScalar(1-shade*(.25+.34*noise(x/2,z/2,43)));
+      }
       palette.push(blendColor.r,blendColor.g,blendColor.b);
       if(i<size-1 && j<size-1 && !modeledCell(x,z)){
         const a=j*size+i;
@@ -143,19 +195,27 @@ export class ProceduralSeabed {
     const terrain=new BufferGeometry();
     terrain.setAttribute('position',new Float32BufferAttribute(positions,3));
     terrain.setAttribute('color',new Float32BufferAttribute(palette,3));
+    terrain.setAttribute('habitat',new Float32BufferAttribute(sediments,3));
     terrain.setAttribute('normal',new Float32BufferAttribute(normals,3));
     terrain.setIndex(indices);
+    group.userData.bedPositions=terrain.attributes.position;
     group.add(new Mesh(terrain,this.material));
 
     // Share the sampled grid between terrain, plant roots and baked contact shade.
-    const landmark=diveSite(cx,cz);
     const patches=new Map();
     const roots=[];
     const colorAttr=terrain.getAttribute('color');
-    function plant(name,x,z,id,base=false) {
-      if(graniteRange(x,z)<10+randomAt(cx,cz,26100+id)*2)return;
+    function plant(name,x,z,id,base=false,maturity=1) {
+      // A colony may straddle a tile. Only the tile containing the root emits it.
+      if(x<baseX||x>=baseX+chunkSize||z<baseZ||z>=baseZ+chunkSize)return;
+      const slopeWeight=Math.max(gorgeCover(x,z),slopeCover(x,z));
+      if(id<30000 && slopeWeight && slopeWeight>randomAt(cx,cz,31000+id))return;
+      const fringe=meadowCover(x,z);
+      if((fringe>0 && fringe>.18+.44*randomAt(cx,cz,23900+id)) ||
+        graniteRange(x,z)<9.8+randomAt(cx,cz,26100+id)*3.8)return;
       const cover=bankCover(x,z);
       if(cover>0 && randomAt(cx,cz,22000+id)<cover)return;
+      if(landmark?.kind==='jardim-luminoso' && Math.abs(z-landmark.z-.84*Math.sin((x-landmark.x)*.48))<1.7)return;
       if(landmark?.solid && Math.hypot(x-landmark.x,z-landmark.z)<9.7)return;
       const u=(x-baseX)/gridStep,v=(z-baseZ)/gridStep;
       const ix=Math.floor(u),iz=Math.floor(v),tx=u-ix,tz=v-iz;
@@ -163,75 +223,163 @@ export class ProceduralSeabed {
       const y=heights[si]*(1-Math.max(tx,tz))+heights[si+stride+1]*Math.min(tx,tz)
         +heights[si+(tx>=tz?1:stride)]*Math.abs(tx-tz);
       if(y> -1.38) return;
+      let growth=maturity;
+      if(id>=4000 && id<30000){
+        if(name.startsWith('Alga_') && y< -14)return;
+        if(name.startsWith('Coral_') && y< -26)return;
+        // Reuse the substrate already sampled at each terrain vertex.
+        const vertex=3*(iz*size+ix);
+        const channel=c=>{
+          const a=vertex+c,b=a+size*3;
+          return (sediments[a]*(1-tx)+sediments[a+3]*tx)*(1-tz)
+            +(sediments[b]*(1-tx)+sediments[b+3]*tx)*tz;
+        };
+        const blades=channel(2);
+        const openSand=channel(0)-.49*blades;
+        if(openSand>.78 || randomAt(cx,cz,91231+id)<openSand*openSand)return;
+        if(name==='Alga_Oceano'){
+          if(randomAt(cx,cz,81871+id)>Math.min(1,.14+1.26*blades))return;
+          growth*=.48+.52*Math.min(1,blades*1.2);
+        }else growth*=1-.53*openSand;
+      }
       // Vary the margins of the hand-placed coral garden. No bare exclusion ring.
       const edge=Math.hypot((x-43)/11,(z+15)/7)+.22*(noise(x/4,z/4,80)-.5);
       if(edge<.85 || (edge<1.24 && randomAt(cx,cz,id+10600)>(edge-.85)/.39))return;
-      if(base) roots.push({x,z,r:id>=1200 ? .66 : 1.13});
-      if(!patches.has(name)) patches.set(name,[]);
       // Normal of the same triangle that provides the root height.
       const corner=heights[si+(tx>=tz?1:stride)];
       const dx=tx>=tz ? heights[si]-corner : corner-heights[si+stride+1];
       const dz=tx>=tz ? corner-heights[si+stride+1] : heights[si]-corner;
-      patches.get(name).push([x,z,id,base,y,dx,dz]);
+      // Broad colonies overhang the steep margins of the kelp shelf.
+      if(landmark?.kind==='kelp-gigante' && !name.startsWith('Alga_')
+        && Math.hypot(dx,dz)>.62*gridStep)return;
+      if(base) roots.push({x,z,r:id>=1200 ? .66 : 1.13});
+      if(!patches.has(name)) patches.set(name,[]);
+      patches.get(name).push([x,z,id,base,y,dx,dz,growth]);
       const shade=base ? .43 : name.startsWith('Rocha') ? .62 : .84;
       for(let j=0;j<2;j++)for(let k=0;k<2;k++){
+        // Boundary vertices belong to both tiles. Keep their common substrate.
+        if(!ix&&!k || !iz&&!j || ix+k===size-1 || iz+j===size-1)continue;
         const index=(iz+j)*size+ix+k;
         const amount=1-(1-shade)*(1-Math.abs(tx-k))*(1-Math.abs(tz-j));
         for(let c=0;c<3;c++)colorAttr.array[3*index+c]*=amount;
       }
     }
-    for(let patch=0;patch<49;patch++){
-      // Stratified seeds produce close colonies separated by clear swimmable runs.
-      const sub=(patch%7+randomAt(cx,cz,4300+patch))/7;
-      const row=(Math.floor(patch/7)+randomAt(cx,cz,4400+patch))/7;
-      const px=baseX+sub*chunkSize,pz=baseZ+row*chunkSize;
-      const depth=-heights[(1+Math.floor(row*(size-1)))*stride+1+Math.floor(sub*(size-1))];
+    // A one-cell halo covers the largest colony radius (under 4 m).
+    // Regenerate only seeds that can reach this tile, regardless of load order.
+    for(let row=-1;row<=7;row++)for(let col=-1;col<=7;col++){
+      const sourceX=cx+Math.floor(col/7),sourceZ=cz+Math.floor(row/7);
+      const patch=(row+7)%7*7+(col+7)%7;
+      const px=sourceX*chunkSize+(patch%7+randomAt(sourceX,sourceZ,4300+patch))*chunkSize/7;
+      const pz=sourceZ*chunkSize+(Math.floor(patch/7)+randomAt(sourceX,sourceZ,4400+patch))*chunkSize/7;
+      if(px<baseX-4||px>baseX+chunkSize+4||pz<baseZ-4||pz>baseZ+chunkSize+4)continue;
+      const sx=Math.floor(px),sz=Math.floor(pz);
+      const height=(x,z)=>{
+        const i=x-baseX+1,j=z-baseZ+1;
+        return i>=0 && j>=0 && i<stride && j<stride ? heights[j*stride+i] : Math.fround(bedVertex(x,z));
+      };
+      const depth=-height(sx,sz);
       if(depth<1.15)continue;
+      const grade=.5*Math.hypot(height(sx+1,sz)-height(sx-1,sz),height(sx,sz+1)-height(sx,sz-1));
+      const eco=oceanHabitat(px,pz,depth,grade);
+      if(eco && randomAt(sourceX,sourceZ,4500+patch)<eco.blend){
+        // Choose a whole colony, not each individual, in a transition zone.
+        const w=eco.weights;
+        const kind=habitatAtRoll(eco,randomAt(sourceX,sourceZ,4710+patch));
+        if(kind==='sand'||kind==='gorge')continue;
+        const rand=n=>randomAt(sourceX,sourceZ,50000+patch*600+n);
+        const grass=kind==='meadow',deep=kind==='deep',reef=kind==='reef';
+        // Food and shelter vary over several tiles, independently of the seed grid.
+        const food=noise(px/37,pz/37,950);
+        if(deep && rand(0)>.065+.21*food)continue;
+        const maturity=.61+.39*w[kind];
+        if(!grass){
+          const models=reef?gardens:['Rocha_Dobra','Rocha_Camada'];
+          const relief=kind==='granite'?1+w.granite*(.03+.67*noise(px/8,pz/8,170)):1;
+          plant(models[Math.floor(rand(1)*models.length)],px,pz,900+patch,true,maturity*relief);
+        }
+        const count=grass?Math.round(96+62*w.meadow):deep?2:Math.round(6+13*w.reef);
+        const choices=grass?['Alga_Oceano']:deep?abyss:reef?biomes[1].models:wall;
+        for(let i=0;i<count;i++){
+          const a=2.4*i+rand(3*i+2)*.59;
+          const r=grass?2.79*Math.sqrt(rand(3*i+3)):1.1+rand(3*i+3)*1.45;
+          const u=px+r*Math.cos(a),v=pz+r*Math.sin(a);
+          if(u<baseX||u>=baseX+chunkSize||v<baseZ||v>=baseZ+chunkSize)continue;
+          // Fringes borrow low growth from their neighbours within the same budget.
+          const fringe=rand(540+i%50);
+          let pool=choices;
+          if(!deep && !grass && i>=2){
+            if(fringe<w.meadow)pool=['Alga_Oceano'];
+            else if(fringe<w.meadow+w.reef)pool=biomes[1].models;
+            else pool=wall;
+          }
+          const star=reef && i===0 && rand(432)<.49;
+          let name=star?'Gorgonia_Bonfim':reef && i%6===1?'Coral_Esponja':
+            pool[Math.floor(rand(3*i+4)*pool.length)];
+          if(grass && i%14===0 && fringe<w.reef+w.granite)name='Alga_Sargaco';
+          plant(name,u,v,4000+patch*180+i,false,maturity);
+        }
+        continue;
+      }
       const habitat=bonfimHabitat(px,pz,depth);
       if(habitat?.sediment===1)continue;
       let garden=noise(px/12,pz/12,64);
       if(habitat)garden+=(habitat.fertility-garden)*habitat.blend*.65;
       const coast=outsideAuthored(px,pz)<.12;
       const flora=depth<24 && ((garden>.47 && patch%3!==0) || patch%5===0);
-      const biome=biomeAt(px,pz);
+      const mix=coastalMixture(px,pz);
+      const pickBiome=randomAt(sourceX,sourceZ,26500+patch);
+      const biome=biomes[pickBiome<mix.sand?0:pickBiome<1-mix.granite?1:2];
       const rock=depth>38?abyss:depth>22?wall:coast || patch%2===0 ? coralGarden:biome.models;
       const plants=depth<3.4 || garden<.54?meadow:kelp;
       if(!flora && garden<.32 && patch%3!==0)continue;
       // Sandy runs alternate with small outcrops. Richer terraces follow
       // the reef, giving way to bare strata and sponges below the light zone.
       const sand=biome===biomes[0] && !coast;
-      const reef=biome===biomes[1] || coast;
-      const baseChance=sand ? .23 : reef ? .88 : .57;
+      const baseChance=coast ? .88 : .23*mix.sand+.88*mix.reef+.57*mix.granite;
       const habitatChance=habitat ? baseChance+habitat.blend*(.18+.5*habitat.rock+.29*habitat.fertility-baseChance) : baseChance;
       const chance=depth>30 ? 0 : habitatChance*Math.min(1,(31-depth)/10);
-      const colony=depth>2.35 && randomAt(cx,cz,960+patch)<chance;
+      const colony=depth>2.35 && randomAt(sourceX,sourceZ,960+patch)<chance;
       const n=flora?10:depth>38?4:colony?8:sand?4:8;
       if(colony) {
-        const pick=randomAt(cx,cz,810+patch);
+        const pick=randomAt(sourceX,sourceZ,810+patch);
         const kind=sand && pick<.68 ? gardens[0] : gardens[Math.floor(pick*gardens.length)];
         plant(kind,px,pz,900+patch,true);
-        if(!sand && randomAt(cx,cz,1230+patch)<.78) {
-          const angle=randomAt(cx,cz,1400+patch)*Math.PI*2;
+        if(!sand && randomAt(sourceX,sourceZ,1230+patch)<.78) {
+          const angle=randomAt(sourceX,sourceZ,1400+patch)*Math.PI*2;
           const sx=px+Math.cos(angle)*1.44,sz=pz+Math.sin(angle)*1.44;
-          if(sx>=baseX && sx<baseX+chunkSize && sz>=baseZ && sz<baseZ+chunkSize) {
-            const companion=gardens[(gardens.indexOf(kind)+1)%gardens.length];
-            plant(companion,sx,sz,1200+patch,true);
-          }
+          const companion=gardens[(gardens.indexOf(kind)+1)%gardens.length];
+          plant(companion,sx,sz,1200+patch,true);
         }
       } else if(!flora && depth>2.5) {
-        const folded=!sand && randomAt(cx,cz,770+patch)<(depth>18 ? .73 : .42);
+        const folded=!sand && randomAt(sourceX,sourceZ,770+patch)<(depth>18 ? .73 : .42);
         plant(folded?'Rocha_Dobra':'Rocha_Camada',px,pz,600+patch,true);
       }
       for(let i=0;i<n;i++){
         const id=patch*12+i;
-        const angle=i*2.4+randomAt(cx,cz,5000+id);
-        const spread=(colony || !flora ? 1.16 : 0)+Math.sqrt(i)*(.22+.33*randomAt(cx,cz,6000+id));
+        const angle=i*2.4+randomAt(sourceX,sourceZ,5000+id);
+        const spread=(colony || !flora ? 1.16 : 0)+Math.sqrt(i)*(.22+.33*randomAt(sourceX,sourceZ,6000+id));
         const x=px+Math.cos(angle)*spread,z=pz+Math.sin(angle)*spread;
         if(x<baseX||x>=baseX+chunkSize||z<baseZ||z>=baseZ+chunkSize)continue;
         const options=flora && i%3!==2?plants:sand && depth<16?biome.models:rock;
-        const name=options[Math.floor(randomAt(cx,cz,7000+id)*options.length)];
+        const name=options[Math.floor(randomAt(sourceX,sourceZ,7000+id)*options.length)];
         plant(name,x,z,id);
       }
+    }
+    if(baseX+chunkSize/2===gorgeSite.x && baseZ+chunkSize/2===gorgeSite.z){
+      const gorge=this.gorge??=buildGorge(this.underwater);
+      gorge.group.position.set(chunkSize/2,0,chunkSize/2);
+      group.add(gorge.group);
+      gorge.group.updateWorldMatrix(true,false);
+      const matrix=gorge.group.matrixWorld.clone();
+      group.userData.structure={matrix,inverse:matrix.clone().invert(),tree:gorge.tree,
+        sphere:gorge.sphere.clone().applyMatrix4(matrix)};
+    }
+    if(baseX===slopeSite.x-chunkSize/2 && baseZ===slopeSite.z-chunkSize/2){
+      this.benthos??=slopeLife(this.underwater);
+      this.benthos.position.set(chunkSize/2,0,chunkSize/2);
+      group.add(this.benthos);
+      const ledge=[[-2.6,.1],[-3.2,-.68],[-2.1,-.86],[-3.8,1.15],[-4.4,-1.9],[-5.1,-5.2]];
+      ledge.forEach(([u,v],i)=>plant(i%2?'Rocha_Camada':'Rocha_Dobra',slopeSite.x+u,slopeSite.z+v,30000+i,true));
     }
     for(const [name,placements] of patches){
       // Keep low tufts and isolated branches clear of neighbouring bases.
@@ -244,13 +392,18 @@ export class ProceduralSeabed {
       if(!template) continue;
       const batch=new InstancedMesh(template.geometry,template.material,placements.length);
       batch.name=name;
-      placements.forEach(([x,z,i,base,ground,dx,dz],index)=>{
+      placements.forEach(([x,z,i,base,ground,dx,dz,growth],index)=>{
         const angle=randomAt(cx,cz,13+i*6)*Math.PI*2;
         const algae=name.startsWith('Alga_');
         const colony=base && gardens.includes(name);
         const variation=randomAt(cx,cz,14+i*6);
-        const scale=base ? (i>=1200 ? .42+variation*.36 : (colony ? .76 : .91)+variation*.75) :
-          (name.startsWith('Rocha')?1.39:algae ? .69:1.02)*(.58+variation*1.04);
+        let scale;
+        if(name==='Coral_Esponja')scale=.18+.31*variation;
+        else if(name==='Gorgonia_Bonfim')scale=.76+.53*variation;
+        else if(i>=30000)scale=i<30002?1.01:.75;
+        else if(base)scale=i>=1200?.42+variation*.36:(colony?.76:.91)+variation*.75;
+        else scale=(name.startsWith('Rocha')?1.39:algae?.69:1.02)*(.58+variation*1.04);
+        scale*=growth;
         const bounds=template.geometry.boundingBox;
         let top=Math.max(.1,bounds.max.y);
         if(base) {
@@ -264,12 +417,16 @@ export class ProceduralSeabed {
         const size=Math.min(scale,(-ground-.34)/top);
         this.transform.position.set(x-baseX,ground-(base ? .068*size : .042),z-baseZ);
         const height = name==='Alga_Laminaria' ? Math.min(size*1.16,-ground*.72/template.geometry.boundingBox.max.y) : size;
-        this.transform.scale.set(size,height,size);
+        if(name==='Alga_Oceano')this.transform.scale.set(1.08*growth,(.78+.54*variation)*growth,1.08*growth);
+        else this.transform.scale.set(size,height,size);
         this.transform.updateMatrix();
         if(base)this.relief.add(group,this.templates.get(name+'_LOD'),this.transform);
         batch.setMatrixAt(index,this.transform.matrix);
         this.tint.setScalar(.74+randomAt(cx,cz,15+i*6)*.43);
-        if(algae) {
+        if(i>=30000)this.tint.multiplyScalar(.46);
+        if(name==='Alga_Oceano'){
+          this.tint.setHSL(.18+.1*variation,.67,.14+.11*randomAt(cx,cz,i+773));
+        }else if(algae) {
           const gold=randomAt(cx,cz,8100+i);
           this.tint.multiply(new Color(.23+.39*gold,.47+.20*gold,.63));
         }
@@ -278,12 +435,15 @@ export class ProceduralSeabed {
           this.tint.r*=1+.62*warmth;
           this.tint.b*=1-.65*warmth;
           this.tint.g*=.85+.30*randomAt(cx,cz,8300+i);
-        } else if(name.startsWith('Coral')) this.tint.multiply(new Color().setHSL(.06 + .10*randomAt(cx,cz,i), .68, .76));
+        } else if(name==='Gorgonia_Bonfim')this.tint.setHSL(.78+.12*variation,.38,.54);
+        else if(name==='Coral_Esponja')this.tint.setHSL(.032+.049*variation,.85,.49);
+        else if(name.startsWith('Coral')) this.tint.multiply(new Color().setHSL(.06 + .10*randomAt(cx,cz,i), .68, .76));
         batch.setColorAt(index,this.tint);
       });
       batch.userData.original = {
         matrices: batch.instanceMatrix.array.slice(), colors: batch.instanceColor.array.slice()
       };
+      if(name==='Gorgonia_Bonfim'||name==='Coral_Esponja')batch.userData.detail=true;
       batch.computeBoundingSphere();
       if(name.startsWith("Alga_"))batch.boundingSphere.radius+=1;
       group.add(batch);
@@ -316,6 +476,10 @@ function trimInstances(group,eye) {
   local.last ??= eye.clone();
   local.last.copy(eye);
   const x=eye.x-group.position.x,y=eye.y-group.position.y,z=eye.z-group.position.z;
+  // Reduce distant detail gradually with dive depth. The two LODs still
+  // use complementary ranges and the full terrain remains in view.
+  const deep=Math.min(1,Math.max(0,(-y-9)/8));
+  const near2=(14-4*deep)**2;
   for(const batch of group.children){
     if(batch.userData.scenery){
       const sphere=batch.isInstancedMesh?batch.boundingSphere:batch.geometry.boundingSphere;
@@ -327,11 +491,14 @@ function trimInstances(group,eye) {
     if(!batch.isInstancedMesh)continue;
     const {matrices,colors}=batch.userData.original;
     const target=batch.instanceMatrix.array,tints=batch.instanceColor.array;
+    const small=!batch.userData.far && !batch.userData.near && batch.geometry.boundingSphere.radius<1.75;
+    const grass=batch.name.startsWith('Alga_Oceano');
+    const range2=batch.userData.detail?144:grass?25**2:small?(32-8*deep)**2:1225;
     let count=0,changed=false;
     for(let j=0;j<matrices.length;j+=16){
       const dx=matrices[j+12]-x,dy=matrices[j+13]-y,dz=matrices[j+14]-z;
       const d2=dx*dx+dy*dy+dz*dz;
-      if(d2>35*35 || (batch.userData.near && d2>14*14) || (batch.userData.far && d2<=14*14))continue;
+      if(d2>range2 || (batch.userData.near && d2>near2) || (batch.userData.far && d2<=near2))continue;
       const off=count*16;
       if(target[off+12]!==matrices[j+12]||target[off+13]!==matrices[j+13]||target[off+14]!==matrices[j+14]){
         for(let k=0;k<16;k++)target[off+k]=matrices[j+k];

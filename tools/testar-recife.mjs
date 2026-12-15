@@ -1,20 +1,137 @@
 import { diveSite, exitTunnel } from '../src/world/seabed-field.js';
 import { Player } from '../src/player/player.js';
 import { WorldCollision } from '../src/world/collision.js';
-import { Scene,PerspectiveCamera,Matrix4,Vector3,Frustum } from 'three';
+import { Mesh,Scene,PerspectiveCamera,Matrix4,Vector3,Frustum } from 'three';
 import { Underwater } from '../src/world/underwater.js';
 import { ProceduralSeabed } from '../src/world/procedural-seabed.js';
 import { bedHeight,biomeAt,bankDistance,bankCover,bonfimBounds } from '../src/world/seabed-field.js';
 import assert from 'node:assert/strict';
+import { DiveHabitats } from '../src/world/dive-habitats.js';
+import { ReefGarden } from '../src/world/reef-garden.js';
+import { channelAxis } from '../src/world/reef-channel.js';
 
 async function test(){
   const scene=new Scene(),camera=new PerspectiveCamera(75,1.78,.03,500);
   const sea={seaLevel:0,uniforms:{immersed:{value:1}}};
   const u=new Underwater(scene,sea),bed=new ProceduralSeabed(scene,u);
   await bed.prepare();
+  for(const name of ['Prata','Agulha','Azul','Cobre','Costal','Listrada','Dourada']){
+    const model=bed.templates.get('Fauna_'+name);
+    assert(model.geometry.attributes.photoCoord.array.every(Number.isFinite));
+    assert(model.geometry.attributes.position.array.every(Number.isFinite));
+    assert(model.material[1].transparent);
+  }
+  const silver=bed.templates.get('Fauna_Prata');
+  const habitats=new DiveHabitats(scene,u,new Map([['Parati',new Mesh(silver.geometry,silver.material)]]),{islands:[]});
+  await habitats.loadReference();
+  const garden=new ReefGarden(habitats.reference,u);
+  const ledges=habitats.reference.children[0].geometry;
+  assert.equal(ledges.attributes.uv.count,ledges.attributes.position.count);
+  assert(ledges.attributes.uv.array.every(Number.isFinite));
+  for(const [i,fish] of garden.schools.entries()){
+    const [body,fin]=fish.material;
+    assert(body.isMeshPhysicalMaterial && body.clearcoat>0 && !body.transparent);
+    assert(fin.transparent && !fin.depthWrite && fin.userData.reefSpecies===i);
+    assert.equal(fish.geometry.groups.length,2);
+    for(const {start,count,materialIndex} of fish.geometry.groups){
+      for(let k=start;k<start+count;k++){
+        const u=fish.geometry.attributes.uv.getX(fish.geometry.index.getX(k));
+        assert.equal(u>1.5,materialIndex===1);
+      }
+    }
+    const {photoCoord,uv}=fish.geometry.attributes;
+    let mapped=0;
+    for(let v=0;v<uv.count;v++){
+      if(uv.getX(v)<0 || uv.getX(v)>1)continue;
+      assert(photoCoord.getX(v)>0 && photoCoord.getX(v)<1);
+      assert(photoCoord.getY(v)>0 && photoCoord.getY(v)<1);
+      mapped++;
+    }
+    assert(mapped>1000);
+  }
+  function visit(x,y,z,time){
+    camera.position.set(x,y,z);
+    habitats.update(camera,time,0,1);
+    garden.update(camera,time);
+  }
+  visit(38,-7.67,-15,0);
+  camera.lookAt(45,-9.12,-15);
+  const channel=habitats.referenceCollisions[0];
+  for(let x=38;x<=51;x+=.1){
+    const z=-15+channelAxis(x-38);
+    const h=bedHeight(x,z);
+    const floor=channel.ground(new Vector3(x,0,z),0,20);
+    assert(floor!==null && floor<h+.05);
+    const point=new Vector3(x,h+.55,z);
+    const initial=point.clone();
+    channel.resolve(point,.24,1);
+    assert(point.distanceTo(initial)<.001);
+  }
+  garden.update(camera,0);
+  assert(garden.group.visible);
+  assert(garden.beds.every(({mesh,roots})=>mesh.count<roots.length));
+  for(const mesh of garden.group.children){
+    console.log(mesh.name,mesh.count);
+    assert(mesh.count>0 && mesh.instanceMatrix.array.every(Number.isFinite));
+    const geo=mesh.geometry;
+    for(const attr of Object.values(geo.attributes)){
+      assert.equal(attr.count,geo.attributes.position.count);
+      assert(attr.array.every(Number.isFinite));
+    }
+    assert(geo.index.array.every(k=>k<geo.attributes.position.count));
+  }
+  const fans=garden.beds.filter(({mesh})=>mesh.name==='Gorgonia_Bonfim');
+  assert.equal(fans.length,3);
+  assert.notDeepEqual(fans[0].mesh.geometry.attributes.position.array,fans[1].mesh.geometry.attributes.position.array);
+  const closeup=camera.clone();
+  for(let j=0;j<garden.schools.length;j++)for(let t=0;t<46;t+=.25){
+    garden.follow(closeup,t,j);
+    const subject=garden.pose.position.clone().add(habitats.reference.position);
+    closeup.updateMatrixWorld();
+    assert(subject.distanceTo(closeup.position)>.55);
+    subject.project(closeup);
+    assert(Math.hypot(subject.x,subject.y)<.001);
+    const bottom=channel.ground(closeup.position,10,25,0);
+    assert(bottom!==null && closeup.position.y>bottom+.1);
+  }
+  const initial=garden.schools.map(mesh=>mesh.instanceMatrix.array.slice());
+  visit(44,-8,-15,5);
+  garden.schools.forEach((mesh,i)=>assert.notDeepEqual(mesh.instanceMatrix.array,initial[i]));
+  const response=garden.response;
+  const agents=response.states.flat();
+  console.log('Refuges',response.shelters.length);
+  let hidden=0;
+  let followed,oldSpot;
+  for(let frame=0;frame<900;frame++){
+    camera.position.set(frame<240?44.8:35,-7.8,-15);
+    if(frame===195){
+      followed=agents.find(s=>s.mode==='hide');
+      oldSpot=followed.refuge;
+      camera.position.copy(oldSpot).add(habitats.reference.position);
+    }
+    garden.update(camera,5+frame/30,true);
+    if(frame===195)assert(followed.refuge && followed.refuge!==oldSpot);
+    hidden=Math.max(hidden,agents.filter(s=>s.mode==='hide').length);
+    assert.equal(response.occupied.size,agents.filter(s=>s.refuge).length);
+    for(const s of agents){
+      assert(Number.isFinite(s.pos.y));
+      if(s.mode==='hide')assert(s.pos.y>=response.floor(s.pos.x,s.pos.z));
+    }
+  }
+  console.log('Hidden, still away',hidden,agents.filter(s=>s.mode!=='cruise').length);
+  assert(hidden>0);
+  assert(agents.every(s=>s.mode==='cruise'));
+  await habitats.prepareComparison();
+  u.reef.reefStrength.value=0;
+  visit(44,-8,-15,6);
+  assert(!garden.group.visible && habitats.original.visible);
+  u.reef.reefStrength.value=1;
+  visit(0,-3,56,7);
+  assert(!garden.group.visible);
   const detailed=[...bed.templates.keys()].filter(k=>k.endsWith('_LOD')).map(k=>k.slice(0,-4));
   console.log('X Z altura bioma próximas distantes triângulos semLOD noCampoVisual');
-  assert.equal(detailed.length,5);
+  assert.equal(detailed.length,6);
+  assert(detailed.includes('Alga_Oceano'));
   const times=[], covered=new Set();
   const species=new Set();
   function step(){
@@ -30,6 +147,8 @@ async function test(){
   }
   function point(x,z){
     const y=bedHeight(x,z)+2.5;
+    // Full detail to 14 m in shallows, tapering to 10 m below 17 m depth.
+    const lodDistance=y>=-9 ? 14 : y<=-17 ? 10 : 14+(y+9)*.5;
     camera.position.set(x,y,z);
     camera.lookAt(x+7,y-1.6,z+2);
     camera.updateMatrixWorld();
@@ -59,7 +178,7 @@ async function test(){
         assert(!seen.has(key));seen.add(key);
         assert(p.y<bedHeight(p.x,p.z)+.001);
         const d=p.distanceTo(camera.position);
-        assert(data.near?d<14.02:d>13.98);
+        assert(data.near?d<lodDistance+.02:d>lodDistance-.02);
         const box=obj.geometry.boundingBox.clone().applyMatrix4(m);
         if(box.max.y>-.3){
           const a=obj.geometry.attributes.position,v=new Vector3();
@@ -92,7 +211,9 @@ async function test(){
   assert(bed.wildlife.previous.has('bonfim'));
   for(const pair of [[1,60],[80,99],[172,-300],[42,-15],[-50,-33],[238,48],[998,991],[4,-33]])point(...pair);
   assert.deepEqual(a,point(13,48));
-  assert.equal(covered.size,5);
+  point(375,-370);
+  assert.deepEqual(covered,new Set(detailed));
+  point(13,48);
   assert.equal(bed.relief.trees.size,5);
   let contacts=0, fish=0;
   for(const group of bed.chunks.values()){

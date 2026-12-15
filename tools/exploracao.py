@@ -1,6 +1,6 @@
 """Blender 5.3. One editable mesh per modular habitat, in metres."""
 from pathlib import Path
-import bpy,bmesh,random,math
+import bpy,bmesh,random,math,sys
 from math import sin,cos,tau,pi
 from mathutils import Vector as V
 rng=random.Random(931)
@@ -38,34 +38,150 @@ def stone(cave):
             rock(.28*sin(y),y,3.85+rand(-.32,.18),5.26,2.42,rand(2.6,3.9))
     for i in range(40):
         rock(rng.choice([-1,1])*rand(1.82,3.45),rand(-8,8),-.21,rand(.2,.68),rand(.24,.81),rand(.35,.95))
-def wreck():
-    oak=(.34,.14,.048);rust=(.24,.079,.037);iron=(.055,.092,.095)
-    def rib(s,y,t):
-        return (s*(.74+1.35*t)*(1-(abs(y)/7.48)**3),y,-.43+2.87*t+.46*(abs(y)/7)**3)
+def grotto():
+    # One closed arch with a real roof aperture. Blender -Y is game +Z.
+    rng.seed(621)
+    spans,steps=36,32
+    shells=[]
+    for outer in (False,True):
+        strips=[]
+        for i in range(spans+1):
+            z=(i-spans/2)*.4
+            chamber=math.exp(-.085*z*z)
+            mouth=(abs(z)/7.2)**5
+            strip=[]
+            for k in range(steps+1):
+                a=pi*k/steps
+                side=cos(a)
+                crown=sin(a)
+                pocket=math.exp(-((z-1.35*side)/1.58)**2)
+                fracture=.13*sin(7*a+z*.8)+.09*cos(z*2.52-4*a)+rand(-.09,.09)
+                width=2.03+1.05*chamber+1.35*pocket+.86*mouth
+                rise=3.96+1.53*chamber+.57*mouth
+                if outer:
+                    width=5.35+.5*chamber+.24*cos(z)
+                    rise+=1.98+.31*sin(z*.85)
+                x=(width+fracture)*side+.17*sin(.86*z)*crown
+                h=-.73+(rise+.73+fracture)*crown**.74
+                v=z+(.44*mouth+.12)*sin(a*6+z*.41)+.07*cos(a*17)
+                tone=.81+.18*sin(h*6.8+z*.65)+rand(-.105,.12)
+                color=(.21,.196,.154) if outer else (.158,.18,.159)
+                strip.append(vertex((x,-v,h),color,tone))
+            strips.append(strip)
+        shells.append(strips)
+    # Join both skins wherever the panel grid ends, including the skylight rim.
+    def panel(i,k):
+        if not (0<=i<spans and 0<=k<steps):return False
+        return not (15<=i<21 and 14<=k<18)
+    for i in range(spans):
+        for k in range(steps):
+            if not panel(i,k):continue
+            rings=[[r[i][k],r[i+1][k],r[i+1][k+1],r[i][k+1]] for r in shells]
+            faces.extend(rings)
+            for j,(di,dk) in enumerate([(0,-1),(1,0),(0,1),(-1,0)]):
+                if not panel(i+di,k+dk):
+                    n=(j+1)%4
+                    faces.append((rings[0][j],rings[0][n],rings[1][n],rings[1][j]))
     for s in [-1,1]:
-        for j in range(-7,8):
-            if s==1 and -3<=j<=-1:continue
-            beam(rib(s,j,0),rib(s,j,rand(.76,1.21)),.117,rust,4)
+        for j in range(-4,5):
+            v=j*1.78
+            rock(s*5.68,-v,-1.35,rand(1.33,2.14),1.72,rand(3.2,5.7))
+            if abs(j)>=2:
+                rock(s*2.96,-v,-.46,rand(.84,1.26),1.43,rand(1.31,2.57))
+                rock(s*2.72,-v,2.68,1.22,1.44,rand(1.3,2.14))
+        # Shelves above and below the recesses leave room for resident fish.
+        rock(s*3.38,-s*1.36,-.6,1.34,1.92,1.52)
+        rock(s*3.55,-s*1.36,2.68,1.26,1.85,1.41)
+        for i in range(30):
+            v=rand(-7.6,7.6)
+            x=rand(1.65,2.68)+.39*math.exp(-.14*v*v)
+            rock(s*x,-v,-.24,rand(.2,.58),rand(.26,.75),rand(.32,.94))
+        for j in range(9):
+            rock(s*rand(1.4,2.33),rand(-1.4,1.4),4.95,.59,.8,rand(1.54,2.6))
+
+def wreck():
+    rng.seed(620)
+    # Author in game coordinates (across, along, up). Positive along is aft.
+    oak=(.32,.165,.072);rust=(.38,.103,.032);iron=(.057,.088,.085)
+    brass=(.49,.299,.088);lime=(.43,.39,.257)
+    def p(x,v,h):return (x,-v,h)
+    def rod(a,b,r,c,n=7,end=None):beam(p(*a),p(*b),r,c,n,end)
+    def board(x,z,h,w,l,t,c):
+        loft([[vertex(p(x+a*w/2,z+b*l/2,h+d*t/2),c,.88+.11*d) for a,b in
+               [(-1,-1),(1,-1),(1,1),(-1,1)]] for d in [-1,1]])
+    def width(z,h):return (1.28+.34*h)*(1-.86*(abs(z)/7.25)**3)
+    def side(s,z,h):return (s*width(z,h),z,h)
+    def pipe(x,z,h,r,c):
+        rows=[]
+        for dz,radius,color in [(0,r,c),(.95*r,.79*r,c),(r,.52*r,lime),(.37*r,.42*r,iron)]:
+            rows.append([vertex(p(x+radius*cos(i*tau/6),z+radius*sin(i*tau/6),h+dz),color) for i in range(6)])
+        loft(rows)
+    for s in [-1,1]:
         for j in range(-7,7):
-            for i in range(10):
-                if s==1 and -4<=j<=-1 and i>1 or (i>5 and rng.random()<.18):continue
-                t=i*.1
-                beam(rib(s,j,t),rib(s,j+1,t),.175,oak if (j+i)%3 else rust,4)
-        for j in range(-7,7):
-            if j< -4 or j>2:beam(rib(s,j,.98),rib(s,j+1,.98),.094,iron)
+            breach=1<=s*(j+.5)<=4
+            for k in range(11):
+                if breach and 2<=k<=8:continue
+                if k>=8 and rng.random()<.17:continue
+                h=-.26+k*.266
+                tone=rand(.64,1.17)
+                color=rust if k in (1,9) else tuple(v*tone for v in oak)
+                loft([[vertex(p(s*(width(v,h+d)+a),v,h+d),color,.85+d)
+                    for a,d in [(-.06,-.122),(.06,-.122),(.06,.122),(-.06,.122)]]
+                    for v in [j+.007,j+.993]])
+            if not breach:
+                rod(side(s,j+.04,-.25),side(s,j+.04,2.78),.098,iron,6)
+                for h in [.58,1.69,2.32]:
+                    x=s*(width(j+.04,h)+.093)
+                    rod((x,j+.04,h),(x+s*.05,j+.04,h),.045,rust)
+            if abs(j)<6 and j not in (-4,3):
+                rod(side(s,j,2.57),side(s,j+1,2.57),.082,rust)
+                for i in range(rng.randint(2,6)):
+                    z=j+rand(.14,.84)
+                    pipe(s*width(z,2.55),z,2.585,rand(.04,.118),rng.choice([lime,rust,brass]))
+        # Remnants of the side decks leave a continuous central escape slot.
+        for j in range(-5,5):
+            if j in (-4,3):continue
+            for k in range(4):
+                x=.94+k*.31
+                if x>width(abs(j+.5)+.5,2.5) or rng.random()<.18:continue
+                board(s*x,j+.5,2.54,.289,.97,.115,oak)
+            rod((s*.81,j,2.43),side(s,j,2.43),.075,rust)
+        # Open bulkheads with twin brass-rimmed portholes.
+        for j in [-4.9,0,4.9]:
+            rod((s*.78,j,.04),(s*.78,j,2.6),.082,iron)
+            for k in range(9):
+                h=.32+k*.249
+                span=width(j,h)-.8
+                if j==0 and k in (4,5,6):continue
+                board(s*(.8+span/2),j,h,span,.105,.231,oak)
+        for k in range(20):
+            a=k*tau/20;b=(k+1)*tau/20
+            rod((s*1.27+.32*cos(a),0,1.56+.32*sin(a)),
+                (s*1.27+.32*cos(b),0,1.56+.32*sin(b)),.054,brass)
+        board(s*.89,0,1.56,.21,.095,.76,iron)
+        board(s*1.7,0,1.56,.32,.095,.76,iron)
     for j in range(-6,7):
-        beam(rib(-1,j,.18),rib(1,j,.18),.13,oak,4)
-    beam((0,2,0),(-1.04,2.1,7.35),.166,oak,9,.095)
-    beam((-3,2,4.7),(2.2,2,5.43),.097,oak)
-    for y in [-6,6]:
-        beam((-.99,2.1,7.31),(0,y,2.32),.031,iron)
-    beam((.24,-4,.3),(3.2,-6,.1),.15,oak)
-    for j in range(12):
-        a=j*tau/12;b=(j+1)*tau/12
-        beam((.64*cos(a),-4,1.12+.64*sin(a)),(.64*cos(b),-4,1.12+.64*sin(b)),.056,oak)
-        if j%2==0:beam((0,-4,1.12),(.81*cos(a),-4,1.12+.81*sin(a)),.034,oak)
+        rod(side(-1,j,.075),side(1,j,.075),.13,oak,4)
+    for k in range(-3,4):
+        board(k*.304,0,.228,.293,10.4,.078,oak)
+    # A leaning mast, snapped yard, stays and helm on the forward bulkhead.
+    rod((-1.08,-4.65,.08),(-2.12,-4.83,7.35),.174,oak,10,.087)
+    rod((-3.84,-4.77,4.68),(.62,-4.77,5.37),.101,oak)
+    for z in [-6,5]:rod((-2.09,-4.83,7.31),(-1.38,z,2.61),.026,iron)
+    rod((0,-4.43,.27),(0,-4.43,1.31),.14,iron)
+    rod((0,-4.6,1.34),(0,-4.18,1.34),.134,brass,12)
+    for j in range(24):
+        a=j*tau/24;b=(j+1)*tau/24
+        rod((.62*cos(a),-4.27,1.34+.62*sin(a)),(.62*cos(b),-4.27,1.34+.62*sin(b)),.05,oak)
+        if j%3==0:
+            rod((0,-4.27,1.34),(.8*cos(a),-4.27,1.34+.8*sin(a)),.034,brass)
+    for j in range(48):
+        z=rand(-4.4,4.4)
+        pipe(rng.choice([-1,1])*rand(.86,1.07),z,.252,rand(.044,.122),rng.choice([rust,brass,lime]))
     for i in range(23):
-        rock(rng.choice([-1,1])*rand(2.6,4.6),rand(-6,6),-.33,.49,.54,rand(.44,.84))
+        z=rand(-6,6)
+        if 1<abs(z)<4:continue
+        rock(rng.choice([-1,1])*rand(2.6,4.6),z,-.33,.49,.54,rand(.44,.84))
 def kelp():
     for j in range(3):
         h=rand(5.5,9.8)
@@ -90,7 +206,9 @@ def glow():
         beam(p,q,.048,(.045,.11,.22),5,.022)
         c=rng.choice([(.043,.86,.96),(.32,.36,1),(.08,.96,.61)])
         loft([[vertex(q+V((cos(tau*k/9)*w,sin(tau*k/9)*w,z)),c,f) for k in range(9)] for w,z,f in [(.04,-.04,.27),(.124,.0,.9),(.09,.065,.64),(.03,.091,1)]])
-for name,mat,make in [('caverna','Rocha_Gruta',lambda:stone(True)),('canion','Rocha_Desfiladeiro',lambda:stone(False)),('naufragio','Madeira_Sal',wreck),('kelp-gigante','Alga_Gigante',kelp),('jardim-luminoso','Luz_Abissal',glow)]:
+for name,mat,make in [('caverna','Rocha_Gruta',grotto),('canion','Rocha_Desfiladeiro',lambda:stone(False)),('naufragio','Madeira_Sal',wreck),('kelp-gigante','Alga_Gigante',kelp),('jardim-luminoso','Luz_Abissal',glow)]:
+    if "--cave" in sys.argv and name!="caverna":continue
+    if "--wreck" in sys.argv and name!="naufragio":continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.filepaths.save_version=0
     folder=Path.cwd()/'modelos/Ambientes'/name

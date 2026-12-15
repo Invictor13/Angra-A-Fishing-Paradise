@@ -1,3 +1,4 @@
+import { DiveChart } from '../ui/dive-chart.js';
 import { Album } from '../ui/album.js';
 import { Specimen } from '../ui/specimen.js';
 import { progress, upgrades, improve, addCatch } from './progression.js';
@@ -14,12 +15,14 @@ const key = 'angra-fishing-journal-v1';
 const weight = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export class FishingJournal {
-  constructor(models) {
+  constructor(models, getReefMaps) {
     this.records = {};
     try { this.records = JSON.parse(localStorage.getItem(key)) ?? {}; } catch { /* File storage can be disabled. */ }
-    this.panel = document.getElementById('fishing-journal');
-    this.page='inventory';
-    this.viewer=new Specimen(el('model-view'),models);
+    this.panel = el('fishing-journal');
+    this.backpackPanel = el('backpack-modal');
+    this.chartPanel = el('chart-modal');
+    this.page='species';
+    this.viewer=new Specimen(el('model-view'),models,getReefMaps);
     this.album=new Album(el('gallery'),message=>{
       const toast=el('photo-note');
       toast.textContent=message;
@@ -33,7 +36,9 @@ export class FishingJournal {
     for(const f of species)el('specimen').add(new Option(f.name,f.id));
     el('specimen').onchange=()=>this.specimen();
     this.status='Progresso local';
-    this.close = document.getElementById('journal-close');
+    this.close = el('journal-close');
+    this.backpackClose = el('backpack-close');
+    this.chartClose = el('chart-close');
   }
 
   equip(session,dive,player){
@@ -99,6 +104,11 @@ export class FishingJournal {
       this.status='Salvo neste navegador';
     } catch { this.status='Sem espaço ou acesso · Progresso só nesta sessão'; }
     el('save-state').textContent=this.status;
+    el('backpack-save').textContent=this.status;
+  }
+
+  keptCount() {
+    return species.reduce((sum, f) => sum + (this.records[f.id]?.kept ?? 0), 0);
   }
 
   specimen(){
@@ -129,23 +139,7 @@ export class FishingJournal {
       el('catalog').textContent=stats.known+' / '+species.length+' capturadas';
       this.specimen();
     }else if(this.page==='album')this.album.show();
-    else if(this.page==='inventory'){
-      this.controls.disabled=this.session.controlsRod;
-      el('stock-title').textContent='Viveiro · '+stats.catches+' capturas no total';
-      const stock=el('stock');
-      stock.replaceChildren();
-      for(const f of species){
-        const r=this.records[f.id];
-        if(!r?.kept)continue;
-        const row=node('div','');
-        row.className='log-row';
-        const release=node('button','Soltar um');
-        release.onclick=()=>{r.kept--;this.save();this.render();};
-        row.append(node('strong',f.name+' × '+r.kept),release);
-        stock.append(row);
-      }
-      if(!stock.children.length)stock.textContent='Vazio · Novas capturas entram aqui.';
-    }else{
+    else{
       el('points').textContent='Pontos disponíveis · '+stats.available;
       const mods=el('mods');
       mods.replaceChildren();
@@ -163,13 +157,80 @@ export class FishingJournal {
         row.append(label,btn);
         mods.append(row);
       }
-      el('journal-habitats').textContent=this.records.discoveries?.join(' · ')||'Mergulhe para registrar habitats.';
+      const habitats=el('journal-habitats');
+      const discoveries=this.records.discoveries??[];
+      if(discoveries.length){
+        habitats.replaceChildren(...discoveries.map(name=>{
+          const chip=node('span',name);
+          chip.className='habitat-chip';
+          return chip;
+        }));
+      }else habitats.textContent='Mergulhe para registrar habitats.';
     }
   }
 
-  show(){
+  renderBackpack(){
+    const stats=progress(this.records);
+    if(this.controls)this.controls.disabled=Boolean(this.session?.controlsRod);
+    el('backpack-save').textContent=this.status;
+    const kept=this.keptCount();
+    el('stock-title').textContent='Viveiro · '+kept+(kept===1?' peixe guardado':' peixes guardados');
+    el('stock-hint').textContent=stats.catches+' capturas no total · Soltar preserva recordes e XP';
+    const stock=el('stock');
+    stock.replaceChildren();
+    for(const f of species){
+      const r=this.records[f.id];
+      if(!r?.kept)continue;
+      const card=document.createElement('article');
+      card.className='fish-card';
+      const thumb=this.viewer.thumbnail(f.id);
+      if(thumb){
+        const img=new Image();
+        img.src=thumb;
+        img.alt=f.name;
+        img.className='fish-thumb';
+        card.append(img);
+      }
+      const head=document.createElement('div');
+      head.className='fish-card-head';
+      const title=node('strong',f.name);
+      const count=node('span','× '+r.kept);
+      count.className='fish-count';
+      head.append(title,count);
+      const meta=node('small',
+        [f.rarity, r.best?weight.format(r.best)+' kg':null, r.longest?r.longest+' cm':null].filter(Boolean).join(' · ')
+      );
+      const release=node('button','Soltar um');
+      release.onclick=()=>{r.kept--;this.save();this.renderBackpack();};
+      card.append(head,meta,release);
+      stock.append(card);
+    }
+    if(!stock.children.length){
+      const empty=node('p','Viveiro vazio · Os peixes que você pescar aparecerão aqui com os modelos do mar.');
+      empty.className='stock-empty';
+      stock.append(empty);
+    }
+  }
+
+  show(camera){
+    this.camera=camera;
     this.panel.showModal();
     this.render();
     this.close.focus();
+  }
+
+  showBackpack(camera){
+    this.camera=camera;
+    this.backpackPanel.showModal();
+    this.renderBackpack();
+    this.backpackClose?.focus();
+  }
+
+  showChart(camera){
+    this.camera=camera;
+    this.chart??=new DiveChart();
+    this.chartPanel.showModal();
+    this.chart.open(camera,this.records);
+    this.chartClose?.focus();
   }
 }

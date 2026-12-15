@@ -1,6 +1,6 @@
 import { Mesh, Sphere } from 'three';
 import { Octree } from 'three/addons/math/Octree.js';
-import { chunkSize } from './seabed-field.js';
+import { bedHeight, chunkSize, gridStep } from './seabed-field.js';
 
 // Reuse one local collision tree per Blender silhouette. Its instances disappear
 // with their tile, independently of which visual detail level is being drawn.
@@ -13,7 +13,7 @@ export class ReefRelief {
 
   prepare(templates) {
     for(const [name,model] of templates) {
-      if(!name.endsWith('_LOD'))continue;
+      if(!name.endsWith('_LOD')||name.startsWith('Alga_'))continue;
       const geometry=model.geometry;
       this.trees.set(geometry,new Octree().fromGraphNode(new Mesh(geometry,model.material)));
     }
@@ -36,6 +36,20 @@ export class ReefRelief {
     };
     group.userData.rocks ??= [];
     group.userData.rocks.push(rock);
+  }
+
+  // Interpolate the two existing terrain triangles. At the streaming frontier
+  // the analytical field is still available before a tile finishes loading.
+  groundAt(x,z){
+    const cx=Math.floor(x/chunkSize),cz=Math.floor(z/chunkSize);
+    const pos=this.chunks.get(cx+','+cz)?.userData.bedPositions;
+    if(!pos)return bedHeight(x,z);
+    const u=(x-cx*chunkSize)/gridStep,v=(z-cz*chunkSize)/gridStep;
+    const ix=Math.floor(u),iz=Math.floor(v),tx=u-ix,tz=v-iz;
+    const stride=chunkSize/gridStep+1;
+    const a=iz*stride+ix;
+    return pos.getY(a)*(1-Math.max(tx,tz))+pos.getY(a+stride+1)*Math.min(tx,tz)
+      +pos.getY(a+(tx>=tz?1:stride))*Math.abs(tx-tz);
   }
 
   // Ease the shoal up before reaching a crest. Look across tile seams too.

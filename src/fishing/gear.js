@@ -1,31 +1,50 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Line, LineBasicMaterial, MathUtils, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Line, LineBasicMaterial, MathUtils, Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import asset from '../../modelos/Itens/equipamentos-bonfim/equipamentos-bonfim.glb';
 import rare from '../../modelos/Peixes/DouradoMar/Fauna_DouradoMar.glb';
 import legend from '../../modelos/Peixes/Fantasma/Fauna_Fantasma.glb';
-import catches from '../../modelos/Peixes/fauna-marinha/fauna-marinha.glb';
 import { flightDuration } from './session.js';
 import { bedHeight } from '../world/seabed-field.js';
-import { species } from './species.js';
+import { reefFish, speciesReefIndex, studioFishMaterial } from '../world/reef-fish.js';
 
 const linePoints = 25;
 const onWater = new Set(['casting', 'waiting', 'bite', 'hooked']);
+const photoScales = {
+  Carapau: [1.25, 1.25, 1.25],
+  Sargo: [1.25, 1.25, 1.25],
+  Parati: [1.25, 1.25, 1.25],
+  Garoupa: [1.7, 1.7, 1.7],
+  Robalo: [0.95, 0.95, 1.45],
+};
 
 export async function loadFishingGear(scene, camera) {
   const loader = new GLTFLoader();
-  const [{ scene: models }, { scene: fish }] = await Promise.all([
-    loader.parseAsync(asset.buffer, ''), loader.parseAsync(catches.buffer, ''),
+  const [{ scene: models }, ...trophies] = await Promise.all([
+    loader.parseAsync(asset.buffer, ''),
+    ...[rare, legend].map(bytes => loader.parseAsync(bytes.buffer, '')),
   ]);
-  const trophies=await Promise.all([rare,legend].map(bytes=>loader.parseAsync(bytes.buffer,'')));
-  for(const trophy of trophies)fish.add(trophy.scene.children[0]);
+  const fish = trophies[0].scene;
+  for (const trophy of trophies.slice(1)) fish.add(trophy.scene.children[0]);
   const rod = models.getObjectByName('Vara_Bonfim');
   const bobber = models.getObjectByName('Boia_Bonfim');
   const tip = models.getObjectByName('Ponta_Linha');
   const crank = models.getObjectByName('Manivela_Molinete');
-  const forms = {Carapau:'Prata',Sargo:'Listrada',Garoupa:'Costal',Robalo:'Agulha',Parati:'Dourada',DouradoMar:'DouradoMar',Fantasma:'Fantasma'};
-  const fishModels = new Map(species.map(({ id }) => [id, fish.getObjectByName('Fauna_'+forms[id])]));
+  const fishModels = new Map([
+    ['DouradoMar', fish.getObjectByName('Fauna_DouradoMar')],
+    ['Fantasma', fish.getObjectByName('Fauna_Fantasma')],
+  ]);
+  for (const [id, index] of Object.entries(speciesReefIndex)) {
+    const geometry = reefFish(index, false);
+    geometry.scale(...photoScales[id]);
+    const material = studioFishMaterial(index, null, 'Fauna_' + id);
+    const mesh = new Mesh(geometry, material);
+    mesh.userData.reefSpecies = index;
+    mesh.visible = false;
+    fish.add(mesh);
+    fishModels.set(id, mesh);
+  }
   for (const mesh of fish.children) {
-    mesh.position.set(0,0,0);
+    mesh.position.set(0, 0, 0);
     mesh.visible = false;
   }
   if (!rod || !bobber || !tip || !crank || [...fishModels.values()].some(model => !model)) {
@@ -72,6 +91,17 @@ class FishingGear {
     this.bobber.scale.setScalar(1.20);
     scene.add(this.line);
     this.hide();
+  }
+
+  usePhotoFish(underwater) {
+    for (const id of Object.keys(speciesReefIndex)) {
+      const mesh = this.fishModels.get(id);
+      if (!mesh) continue;
+      for (const mat of mesh.material) {
+        mat.userData.reefSpecies = mesh.userData.reefSpecies;
+        underwater.shade(mat);
+      }
+    }
   }
 
   hide() {

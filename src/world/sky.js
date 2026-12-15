@@ -1,31 +1,135 @@
 import { waterColumn, waterline } from './water-column.js';
-import { DataTexture, RedFormat, RepeatWrapping, LinearFilter, LinearMipmapLinearFilter, BackSide, Mesh, ShaderMaterial, SphereGeometry } from 'three';
+import {
+  DataTexture, Data3DTexture, RedFormat, RGBAFormat,
+  RepeatWrapping, LinearFilter, LinearMipmapLinearFilter,
+  BackSide, Mesh, ShaderMaterial, SphereGeometry,
+} from 'three';
 
-// Seamless turbulence shared by the cloud volume, reflections and sea shadows.
-function cloudTexture(){
-  const size=256, data=new Uint8Array(size*size);
-  const field=new Float32Array(data.length);
-  for(let n=8,amp=.55;n<=256;n*=2,amp*=.52){
-    const lattice=Float32Array.from({length:n*n},()=>Math.random()-.5);
-    for(let y=0;y<size;y++){
-      const v=y*n/size,j=Math.floor(v),v0=j*n,v1=((j+1)%n)*n;
-      const fy=(v-j)**2*(3-2*(v-j));
-      for(let x=0;x<size;x++){
-        const u=x*n/size,i=Math.floor(u),k=(i+1)%n;
-        const fx=(u-i)**2*(3-2*(u-i));
-        const a=lattice[v0+i]*(1-fx)+lattice[v0+k]*fx;
-        const b=lattice[v1+i]*(1-fx)+lattice[v1+k]*fx;
-        field[y*size+x]+=amp*(a+(b-a)*fy);
+function hash3(x, y, z, period, salt = 0) {
+  const wx = ((x % period) + period) % period;
+  const wy = ((y % period) + period) % period;
+  const wz = ((z % period) + period) % period;
+  let h = (Math.imul(wx, 374761393) + Math.imul(wy, 668265263) + Math.imul(wz, 2147483647) + Math.imul(salt, 1274126177)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h = h ^ (h >>> 16);
+  return (h >>> 0) / 4294967296;
+}
+
+function valueNoise3D(u, v, w, period, salt) {
+  const x = u * period, y = v * period, z = w * period;
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const fx = x - ix, fy = y - iy, fz = z - iz;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const sz = fz * fz * (3 - 2 * fz);
+  const n000 = hash3(ix, iy, iz, period, salt);
+  const n100 = hash3(ix + 1, iy, iz, period, salt);
+  const n010 = hash3(ix, iy + 1, iz, period, salt);
+  const n110 = hash3(ix + 1, iy + 1, iz, period, salt);
+  const n001 = hash3(ix, iy, iz + 1, period, salt);
+  const n101 = hash3(ix + 1, iy, iz + 1, period, salt);
+  const n011 = hash3(ix, iy + 1, iz + 1, period, salt);
+  const n111 = hash3(ix + 1, iy + 1, iz + 1, period, salt);
+  const nx00 = n000 + (n100 - n000) * sx;
+  const nx10 = n010 + (n110 - n010) * sx;
+  const nx01 = n001 + (n101 - n001) * sx;
+  const nx11 = n011 + (n111 - n011) * sx;
+  const nxy0 = nx00 + (nx10 - nx00) * sy;
+  const nxy1 = nx01 + (nx11 - nx01) * sy;
+  return nxy0 + (nxy1 - nxy0) * sz;
+}
+
+function worley3D(u, v, w, period, salt) {
+  const x = u * period, y = v * period, z = w * period;
+  const cx = Math.floor(x), cy = Math.floor(y), cz = Math.floor(z);
+  let minDist = 4;
+  for (let dz = -1; dz <= 1; dz++) {
+    const nz = cz + dz;
+    for (let dy = -1; dy <= 1; dy++) {
+      const ny = cy + dy;
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx;
+        const px = nx + hash3(nx, ny, nz, period, salt);
+        const py = ny + hash3(nx, ny, nz, period, salt + 17);
+        const pz = nz + hash3(nx, ny, nz, period, salt + 53);
+        const ddx = px - x, ddy = py - y, ddz = pz - z;
+        const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+        if (d2 < minDist) minDist = d2;
       }
     }
   }
-  for(let i=0;i<data.length;i++)data[i]=Math.min(255,Math.max(0,128+field[i]*345));
-  const texture=new DataTexture(data,size,size,RedFormat);
-  texture.wrapS=texture.wrapT=RepeatWrapping;
-  texture.magFilter=LinearFilter;
-  texture.minFilter=LinearMipmapLinearFilter;
-  texture.generateMipmaps=true;
-  texture.needsUpdate=true;
+  return Math.max(0, 1 - Math.sqrt(minDist));
+}
+
+function remap(v, lo, hi, nLo, nHi) {
+  return nLo + ((v - lo) / (hi - lo)) * (nHi - nLo);
+}
+
+// Seamless 3D Perlin-Worley cloud volume for volumetric raymarching.
+function cloudVolumeTexture() {
+  const size = 48;
+  const data = new Uint8Array(size * size * size * 4);
+  let idx = 0;
+  for (let z = 0; z < size; z++) {
+    const w = z / size;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const p =
+          0.55 * valueNoise3D(u, v, w, 4, 1) +
+          0.30 * valueNoise3D(u, v, w, 8, 2) +
+          0.15 * valueNoise3D(u, v, w, 16, 3);
+        const w1 = worley3D(u, v, w, 4, 11);
+        const w2 = worley3D(u, v, w, 8, 23);
+        const w3 = worley3D(u, v, w, 16, 37);
+        const worleyFbm = 0.625 * w1 + 0.25 * w2 + 0.125 * w3;
+        const perlinWorley = Math.min(1, Math.max(0, remap(p, (1 - worleyFbm) * 0.62, 1, 0, 1)));
+        const detailFbm = Math.min(1, Math.max(0, 0.65 * w2 + 0.35 * w3));
+        const anvil = Math.min(1, Math.max(0, 0.6 * w1 + 0.4 * p));
+
+        data[idx++] = Math.round(perlinWorley * 255);
+        data[idx++] = Math.round(detailFbm * 255);
+        data[idx++] = Math.round(anvil * 255);
+        data[idx++] = Math.round(p * 255);
+      }
+    }
+  }
+  const texture = new Data3DTexture(data, size, size, size);
+  texture.format = RGBAFormat;
+  texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// Seamless 2D turbulence shared by weather coverage, ocean foam, reflections and shadows.
+function cloudTexture() {
+  const size = 256, data = new Uint8Array(size * size);
+  const field = new Float32Array(data.length);
+  for (let n = 8, amp = 0.55; n <= 256; n *= 2, amp *= 0.52) {
+    const lattice = Float32Array.from({ length: n * n }, () => Math.random() - 0.5);
+    for (let y = 0; y < size; y++) {
+      const v = y * n / size, j = Math.floor(v), v0 = j * n, v1 = ((j + 1) % n) * n;
+      const fy = (v - j) ** 2 * (3 - 2 * (v - j));
+      for (let x = 0; x < size; x++) {
+        const u = x * n / size, i = Math.floor(u), k = (i + 1) % n;
+        const fx = (u - i) ** 2 * (3 - 2 * (u - i));
+        const a = lattice[v0 + i] * (1 - fx) + lattice[v0 + k] * fx;
+        const b = lattice[v1 + i] * (1 - fx) + lattice[v1 + k] * fx;
+        field[y * size + x] += amp * (a + (b - a) * fy);
+      }
+    }
+  }
+  for (let i = 0; i < data.length; i++) data[i] = Math.min(255, Math.max(0, 128 + field[i] * 345));
+  const texture = new DataTexture(data, size, size, RedFormat);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
   return texture;
 }
 
@@ -53,115 +157,311 @@ export const atmosphereGLSL = `
   }
 
   vec2 cloudCoordinates(vec3 ray) {
-    vec2 offset = vec2(5.8, 1.6) + cloudDrift * vec2(.019,-.008);
-    return ray.xz * (mix(2.15,1.18,cover) / (max(0.0, ray.y) + 0.145)) + offset;
+    vec2 offset = vec2(5.8, 1.6) + cloudDrift * vec2(0.015, -0.006);
+    return ray.xz * (mix(1.75, 1.05, cover) / (max(0.0, ray.y) + 0.16)) + offset;
   }
 
-  float cloudMass(vec2 p){
-    return .78*texture2D(turbulence,p*.125).r+
-      .22*texture2D(turbulence,p.yx*vec2(.29,-.29)+cloudDrift*.0017).r;
+  float cloudMass(vec2 p) {
+    float macro = texture2D(turbulence, p * 0.095).r;
+    float meso = texture2D(turbulence, p * 0.21 + vec2(cloudDrift * 0.0014, -cloudDrift * 0.0009)).r;
+    return 0.68 * macro + 0.32 * meso;
   }
-  float strikeGlow(vec3 ray){
-    return flash*pow(max(0.,dot(ray,normalize(vec3(cos(bearing),.18,sin(bearing))))),14.);
+
+  float strikeGlow(vec3 ray) {
+    return flash * pow(max(0.0, dot(ray, normalize(vec3(cos(bearing), 0.18, sin(bearing))))), 10.0);
   }
+
   vec3 skyGradient(vec3 ray) {
     float height = max(0.0, ray.y);
-    float towardsSun = 0.5 + 0.5 * dot(ray, sun);
-    vec3 horizon = mix(vec3(0.042, 0.071, 0.15), vec3(0.42, 0.68, 0.84), daylight);
-    vec3 zenith = mix(vec3(0.009, 0.019, 0.062), vec3(0.032, 0.178, 0.53), daylight);
-    horizon = mix(horizon, vec3(0.90, 0.38, 0.19), twilight * (0.28 + 0.48 * towardsSun));
-    horizon = mix(horizon, mix(vec3(0.031, 0.051, 0.086), vec3(0.35, 0.48, 0.56), daylight), rain * 0.82);
-    zenith = mix(zenith, mix(vec3(0.012, 0.025, 0.053), vec3(0.105, 0.188, 0.27), daylight), rain * 0.90);
-    vec3 sky = mix(horizon, zenith, pow(height, 0.58));
-    float glow = pow(max(0.0, dot(ray, sun)), 18.0) * (1.0 - rain * 0.90);
-    sky += vec3(0.51, 0.29, 0.13) * glow * max(daylight, twilight * 0.72);
-    sky=mix(sky,vec3(.055,.087,.137)*(.14+.86*daylight),rain*rain*.7);
-    return vec3(.56,.76,1.)*(flash*.17+strikeGlow(ray)*2.)+mix(sky,mix(vec3(.03,.06,.105),vec3(.56,.65,.70),daylight),mist*(1.-.72*rain)*exp(-height*3.1));
+    float sunDot = dot(ray, sun);
+    float towardsSun = max(0.0, sunDot);
+    float antiSun = max(0.0, -sunDot);
+
+    vec3 dayHorizon = vec3(0.46, 0.72, 0.89);
+    vec3 dayZenith = vec3(0.055, 0.24, 0.64);
+    vec3 nightHorizon = vec3(0.032, 0.058, 0.125);
+    vec3 nightZenith = vec3(0.007, 0.014, 0.044);
+
+    vec3 horizon = mix(nightHorizon, dayHorizon, daylight);
+    vec3 zenith = mix(nightZenith, dayZenith, daylight);
+
+    // Physical twilight: golden-amber Mie belt towards the sun, cool rose-violet opposite.
+    vec3 goldenBelt = vec3(1.02, 0.44, 0.18);
+    vec3 venusBelt = vec3(0.36, 0.26, 0.42);
+    float warmFactor = pow(towardsSun, 2.4) * (1.0 - rain * 0.88);
+    float coolFactor = pow(antiSun, 1.5) * (1.0 - rain * 0.75);
+    horizon = mix(horizon, mix(vec3(0.55, 0.42, 0.48), goldenBelt, 0.35 + 0.65 * warmFactor), twilight * (1.0 - rain * 0.82) * 0.78);
+    horizon += venusBelt * twilight * coolFactor * 0.22 * exp(-height * 4.5);
+    zenith = mix(zenith, vec3(0.075, 0.13, 0.31), twilight * 0.48 * (1.0 - rain * 0.7));
+
+    // Overcast & storm sky darkening (rich slate/indigo instead of flat muddy grey).
+    vec3 stormHorizon = mix(vec3(0.025, 0.042, 0.072), vec3(0.24, 0.32, 0.39), daylight);
+    vec3 stormZenith = mix(vec3(0.010, 0.020, 0.042), vec3(0.085, 0.130, 0.185), daylight);
+    float overcast = max(smoothstep(0.35, 1.0, cover) * (0.38 + 0.62 * rain), smoothstep(0.08, 0.28, rain) * 0.88);
+    horizon = mix(horizon, stormHorizon, overcast * 0.92);
+    zenith = mix(zenith, stormZenith, overcast * 0.94);
+
+    vec3 sky = mix(horizon, zenith, pow(height, 0.52));
+
+    // Solar Mie aureole.
+    float mie = pow(towardsSun, 10.0) * 0.38 + pow(towardsSun, 48.0) * 0.65;
+    vec3 mieTint = mix(vec3(0.85, 0.78, 0.64), vec3(1.05, 0.48, 0.20), twilight);
+    sky += mieTint * mie * max(daylight, twilight * 0.82) * (1.0 - rain * 0.85) * (1.0 - overcast * 0.6);
+
+    // Coastal mist blending cleanly across the horizon.
+    vec3 mistColor = mix(vec3(0.032, 0.056, 0.095), vec3(0.56, 0.66, 0.72), daylight);
+    mistColor = mix(mistColor, vec3(0.68, 0.56, 0.50), twilight * 0.45 * (1.0 - rain));
+    float mistBand = mist * (0.28 + 0.72 * exp(-height * 4.2)) * (1.0 - 0.35 * rain);
+    sky = mix(sky, mistColor, clamp(mistBand, 0.0, 0.96));
+
+    // Atmospheric lightning scatter.
+    sky += vec3(0.54, 0.74, 1.0) * (flash * 0.16 + strikeGlow(ray) * 1.45);
+    return sky;
   }
 `;
 
 const cloudGLSL = `
+  uniform highp sampler3D cloudVolume;
+
+  float ign(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+  }
+
+  float hg(float cosTheta, float g) {
+    float g2 = g * g;
+    return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.001, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
+  }
+
+  vec2 intersectShell(float camR, float mu, float radius) {
+    float b = camR * mu;
+    float c = camR * camR - radius * radius;
+    float disc = b * b - c;
+    if (disc < 0.0) return vec2(-1.0);
+    float s = sqrt(disc);
+    return vec2(-b - s, -b + s);
+  }
+
+  float cloudCoverageAt(vec2 xz, float rainDeck) {
+    vec2 wind = vec2(cloudDrift * 28.0, -cloudDrift * 11.0);
+    vec2 uv = xz * 0.000115 + wind * 0.00012 + vec2(0.37, 0.19);
+    float weatherMap = texture2D(turbulence, uv).r;
+    float threshold = mix(0.82, 0.18, smoothstep(0.0, 1.0, cover));
+    float cov = clamp((weatherMap - threshold) / max(0.24, 1.0 - threshold * 0.62), 0.0, 1.0);
+    // Keep strong spatial contrast in Garoa/Chuva/Temporal (troughs vs dense cores) instead of a flat slab.
+    float stormCells = smoothstep(0.18, 0.88, weatherMap);
+    return mix(cov, mix(0.24, 1.0, stormCells), rainDeck * 0.85);
+  }
+
+  float sampleCloudShape(vec3 pos, float hNorm, float storm, float rainDeck, out float heightMask, out float cov) {
+    cov = cloudCoverageAt(pos.xz, rainDeck);
+    if (cov <= 0.005) { heightMask = 0.0; return 0.0; }
+
+    float baseCurve = smoothstep(0.0, mix(0.16, 0.12, max(storm, rainDeck)), hNorm);
+    float topSoft = mix(0.68, 0.96, max(storm, rainDeck));
+    float topCurve = 1.0 - smoothstep(mix(0.34, 0.54, max(storm, rainDeck)), topSoft, hNorm);
+    heightMask = baseCurve * topCurve;
+    if (heightMask <= 0.002) return 0.0;
+
+    vec3 windShift = vec3(cloudDrift * 22.0 + hNorm * (70.0 + 180.0 * gust), 0.0, -cloudDrift * 9.0);
+    vec3 uvw = (pos + windShift) * 0.00036;
+    vec4 vol = texture(cloudVolume, uvw);
+    float anvil = mix(vol.r, vol.b, storm * smoothstep(0.55, 0.95, hNorm));
+    float anvilSub = mix(0.48, 0.42, rainDeck);
+    return clamp(cov * heightMask * 1.42 - (1.0 - anvil) * anvilSub, 0.0, 1.0);
+  }
+
+  float sampleCloudShadow(vec3 pos, float hNorm, float storm, float rainDeck) {
+    float hm, cov;
+    float baseDensity = sampleCloudShape(pos, hNorm, storm, rainDeck, hm, cov);
+    return baseDensity * mix(0.0024, 0.0034, max(storm, rainDeck * 0.7));
+  }
+
   vec3 paintSky(vec3 ray) {
-    vec3 color = skyGradient(ray);
+    vec3 bg = skyGradient(ray);
     float height = max(0.0, ray.y);
-    float sunDisk = smoothstep(0.99945, 0.99977, dot(ray, sun)) * (1.0 - rain);
-    color += vec3(3.2, 2.46, 1.59) * sunDisk;
+
+    // Sun disk, moon and stars (naturally occluded later by cloud transmittance).
+    vec3 celestialBg = bg;
+    float sunDot = dot(ray, sun);
+    float sunDisk = smoothstep(0.99945, 0.99978, sunDot) * (1.0 - rain * 0.95);
+    celestialBg += vec3(3.4, 2.55, 1.65) * sunDisk;
 
     vec3 moon = -sun;
     float moonDot = max(0.0, dot(ray, moon));
-    color += vec3(0.16, 0.30, 0.54) * pow(moonDot, 95.0) * (1.0 - daylight) * (1.0 - rain);
-    color += vec3(0.83, 0.90, 1.05) * smoothstep(0.99955, 0.99977, moonDot) * (1.0 - daylight);
-    vec2 stars = vec2(atan(ray.z, ray.x) * 121.0, ray.y * 153.0);
-    float star = step(0.967, hash21(floor(stars))) * (1.0 - smoothstep(0.015, 0.137, length(fract(stars) - 0.5)));
-    color += vec3(0.58, 0.73, 0.91) * star * (1.0 - smoothstep(0.06, 0.35, daylight)) * (1.0 - rain) * smoothstep(0.01, 0.40, height);
+    celestialBg += vec3(0.18, 0.32, 0.56) * pow(moonDot, 85.0) * (1.0 - daylight) * (1.0 - rain * 0.9);
+    celestialBg += vec3(0.86, 0.92, 1.08) * smoothstep(0.99955, 0.99978, moonDot) * (1.0 - daylight) * (1.0 - rain * 0.85);
 
-    if (height > 0.012) {
-      vec2 p = cloudCoordinates(ray);
-      float loadFactor=smoothstep(.54,1.,cover)*(.48+.52*rain);
-      float storm=smoothstep(.72,1.,rain);
-      vec2 high=ray.xz/(height+.13)*vec2(.19,.84)+cloudDrift*vec2(-.002,.003);
-      float veil=texture2D(turbulence,high+.07*sin(high.yx*7.)).r;
-      color=mix(color,vec3(.82,.90,1.)*(.06+daylight),smoothstep(.48,.8,veil)*.42*(1.-cover));
-      // Tilt the columns downwind. Sample up-sun to separate bright lobes from the base.
-      vec2 span=ray.xz*(.28+.23*loadFactor)/(height+.2)+vec2(.09+.19*rain,-.06);
-      float opacity=0., scatter=0.;
-      float cutoff=.8-.52*cover;
-      float mass=cloudMass(p);
-      float agitation=texture2D(turbulence,p*.67+cloudDrift*.004).r;
-      for(int i=0;i<6;i++){
-        float h=(float(i)+.5)/6.;
-        vec2 q=p+span*(h-.5);
-        float field=cloudMass(q);
-        float edge=texture2D(turbulence,q*.86+vec2(h*.08,cloudDrift*.003)).r;
-        float density=field-cutoff-.73*(h-.38)*(h-.38)+.15*(edge-.5);
-        float weight=(1.-opacity)*smoothstep(-.07,.18,density)*.76;
-        float shadow=texture2D(turbulence,(q+sun.xz*.26)*.125).r;
-        scatter+=weight*clamp(.26+.9*h+2.4*(field-shadow)-.54*density,.0,1.);
-        opacity+=weight;
-      }
-      float lightLevel=scatter/max(.001,opacity);
-      vec3 base=mix(vec3(.36,.48,.64),vec3(.022,.034,.061),loadFactor);
-      vec3 tops=mix(vec3(1.66,1.69,1.72),vec3(.19,.25,.33),loadFactor);
-      tops=mix(tops,vec3(1.6,.57,.25),twilight*(1.-rain));
-      vec3 cloud=mix(base,tops,lightLevel)*(.065+.935*max(daylight,twilight*.58));
-      cloud+=vec3(1.,.82,.6)*pow(max(0.,dot(ray,sun)),7.)*(1.-opacity)*daylight*(1.-rain)*2.;
-      // Low ragged shelf with a separate velocity and curtains below the rain core.
-      vec2 low=p*1.43+vec2(cloudDrift*.028,-cloudDrift*.009);
-      float ragged=cloudMass(low)*.72+.28*agitation;
-      float shelf=smoothstep(.28,.7,ragged+.23*mass-.09)*loadFactor;
-      cloud=mix(cloud,vec3(.013,.023,.041)*(.24+.76*daylight),shelf*.93);
-      float horizonFade=smoothstep(.012,mix(.15,.047,loadFactor),height);
-      float alpha=mix(opacity,1.,loadFactor*.91)*horizonFade*(1.-mist*.77*(1.-rain));
-      float curtain=storm*(1.-smoothstep(.02,.23,height))*smoothstep(.33,.68,cloudMass(ray.xz*6.+cloudDrift*.014));
-      color=mix(color,cloud,alpha);
-      color=mix(color,vec3(.11,.15,.2)*(.19+.81*daylight),curtain*.67);
-      color+=vec3(.53,.67,1.)*strikeGlow(ray)*(.2+1.9*ragged)*alpha;
+    vec2 starCell = vec2(atan(ray.z, ray.x) * 127.0, ray.y * 161.0);
+    float starRand = hash21(floor(starCell));
+    float starMask = step(0.968, starRand);
+    float starShape = 1.0 - smoothstep(0.015, 0.125, length(fract(starCell) - 0.5));
+    vec3 starTint = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.88, 0.72), fract(starRand * 31.7));
+    celestialBg += starTint * starMask * starShape * (1.0 - smoothstep(0.04, 0.32, daylight)) * (1.0 - rain) * smoothstep(0.015, 0.38, height);
+
+    vec3 color = celestialBg;
+    float rainDeck = smoothstep(0.08, 0.26, rain);
+    float storm = smoothstep(0.55, 1.0, cover) * (0.35 + 0.65 * rain);
+    float transmittance = 1.0;
+
+    // Soften direct sun disc when full overcast rain deck is active.
+    if (rainDeck > 0.01) {
+      color = mix(color, bg, rainDeck * 0.95 * smoothstep(0.999, 0.9997, sunDot));
     }
-    if(flash>.007 && height>.0 && height<.55){
-      float glow=strikeGlow(ray);
-      float x=dot(ray.xz,vec2(-sin(bearing),cos(bearing)));
-      float k=height*32.+bearing*57.;
-      // Piecewise-linear discharges with two shorter forks.
-      float crack=0.;
-      for(int j=0;j<3;j++){
-        float t=k*pow(3.,float(j));
-        vec2 id=vec2(floor(t),bearing);
-        crack+=(mix(hash21(id),hash21(id+vec2(1.,0.)),fract(t))-.5)*(.065/pow(2.45,float(j)));
+
+    if (height > 0.005) {
+      // Continuous textured upper overcast deck during Garoa/Chuva/Temporal so blue sky never shows through,
+      // while foreground 3D volumetric storm lobes sculpt deep dark bellies and lighter silver troughs on top.
+      if (rainDeck > 0.01) {
+        vec2 deckUv = ray.xz / (height + 0.19) * 0.34 + vec2(cloudDrift * 0.003, -cloudDrift * 0.0014);
+        float d1 = texture2D(turbulence, deckUv).r;
+        float d2 = texture2D(turbulence, deckUv * 2.4 + vec2(0.27, -0.18)).r;
+        float deckTex = 0.65 * d1 + 0.35 * d2;
+        vec3 deckLight = mix(vec3(0.045, 0.068, 0.115), vec3(0.44, 0.52, 0.59), daylight);
+        deckLight = mix(deckLight, deckLight * 0.42, smoothstep(0.25, 1.0, rain));
+        vec3 deckCol = deckLight * (0.72 + 0.56 * deckTex);
+        deckCol += vec3(0.50, 0.68, 0.95) * (flash * 0.14 + strikeGlow(ray) * 0.9);
+        float deckFade = smoothstep(0.005, 0.06, height);
+        color = mix(color, deckCol, rainDeck * deckFade);
       }
-      float path=x+crack+height*.115;
-      float fork=abs(path+(.29-height)*.56+crack*.51);
-      float twig=abs(path-(.19-height)*.81+crack*.77);
-      float branches=exp(-fork*460.)*smoothstep(.07,.27,height)*step(height,.29)
-                    +exp(-twig*540.)*smoothstep(.02,.18,height)*step(height,.19);
-      float bolt=exp(-abs(path)*420.)+.11*exp(-abs(path)*47.)+.48*branches;
-      color+=vec3(.68,.82,1.)*glow*bolt*16.*(1.-smoothstep(.29,.49,height));
+
+      // Subtle isotropic high-altitude cirrus wisps on clear/breezy skies (zero directional streaks).
+      if (cover < 0.68 && rainDeck < 0.1) {
+        vec2 cUv = ray.xz / (height + 0.24) * 0.42 + vec2(cloudDrift * 0.0025, -cloudDrift * 0.0012);
+        float c1 = texture2D(turbulence, cUv).r;
+        float cirrus = smoothstep(0.58, 0.86, c1) * (1.0 - cover * 1.35);
+        vec3 cirrusTint = mix(vec3(0.22, 0.32, 0.52), vec3(1.05, 1.08, 1.12), daylight);
+        cirrusTint = mix(cirrusTint, vec3(1.25, 0.62, 0.36), twilight * (1.0 - rain));
+        color = mix(color, cirrusTint, clamp(cirrus, 0.0, 0.30) * smoothstep(0.01, 0.18, height));
+      }
+
+      // Volumetric curved atmospheric shell raymarching.
+      const float R_EARTH = 60000.0;
+      float hBase = mix(950.0, 520.0, max(storm, rainDeck * 0.85));
+      float hTop = mix(2250.0, 3250.0, max(storm, rainDeck * 0.7));
+      float thickness = hTop - hBase;
+      vec2 hitBase = intersectShell(R_EARTH, ray.y, R_EARTH + hBase);
+      vec2 hitTop = intersectShell(R_EARTH, ray.y, R_EARTH + hTop);
+      float tStart = max(0.0, hitBase.y);
+      float tEnd = min(hitTop.y, tStart + 12000.0);
+
+      if (tEnd > tStart) {
+        const int STEPS = 12;
+        float marchLen = tEnd - tStart;
+        float dt = marchLen / float(STEPS);
+        float jitter = ign(gl_FragCoord.xy);
+        float t = tStart + dt * jitter;
+
+        float cosTheta = dot(ray, sun);
+        float phase = mix(hg(cosTheta, 0.72), hg(cosTheta, -0.24), 0.32);
+        vec3 sunDir = normalize(vec3(sun.x, max(0.07, sun.y), sun.z));
+        vec3 strikeDir = normalize(vec3(cos(bearing), 0.22, sin(bearing)));
+        float strikeAlign = pow(max(0.0, dot(ray, strikeDir)), 3.0);
+
+        // Lighting palette.
+        vec3 directLight = mix(vec3(0.14, 0.21, 0.36), vec3(1.55, 1.52, 1.46), daylight);
+        directLight = mix(directLight, vec3(1.65, 0.68, 0.29), twilight * (1.0 - rain * 0.85));
+        directLight *= (1.0 - 0.52 * rain);
+
+        vec3 skyAmbient = mix(vec3(0.024, 0.038, 0.075), vec3(0.56, 0.73, 0.90), daylight);
+        skyAmbient = mix(skyAmbient, vec3(0.45, 0.32, 0.44), twilight * 0.55 * (1.0 - rain));
+        skyAmbient *= (1.0 - 0.38 * storm);
+
+        vec3 seaBounce = mix(vec3(0.012, 0.020, 0.042), vec3(0.18, 0.32, 0.38), daylight);
+        seaBounce = mix(seaBounce, vec3(0.32, 0.18, 0.16), twilight * 0.5 * (1.0 - rain));
+        seaBounce *= (1.0 - 0.62 * rainDeck);
+
+        vec3 accum = vec3(0.0);
+        for (int i = 0; i < STEPS; i++) {
+          vec3 pos = vec3(0.0, R_EARTH, 0.0) + ray * t;
+          float alt = length(pos) - R_EARTH;
+          float hNorm = clamp((alt - hBase) / thickness, 0.0, 1.0);
+          float hm, cov;
+          float baseDensity = sampleCloudShape(pos, hNorm, storm, rainDeck, hm, cov);
+
+          if (baseDensity > 0.004) {
+            vec3 windShift = vec3(cloudDrift * 22.0 + hNorm * (70.0 + 180.0 * gust), 0.0, -cloudDrift * 9.0);
+            float detail = texture(cloudVolume, (pos + windShift * 1.35) * 0.00125).g;
+            float erode = mix(0.32, 0.28, rainDeck) * (1.0 - 0.55 * hNorm);
+            float d = max(0.0, baseDensity - (1.0 - detail) * erode) * mix(0.0024, 0.0034, max(storm, rainDeck * 0.7));
+
+            if (d > 0.0002) {
+              // Fast 2-tap directional sun shadow marching.
+              float lightDepth = 0.0;
+              lightDepth += sampleCloudShadow(pos + sunDir * 110.0, clamp((length(pos + sunDir * 110.0) - R_EARTH - hBase) / thickness, 0.0, 1.0), storm, rainDeck) * 140.0;
+              lightDepth += sampleCloudShadow(pos + sunDir * 360.0, clamp((length(pos + sunDir * 360.0) - R_EARTH - hBase) / thickness, 0.0, 1.0), storm, rainDeck) * 320.0;
+              float beer = exp(-lightDepth * mix(0.75, 1.35, max(storm, rainDeck * 0.75)));
+              float powder = 1.0 - exp(-d * 480.0);
+              float directEnergy = mix(beer, beer * powder * 1.9, 0.52);
+
+              vec3 ambient = mix(seaBounce, skyAmbient, 0.35 + 0.65 * hNorm);
+              vec3 sampleLight = ambient * (0.62 + 0.38 * beer) + directLight * directEnergy * (0.42 + 1.55 * phase);
+              if (rainDeck > 0.01) {
+                // Darken thick storm bellies relative to lighter upper overcast troughs for crisp 3D relief.
+                sampleLight *= mix(1.0, 0.38 + 0.72 * beer, rainDeck);
+              }
+
+              if (flash > 0.005) {
+                float internalScatter = (0.35 + 0.95 * (1.0 - beer)) * (0.25 + 1.35 * strikeAlign);
+                sampleLight += vec3(0.58, 0.78, 1.05) * flash * internalScatter * 2.2;
+              }
+
+              float stepTrans = exp(-d * dt);
+              vec3 integ = sampleLight * (1.0 - stepTrans);
+              accum += transmittance * integ;
+              transmittance *= stepTrans;
+              if (transmittance < 0.025) break;
+            }
+          }
+          t += dt;
+        }
+
+        // Smooth aerial perspective fading distant clouds cleanly into the horizon sky.
+        float cloudAlpha = 1.0 - transmittance;
+        float horizonFade = smoothstep(0.005, mix(0.085, 0.018, max(storm, rainDeck)), height);
+        float mistFade = 1.0 - mist * 0.72 * (1.0 - rainDeck) * (1.0 - smoothstep(0.02, 0.35, height));
+        float blend = clamp(cloudAlpha * horizonFade * mistFade, 0.0, 1.0);
+
+        vec3 cloudFinal = accum / max(0.001, cloudAlpha);
+        cloudFinal = mix(cloudFinal, bg, (1.0 - horizonFade) * 0.55);
+        color = mix(color, cloudFinal, blend);
+
+        // Soft distant rain virga veil beneath heavy rain cores (no hard blocks).
+        if (rain > 0.25) {
+          float rainStrength = smoothstep(0.25, 1.0, rain);
+          float virgaBand = (1.0 - smoothstep(0.015, 0.24, height)) * smoothstep(0.0, 0.025, height);
+          float virgaWave = 0.65 + 0.35 * texture2D(turbulence, vec2(atan(ray.z, ray.x) * 1.4 + cloudDrift * 0.004, height * 0.4)).r;
+          vec3 virgaCol = mix(vec3(0.032, 0.048, 0.078), vec3(0.20, 0.26, 0.33), daylight);
+          color = mix(color, virgaCol, rainStrength * virgaBand * virgaWave * 0.55);
+        }
+      }
+    }
+
+    // Branching lightning bolt in storm direction.
+    if (flash > 0.007 && height > 0.0 && height < 0.55) {
+      float glow = strikeGlow(ray);
+      float x = dot(ray.xz, vec2(-sin(bearing), cos(bearing)));
+      float k = height * 32.0 + bearing * 57.0;
+      float crack = 0.0;
+      for (int j = 0; j < 3; j++) {
+        float tj = k * pow(3.0, float(j));
+        vec2 id = vec2(floor(tj), bearing);
+        crack += (mix(hash21(id), hash21(id + vec2(1.0, 0.0)), fract(tj)) - 0.5) * (0.065 / pow(2.45, float(j)));
+      }
+      float path = x + crack + height * 0.115;
+      float fork = abs(path + (0.29 - height) * 0.56 + crack * 0.51);
+      float twig = abs(path - (0.19 - height) * 0.81 + crack * 0.77);
+      float branches = exp(-fork * 460.0) * smoothstep(0.07, 0.27, height) * step(height, 0.29)
+                     + exp(-twig * 540.0) * smoothstep(0.02, 0.18, height) * step(height, 0.19);
+      float bolt = exp(-abs(path) * 420.0) + 0.11 * exp(-abs(path) * 47.0) + 0.48 * branches;
+      color += vec3(0.68, 0.82, 1.0) * glow * bolt * 16.0 * (1.0 - smoothstep(0.29, 0.49, height));
     }
     return color;
   }
 `;
 
 export function createSky(far, uniforms) {
-  uniforms.turbulence={value:cloudTexture()};
+  uniforms.turbulence = { value: cloudTexture() };
+  uniforms.cloudVolume = { value: cloudVolumeTexture() };
   const dome = new Mesh(new SphereGeometry(far * 0.88, 36, 20), new ShaderMaterial({
     uniforms,
     side: BackSide,
@@ -172,7 +472,7 @@ export function createSky(far, uniforms) {
       void main() {
         direction = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        waterClip=gl_Position.xyw;
+        waterClip = gl_Position.xyw;
       }
     `,
     fragmentShader: `
@@ -185,18 +485,18 @@ export function createSky(far, uniforms) {
       ${atmosphereGLSL}
       ${cloudGLSL}
       void main() {
-        vec3 dir=normalize(direction);
-        vec3 waterFog=openWater(dir,diveDepth,shaftAxis(sun),daylight,rain);
-        if(immersed>.001) waterFog+=shallowRays(dir,shaftAxis(sun),diveDepth,14.,time,
-          daylight*smoothstep(.01,.32,sun.y)*(1.-rain*.48-cover*.43));
+        vec3 dir = normalize(direction);
+        vec3 waterFog = openWater(dir, diveDepth, shaftAxis(sun), daylight, rain);
+        if (immersed > 0.001) waterFog += shallowRays(dir, shaftAxis(sun), diveDepth, 14.0, time,
+          daylight * smoothstep(0.01, 0.32, sun.y) * (1.0 - rain * 0.48 - cover * 0.43));
         vec3 sky = immersed > 0.997 ? waterFog : paintSky(dir);
-        gl_FragColor = vec4(mix(sky, waterFog, wetPixel(waterClip,immersed,time)), 1.0);
+        gl_FragColor = vec4(mix(sky, waterFog, wetPixel(waterClip, immersed, time)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `,
   }));
   dome.frustumCulled = false;
-  dome.renderOrder = -10;
+  dome.renderOrder = 1;
   return dome;
 }

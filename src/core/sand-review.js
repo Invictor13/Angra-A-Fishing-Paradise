@@ -1,11 +1,31 @@
+import { CatmullRomCurve3,Vector3 } from 'three';
 import { summarizeFrames } from './fps-benchmark.js';
 import { diveSway } from '../player/view-motion.js';
-import { bedHeight } from '../world/seabed-field.js';
+import { diveSite,bedHeight, meadowAxis, slopeSite, gorgeSite } from '../world/seabed-field.js';
+
+// Viewpoints only. Terrain and populations come from the same streamed tiles as play.
+export const oceanSamples=[[-380,390,1.51],[375,-370,1.65],[-400,285,2.35],
+  [365,5,2.43],[160,110,2.32],[400,-368,3.3]];
 
 function ramp(t,a,b) {
   const u=Math.min(1,Math.max(0,(t-a)/(b-a)));
   return u*u*(3-2*u);
 }
+
+// Closed first-person swim. Depth stays above the plants without following
+// every ripple of the seabed or snapping at streaming boundaries.
+export function meadowPassage(phase){
+  return {x:-27+14*Math.cos(phase),z:54+7*Math.sin(phase),y:-2.86+.13*Math.cos(phase*2)};
+}
+
+// Local x, height above the keel and z. The two bends line up with the breaches.
+export const wreckPassage=new CatmullRomCurve3([
+  [8,2.6,3.8],[4,1.58,2.55],[1.8,1.45,2.5],[.42,1.44,2.34],[0,1.55,1.42],
+  [0,1.59,0],[0,1.48,-1.76],[-.42,1.46,-2.51],[-2.2,1.42,-2.58],[-5,2.2,-2.5],
+  [-7,4.4,1],[-4,5.2,7],[2,4.6,9],[7,3.7,7]
+].map(p=>new Vector3(...p)),true);
+const wreck=diveSite(1,2);
+const deckFocus=new Vector3(0,1.37,0);
 
 export class SandReview {
   constructor(base, ocean, renderer, toggle) {
@@ -15,6 +35,12 @@ export class SandReview {
     this.ocean = ocean;
     this.renderer = renderer;
     const open = document.getElementById('sand-open');
+    const wreckOpen=document.getElementById('wreck-open');
+    const faunaOpen=document.getElementById('fauna-open');
+    const oceanOpen=document.getElementById('ocean-open');
+    const gorgeOpen=document.getElementById('gorge-open');
+    const deepOpen=document.getElementById('deep-open');
+    const meadowOpen=document.getElementById('meadow-open');
     const graniteOpen = document.getElementById('granite-open');
     const graniteMode = document.getElementById('granite-mode');
     const graniteOptions = document.getElementById('granite-options');
@@ -33,16 +59,17 @@ export class SandReview {
       opticalDensity.value = this.savedDensity;
       waveOffset.value.copy(this.savedOffset);
       toggle(false);
-      (this.view>=5 ? graniteOpen : open).focus();
+      this.opener.focus();
     };
     const select = id => {
       this.resetTimer();
-      const granite=id>=5;
+      const category=i=>i>=31?'wreck':i===30?'sand':i>=27?'fauna':i>=21?'ocean':i>=17?'gorge':i>=13?'deep':i>=9?'meadow':i>=5?'granite':'sand';
+      const granite=category(id)==='granite';
       graniteOptions.hidden=!granite;
       this.hybrid=granite && graniteMode.value==='hybrid';
       buttons.forEach((b,i) => {
         if(b.id==='sand-close')return;
-        b.hidden=(i>=5)!==granite;
+        b.hidden=category(i)!==category(id);
         b.setAttribute('aria-pressed',String(i===id));
       });
       this.view = id;
@@ -52,8 +79,8 @@ export class SandReview {
       this.gpuSamples = [];
       this.refresh = 0;
     };
-    open.disabled = graniteOpen.disabled = false;
-    open.onclick = graniteOpen.onclick = event => {
+    wreckOpen.disabled = faunaOpen.disabled = oceanOpen.disabled = gorgeOpen.disabled = deepOpen.disabled = open.disabled = meadowOpen.disabled = graniteOpen.disabled = false;
+    wreckOpen.onclick = faunaOpen.onclick = oceanOpen.onclick = gorgeOpen.onclick = deepOpen.onclick = open.onclick = meadowOpen.onclick = graniteOpen.onclick = event => {
       this.active = true;
       this.savedTime = ocean.time;
       this.savedDensity = opticalDensity.value;
@@ -61,7 +88,8 @@ export class SandReview {
       waveOffset.value.set(42,16);
       opticalDensity.value = Number(water.value);
       panel.hidden = false;
-      select(event.currentTarget===graniteOpen ? 5 : 0);
+      this.opener=event.currentTarget;
+      select(this.opener===wreckOpen?31:this.opener===faunaOpen?27:this.opener===oceanOpen?21:this.opener===gorgeOpen?17:this.opener===deepOpen?13:this.opener===meadowOpen?9:this.opener===graniteOpen?5:0);
       toggle(true);
     };
     buttons.forEach((b,i) => b.onclick = b.id==='sand-close' ? close : () => select(i));
@@ -123,13 +151,110 @@ export class SandReview {
     camera.updateProjectionMatrix();
     this.ocean.time = this.ocean.uniforms.time.value = t;
     this.exhale=false;
-    if(this.view>=5){
+    camera.userData.fauna=null;
+    if(this.view>=31){
+      const {x,z}=wreck,y=this.ocean.seaLevel+wreck.y;
+      const shot=(u,h,v,a,b,c)=>{
+        camera.position.set(x+u,y+h,z+v);
+        camera.lookAt(x+a,y+b,z+c);
+      };
+      if(this.view===31)shot(8.7,4.54,7.85,0,1.86,0);
+      else if(this.view===32)shot(.16,1.39,3.96,-.19,1.54,-1.12);
+      else if(this.view===33)shot(.39,1.58,-2.41,0,1.34,-4.27);
+      else{
+        const f=this.reducedMotion.matches ? .18 : t/48%1;
+        const p=wreckPassage.getPointAt(f),q=wreckPassage.getPointAt((f+.038)%1);
+        const overlook=ramp(f,.49,.66)*(1-ramp(f,.88,1));
+        q.lerp(deckFocus,overlook);
+        shot(p.x,p.y,p.z,q.x,q.y,q.z);
+        const breath=Math.floor(t/4.3);
+        this.exhale=!this.reducedMotion.matches && this.breath!==breath;
+        this.breath=breath;
+      }
+    }else if(this.view===30){
+      const phase=this.reducedMotion.matches?1.27:t*Math.PI/35;
+      const {x,z,y}=meadowPassage(phase);
+      const ahead=meadowPassage(phase+.32);
+      camera.position.set(x,this.ocean.seaLevel+y,z);
+      camera.lookAt(ahead.x,this.ocean.seaLevel+ahead.y-1.12,ahead.z);
+      const breath=Math.floor(t/4.3);
+      this.exhale=!this.reducedMotion.matches && this.breath!==breath;
+      this.breath=breath;
+    }else if(this.view>=27){
+      const [type,depth,rise,range,yaw]=[
+        [5,-1.88,.02,.94,.3],[6,bedHeight(-4,64)+.013,.52,.87,-.18],[0,-2.42,.71,1.62,-.32]
+      ][this.view-27];
+      const y=this.ocean.seaLevel+depth;
+      const a=this.reducedMotion.matches?0:.61*Math.sin(t*.29-1.45);
+      camera.userData.fauna={type,depth,yaw};
+      const close=type===0 && !this.reducedMotion.matches ? Math.max(0,Math.sin(.29*t-3.66))**2 : 0;
+      camera.position.set(-4+range*Math.sin(a)-.18*close,y+rise-.47*close,64+(range-.45*close)*Math.cos(a));
+      camera.lookAt(-4-.18*close,y+(type===5?-.137:type===6?.112:.08*close),64+.56*close);
+    }else if(this.view>=21){
+      const [u,v,h]=oceanSamples[this.view-21];
+      const y=this.ocean.seaLevel+bedHeight(u,v);
+      this.camera.position.set(u,y+h,v+4.5);
+      this.camera.lookAt(u,y+h-.94,v);
+    }else if(this.view>=17){
+      this.gorgeView(t);
+    }else if(this.view>=13){
+      this.slopeView(t);
+    }else if(this.view>=9){
+      this.meadowView(t);
+    }else if(this.view>=5){
       this.graniteView(t);
     }else if(this.view===4){
       this.immersionTour(t%20);
     }else{
       camera.position.set(x,y,z);
       camera.lookAt(x+10,y+[-1.25,-3,8,-1.25][this.view],z+3);
+    }
+  }
+
+  gorgeView(t){
+    const {x,z}=gorgeSite,sea=this.ocean.seaLevel;
+    const shot=(u,h,v,a,b,c)=>{
+      this.camera.position.set(x+u,sea+h,z+v);
+      this.camera.lookAt(x+a,sea+b,z+c);
+    };
+    if(this.view===18)shot(1.74,-9.3,5.85,6.4,-9.48,3.1);
+    else if(this.view===19)shot(1.82,-9.7,3.95,-2,-8.45,-1);
+    else if(this.view===20){
+      const phase=t*Math.PI/18,v=11*Math.cos(phase);
+      shot(1.5*Math.sin(phase),-9.4+1.6*Math.cos(phase),v,0,-9,v-5);
+    }else shot(1.96,-8.86,8.65,2.16,-9.27,1);
+  }
+
+  slopeView(t){
+    const {x,z}=slopeSite,sea=this.ocean.seaLevel;
+    const shot=(u,v,h,a,b,dy)=>{
+      const y=sea+bedHeight(x+u,z+v)+h;
+      this.camera.position.set(x+u,y,z+v);
+      this.camera.lookAt(x+a,y+dy,z+b);
+    };
+    if(this.view===14)shot(.4,3.1,.7,-.48,1.5,-.63);
+    else if(this.view===15)shot(2,1,1.55,6,-4,-1.58);
+    else if(this.view===16){
+      const f=.5-.5*Math.cos(t*Math.PI/18);
+      shot(8*f,6-10*f,1.65,8*f+1,1-10*f,-1.85);
+    }else shot(-.48,3.93,1.09,.48,-1,-1.38);
+  }
+
+  meadowView(t){
+    const camera=this.camera,sea=this.ocean.seaLevel;
+    if(this.view===10){
+      camera.position.set(-33.4,sea-3.39,57);
+      camera.lookAt(-34.2,sea-3.06,52);
+    }else if(this.view===11){
+      camera.position.set(-34.9,sea-2.8,59.5);
+      camera.lookAt(-34.7,sea-4,56);
+    }else if(this.view===12){
+      const z=55+11*Math.cos(t*Math.PI/18);
+      camera.position.set(meadowAxis(z),sea-2.91+.09*Math.sin(t),z);
+      camera.lookAt(meadowAxis(z-4),sea-3.17,z-5);
+    }else{
+      camera.position.set(-35.2,sea-2.72,60);
+      camera.lookAt(-35.3,sea-3.05,54);
     }
   }
 
@@ -166,7 +291,7 @@ export class SandReview {
     this.breath=breath;
   }
 
-  report() {
+  report(splats=0) {
     if (this.running) {
       this.gl.endQuery(this.timer.TIME_ELAPSED_EXT);
       this.running = false;
@@ -178,7 +303,9 @@ export class SandReview {
     const timing = stats ? stats.fps.toFixed(1)+' FPS · p95 '+stats.p95.toFixed(1)+' ms' : 'Aquecendo…';
     const canvas = this.renderer.domElement;
     const gpu = this.gpuSamples.length ? (this.gpuSamples.reduce((a,b)=>a+b,0)/this.gpuSamples.length).toFixed(1)+' ms' : '—';
-    this.label.textContent = 'Bonfim · Brisa · 09h42 · '+canvas.width+'×'+canvas.height+'\n'+timing+' · GPU média '+gpu+
-      '\n'+render.calls+' chamadas · '+render.triangles+' triângulos\n'+memory.geometries+' geometrias · '+memory.textures+' texturas\nH oculta o painel · Esc volta';
+    const location=this.view>=31?'Casco Partido · X 48 Z 80':this.view===30?'Banco de areia ↔ Pradaria':this.view>=27?'Fauna da Bonfim':this.view>=21?'Oceano · X '+oceanSamples[this.view-21][0]+' Z '+oceanSamples[this.view-21][1]:'Bonfim';
+    this.label.textContent = location+' · Brisa · 09h42 · '+canvas.width+'×'+canvas.height+'\n'+timing+' · GPU média '+gpu+
+      '\n'+render.calls+' chamadas · '+render.triangles+' triângulos\n'+memory.geometries+' geometrias · '+memory.textures+' texturas'+
+      (this.hybrid?'\n'+splats.toLocaleString('pt-BR')+' splats de superfície · sintéticos':'')+'\nH oculta o painel · Esc volta';
   }
 }

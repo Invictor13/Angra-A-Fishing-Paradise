@@ -2,13 +2,202 @@
 
 Protótipo em primeira pessoa com navegação pelo mar, pesca no píer da Bonfim e mergulho pela prainha.
 
+## Alpha 6.6 · Vida no Recife
+
+Em **Tour Automático**, abra o painel com **H** e escolha **28. Mergulho · Vida no Recife**. A câmera passa 32 segundos perto de uma área de alimentação em X −269,65 e Z 79,88. Para comparar o mesmo recife à tarde e à noite, altere **Horário** de 16h30 para 22h. A seleção manual mantém a câmera nessa estação.
+
+- Nos recifes e nas pradarias, cardumes de fundo se concentram em áreas de alimentação. A proximidade do mergulhador ou de uma barracuda interrompe a alimentação. À noite, a maioria desses peixes se agrupa perto do fundo.
+- A barracuda segue um cardume, antecipa sua trajetória, acelera e se afasta antes da próxima investida. O intervalo varia com a luz. A perseguição dispersa os peixes sem remover indivíduos.
+- As garoupas defendem uma área em torno de uma rocha. Os peixes-borboleta percorrem os corais em pares e diminuem o raio de movimento à noite.
+
+[Recife à tarde](docs/alpha-6/recife-tarde.png) · [Recife à noite](docs/alpha-6/recife-noite.png)
+
+O teste `tools/testar-comportamento.mjs` acompanha a alimentação, as fases da caça, o efeito da luz, o retorno territorial e a passagem da câmera. As durações são escolhas de jogabilidade.
+
+## Alpha 6.5 · Ecossistema Oceânico Integrado
+
+Abra **Tour Automático**, pressione **H** e selecione **27. Mergulho · Travessia dos Biomas**. Feche o painel com **H**. Em 42 segundos a câmera atravessa cerca de 65 m de areia, pradaria, recife e granito. Na seleção manual ela volta pelo mesmo corredor. No mergulho livre, o trecho vai de X −312 a X −247, perto de Z 84.
+
+No mar aberto, o terreno, as colônias e os cardumes usam as proporções locais de seis ambientes, incluindo fundos profundos e desfiladeiros. Profundidade, declive, corrente e abrigo influenciam a distribuição. Nas áreas de mistura, o nome do local pode exibir dois ambientes. Os pontos de referência da Bonfim continuam nas posições originais.
+
+O jogo mantém até nove setores de fundo carregados. Os peixes consultam a malha local para acompanhar o relevo e recorrem ao cálculo procedural fora dela. A distância de detalhe próximo varia de 14 m nas águas rasas até 10 m em profundidade.
+
+[Pradaria e recife](docs/alpha-6/travessia-recife.png) · [Granito](docs/alpha-6/travessia-granito.png)
+
+O teste `tools/testar-integracao.mjs` percorre a estação nos dois sentidos, verifica colisões e compara os cardumes vistos de setores vizinhos em 80 regiões. O teste `tools/testar-oceano.mjs` verifica as proporções e a distribuição no fundo.
+
+## Alpha 6.4.1 · Vida à deriva
+
+Em **Tour Automático**, abra **H** e escolha **18. Mergulho · Jardim Bioluminescente**. A câmera alterna entre as colônias e os animais suspensos. No mergulho livre, pare entre as duas fileiras de pólipos para ver as medusas e os ctenóforos continuarem à deriva quando o plâncton se acalma.
+
+Cada jardim tem sete águas-vivas e 24 ctenóforos ovais com oito fileiras de luz. As colônias combinam três formas de pólipos, com coroas abertas, alongadas ou com pontas arredondadas. As cores e os pulsos são interpretações artísticas. O teste `tools/testar-jardim.mjs` verifica também a posição dos animais acima do fundo e o movimento com a câmera parada.
+
+[Coroas dos pólipos](docs/alpha-6/jardim-coroas.png) · [Medusas e ctenóforos](docs/alpha-6/jardim-medusas.png)
+
+## Alpha 6.4 · Jardim Bioluminescente
+
+No **Tour Automático**, pressione **H**, escolha **18. Mergulho · Jardim Bioluminescente** e feche o painel com **H**. A travessia de 24 segundos começa às 22h30, com a lanterna baixa. Na seleção manual, a câmera percorre o caminho de volta. **Esc** retorna ao menu.
+
+No mergulho livre, procure X −80, Z 112, a cerca de 33 m de profundidade. O horário do mundo é preservado. Nade junto às colônias e pare por três segundos para observar o brilho do plâncton diminuir. O movimento dos tentáculos e a luz sobre o fundo são simulados por shaders. As 64 colônias usam uma geometria compartilhada de 12 pólipos cada.
+
+[Pólipos de perto](docs/alpha-6/jardim-polipos.png) · [Travessia noturna](docs/alpha-6/jardim-noturno.png)
+
+O teste `tools/testar-jardim.mjs` verifica a posição das colônias, o corredor, a reação ao movimento, o repouso, a mudança brusca de posição e a trajetória da câmera nos dois sentidos.
+
+## Alpha 6.3.1 · Folhas e luz nas clareiras
+
+No **Tour Automático**, abra o painel com **H** e escolha **10. Mergulho · Floresta de Algas**. Observe as bordas das folhas na entrada e os feixes entre as duas clareiras durante a travessia.
+
+Cada uma das 48 lâminas do modelo compartilhado usa uma região da [fotografia de Saccharina latissima de David Csepp, NOAA/NMFS/AKFSC/Auke Bay Lab](https://commons.wikimedia.org/wiki/File:Saccharina_latissima_NOAA.jpg), de domínio público. O jogo inclui o arquivo original e seleciona a região da alga no shader. Nervuras, pequenas incrustações calcárias e falhas nas bordas são procedurais.
+
+A luz simula duas aberturas na vegetação, com direção solar e variação pelo clima. A simulação limita cada feixe à distância visível e não calcula a sombra de cada folha. O teste `tools/testar-floresta.mjs` também confere a separação entre os triângulos dos caules e das lâminas.
+
+[Folhas na entrada](docs/alpha-6/algas-folhas.png) · [Luz entre as algas](docs/alpha-6/algas-luz.png)
+
+## Alpha 6.3 · Floresta de Algas
+
+Em **Tour Automático**, pressione **H**, escolha **10. Mergulho · Floresta de Algas** em **Bioma / Câmera** e feche o painel com **H**. Cada travessia dura 24 segundos. Na seleção manual, a câmera volta pelo corredor. **Esc** retorna ao menu.
+
+No mergulho livre, o antigo Bosque das Fitas fica em X 48, Z 48. O corredor sinuoso atravessa duas clareiras entre 72 grupos de algas gigantes. Um cardume prateado acompanha as curvas. A corrente, a luz atravessando as folhas e as sombras no fundo são aproximações visuais. A mesma distribuição se aplica às demais florestas geradas no oceano, respeitando a orientação e a profundidade de cada local.
+
+[Travessia da floresta](docs/alpha-6/floresta-travessia.png) · [Clareira](docs/alpha-6/floresta-clareira.png)
+
+O teste `tools/testar-floresta.mjs` verifica a implantação das raízes, a altura das algas, a presença do cardume e 1.441 posições da câmera na ida e na volta.
+
+## Alpha 6.2.1 · Gruta das Duas Bocas
+
+Em **Tour Automático**, pressione **H** e selecione **14. Mergulho · Gruta das Duas Bocas** em **Bioma / Câmera**. Feche o painel com **H** para acompanhar a travessia. A seleção manual mantém a câmera na gruta e faz o caminho de volta. **Esc** retorna ao menu.
+
+No mergulho livre, a gruta fica em X 80, Z 48. A galeria tem duas bocas, uma abertura no teto e duas reentrâncias onde o cardume se abriga quando você se aproxima. Para usar a subida assistida, solte as teclas de direção e mantenha o comando de subir. O feixe de luz é uma aproximação calculada no shader da água.
+
+[Entrada da gruta](docs/alpha-6/gruta-entrada.png) · [Interior da galeria](docs/alpha-6/gruta-interior.png)
+
+O teste `tools/testar-gruta.mjs` verifica o recuo dos peixes, a passagem da câmera nos dois sentidos e a subida a partir de seis posições.
+
+## Alpha 6.2 · Casco Partido
+
+Em **Visualizar biomas → Casco Partido**, escolha [Vista externa](docs/alpha-6/casco.png), [Porão](docs/alpha-6/porao.png), [Timão](docs/alpha-6/timao.png) ou [Explorar o casco](docs/alpha-6/travessia.png). O percurso leva 48 segundos e atravessa as duas aberturas laterais. Use **H** para ocultar o painel e **Esc** para voltar. A preferência de movimento reduzido mantém a câmera parada.
+
+Em **Jogar → J → Carta**, escolha o ponto **8 · Casco partido** e ative o guia. O naufrágio fica em X 48, Z 80, a cerca de 20 m de profundidade. A lanterna usa **L**. O corredor liga os dois compartimentos e a faixa central do convés fica aberta. Se o ar acabar no interior, solte WASD para permitir que o jogo conduza a subida.
+
+O casco, as vigas, as vigias e o timão usam a malha de colisão do GLB. As gorgônias e esponjas são decorativas. O cardume residente acompanha a orientação do casco em cada ocorrência no oceano. O efeito de luz usa amostras ao longo da linha de visão e aproxima as aberturas no convés.
+
+Para reconstruir somente o naufrágio, execute `blender -b --factory-startup --python-exit-code 1 -P tools/exploracao.py -- --wreck` na raiz e recompile o jogo. O teste `tools/testar-naufragio.mjs` cobre o percurso e a subida em cinco posições do interior.
+
+## Alpha 6.1 · Transições entre biomas
+
+Em **Visualizar biomas → Banco de areia → Da areia à pradaria**, acompanhe um mergulho de 70 segundos que retorna ao ponto inicial sem cortes. Use **H** para ocultar o painel e **Esc** para sair. Com movimento reduzido, a câmera fica parada na transição.
+
+O gerador considera as colônias dos blocos vizinhos que alcançam a região carregada. Cada raiz pertence a um único bloco de 32 m. A mistura de substratos influencia a formação de colônias costeiras. No oceano, a altura das algas e o tamanho dos organismos menores acompanham a cobertura local interpolada. A faixa de transição da pradaria preserva o centro do banco de areia e o canal de nado.
+
+[Banco de areia](docs/alpha-6/areia.png) · [Borda da pradaria](docs/alpha-6/borda.png) · [Clareira](docs/alpha-6/clareira.png)
+
+O teste `tools/testar-transicoes.mjs` verifica profundidade do percurso, continuidade dos atributos nas bordas e reprodução das posições depois de recarregar a região.
+
+## Alpha 6 · Carta de Mergulho da Bonfim
+
+Em **Jogar**, abra o caderno com **J** e selecione **Carta**. Escolha um dos 11 pontos no mapa ou na lista para consultar a distância horizontal, a profundidade aproximada do fundo e o registro de descoberta. Clique em **Guiar até aqui** e pressione **J** para voltar ao jogo. A seta acompanha a direção da câmera a pé, a bordo e durante o mergulho. Volte à carta para trocar ou encerrar o guia.
+
+O mapa cobre 360 × 200 m e usa o mesmo relevo do jogo, com faixas de profundidade de 5 m. O traço indica a direção em linha reta e pode cruzar a ilha. A chegada é indicada a até 5 m na horizontal. O registro de descoberta continua dependendo da exploração no jogo. O guia dura até ser encerrado ou até recarregar a página.
+
+[Ver a carta](docs/alpha-6/carta.png) · [Ver o guia em jogo](docs/alpha-6/guia.png)
+
+## Alpha 5.4 · Fauna de perto
+
+Abra **Visualizar biomas → Fauna de perto** e escolha [Água-viva](docs/alpha-5/agua-viva.png), [Polvo](docs/alpha-5/polvo.png) ou [Tartaruga-verde](docs/alpha-5/tartaruga.png). Use **H** para ocultar o painel e **Esc** para voltar. A prévia posiciona um exemplar no banco de areia para inspeção. No mergulho livre, os mesmos modelos seguem as rotas e os habitats do mundo.
+
+A prévia da tartaruga aproxima a câmera do [rosto](docs/alpha-5/tartaruga-frente.png) em cerca de 18 segundos, exceto com movimento reduzido. A cabeça gira sobre o pescoço e as pontas das nadadeiras acompanham o impulso com atraso. O casco combina fotografia e placas geradas no material.
+
+A pele do polvo combina pigmentação procedural com uma [fotografia de Greg McFall, NOAA](https://commons.wikimedia.org/wiki/File:GRNMS_-_Octopus_Vulgaris_%2827229369384%29.jpg), de domínio público. A textura acompanha a expansão do manto e a flexão dos braços. A água-viva usa transparência variável na campânula, canais radiais e filamentos.
+
+Os arquivos Blender preservam a superfície com dois níveis de subdivisão. As malhas GLB usam 11.108 triângulos e 11 ossos na tartaruga e 27.164 triângulos e 34 ossos no polvo. O jogo anima a hierarquia de ossos em tempo real em `src/world/fauna-rig.js`. A pose é compartilhada por espécie, com trajetórias individuais. A prévia omite a ilha distante nos quadros sem atualização de sombras.
+
+Cada animal tem três conjuntos de coordenadas UV. O primeiro usa `surface.bin` de 512 × 512 pixels no formato RG8 para altura e rugosidade. O segundo usa um atlas de pigmentação de 1536 × 1536 gerado a partir das fotos locais [da tartaruga](modelos/Ambientes/recife-referencia/pbr/Green-sea-turtle.jpg) e [do polvo](modelos/Ambientes/recife-referencia/pbr/octopus-noaa.jpg). O terceiro delimita as córneas para simular reflexos e profundidade da íris.
+
+Cada polvo visível recebe uma grade de 9 × 9 amostras do leito e das malhas de colisão das rochas. A grade acompanha o deslocamento e ajusta os braços após a animação. O ajuste vertical chega a 16 cm para cada lado. Degraus maiores, saliências e superfícies verticais podem apresentar interseções.
+
+Na raiz do projeto, execute `blender -b --factory-startup --python-exit-code 1 -P tools/animais.py -- --fauna54` para reconstruir os arquivos Blender, GLB e os mapas do polvo e da tartaruga. Use `-- --fauna51` para incluir a água-viva. Depois reconstrua `play/game.js` com `tools/build.ps1`.
+
+O oceano aberto ganhou gorgônias e esponjas nos recifes, variação na escala do granito e redução gradual da cobertura vegetal nas bordas de areia. Os detalhes menores usam limites de distância para reduzir o custo de renderização.
+
+## Alpha 5 · Ecologia do oceano aberto
+
+Em **Visualizar biomas → Oceano aberto**, as seis câmeras mostram regiões geradas no mapa do mergulho livre. O painel informa as coordenadas do centro de cada vista. Use **H** para ocultá-lo e **Esc** para voltar.
+
+| Ambiente | X | Z |
+| --- | ---: | ---: |
+| [Banco de areia](docs/alpha-5/areia.png) | −380 | 390 |
+| [Pradaria](docs/alpha-5/pradaria.png) | 375 | −370 |
+| [Recife](docs/alpha-5/recife.png) | −400 | 285 |
+| [Granito](docs/alpha-5/granito.png) | 365 | 5 |
+| [Fundos profundos](docs/alpha-5/talude.png) | 160 | 110 |
+| [Desfiladeiro](docs/alpha-5/canion.png) | 400 | −368 |
+
+A classificação combina profundidade, inclinação, substrato, circulação estimada e luz média disponível no fundo. A distância até a Bonfim serve como aproximação da influência costeira. As variações de clima e hora do dia afetam a iluminação sem deslocar os habitats. A transição começa a 97 m do centro, preservando as referências locais. Elevações submersas entre 175 e 750 m criam trechos rasos. Os cânions usam os pontos de relevo navegáveis do gerador.
+
+As áreas fora da Bonfim usam versões procedurais dos ambientes e a biblioteca compartilhada de modelos. As seis cenas originais continuam disponíveis separadamente. A distribuição pode ser verificada com `tools/testar-oceano.mjs`.
+
+## Alpha 4.3 · Desfiladeiro submarino
+
+Abra **Visualizar biomas → Desfiladeiro submarino**. Selecione a vista geral, o abrigo, o cardume ou o voo entre paredões. **H** alterna o painel e **Esc** volta ao menu.
+
+No mergulho livre, siga até X = −144, Z = 16. O percurso acompanha o eixo Z, de 5 a 27, a cerca de 8 a 11 m abaixo da superfície. O abrigo fica no lado de X crescente, próximo de Z = 19. O leito do canal central chega a cerca de 35 m. O cânion Garganta azul permanece em sua posição anterior.
+
+[Desfiladeiro](docs/alpha-4/desfiladeiro-jogo.png) · [Abrigo](docs/alpha-4/abrigo.png) · [Cardume](docs/alpha-4/cardume.png) · [Voo](docs/alpha-4/voo.png)
+
+## Alpha 4.2 · Fundos profundos
+
+Em **Visualizar biomas → Fundos profundos**, escolha Talude, Ofiúros, Azul profundo ou Descida. A prévia liga a lanterna automaticamente. **H** oculta o painel e **Esc** volta ao menu.
+
+No mergulho livre, o centro do talude fica em X = 144, Z = 16, cerca de 34 m abaixo do nível do mar. A encosta desce no sentido de X crescente. As rochas à esquerda da vista inicial abrigam uma garoupa. A lanterna continua sob controle do jogador.
+
+[Visão geral](docs/alpha-4/talude.png) · [Ofiúros](docs/alpha-4/ofiuros.png) · [Azul profundo](docs/alpha-4/azul-profundo.png) · [Descida](docs/alpha-4/descida.png)
+
+## Alpha 4.1 · Pradaria marinha da Bonfim
+
+Em **Visualizar biomas → Pradaria marinha**, escolha Pradaria, Entre as folhas, Arraia na areia ou Passeio. Use **H** para ocultar o painel e **Esc** para voltar. No mergulho livre, procure a passagem de areia a oeste do banco da Bonfim.
+
+[Vista do jogo](docs/alpha-4/pradaria-jogo.png) · [Folhas](docs/alpha-4/folhas.png) · [Arraia](docs/alpha-4/arraia.png) · [Passeio](docs/alpha-4/passeio.png)
+
+## Alpha 3 · Recife exuberante
+
+Abra **Visualizar biomas → Recife de corais**. Escolha **Jardim** para a vista geral, **Passagem** para se aproximar das colônias ou **Cardumes** para olhar em direção à superfície. Em **Depois → Peixe de perto**, a câmera acompanha um peixe listrado durante as curvas. H alterna os controles e Esc volta ao menu.
+
+Em **Jogar**, mergulhe perto de X = 44, Z = −15. A passagem de areia separa duas encostas com gorgônias, corais-cérebro, colônias lobadas, esponjas e algas. Sete grupos com 83 peixes circulam sobre a passagem. A mesma malha define o relevo, a colisão e os pontos de fixação. Os organismos são decorativos. A distribuição desta etapa é específica do recife de referência.
+
+As encostas usam mapas PBR de rocha. Os corais-cérebro e os sete cardumes recebem texturas fotográficas. Em **Depois**, escolha **Cauda amarela** ou **Cardume azul** para acompanhar os outros peixes. As membranas das nadadeiras são translúcidas. As gorgônias têm três formas e as pontas acompanham a corrente. Consulte as [fontes e licenças](modelos/Ambientes/recife-referencia/pbr/README.md).
+
+Em **Depois → Aproximação**, a câmera avança e recua em ciclos de 18 segundos. No mergulho livre do recife, a aproximação alerta os vizinhos, os peixes procuram abrigos distintos e voltam ao grupo quando o mergulhador se afasta. As vistas de observação permitem acompanhar os animais sem assustá-los.
+
+[Xaréu](docs/alpha-3/xareu.png) · [Corcoroca-listrada](docs/alpha-3/grunt.png) · [Caranha](docs/alpha-3/caranha.png) · [Garoupa-pintada](docs/alpha-3/garoupa.png) · [Aproximação](docs/alpha-3/aproximacao.png)
+
+[Peixe de perto](docs/alpha-3/peixe-finas.png) · [Cauda amarela](docs/alpha-3/amarelo-finas.png) · [Cardume azul](docs/alpha-3/azul-finas.png) · [Jardim](docs/alpha-3/jardim-finas.png) · [Passagem](docs/alpha-3/passagem-finas.png) · [Versão anterior](docs/alpha-3/peixe-pbr.png)
+
+## Alpha 2 · Passagem de granito
+
+Abra **Visualizar biomas → Costão granítico** no menu. **Canal** enquadra a entrada e **Garoupa** aproxima a câmera do abrigo. Use **Parede** para comparar os materiais e **Travessia** para percorrer o canal em 30 segundos, ida e volta. H alterna o painel e Esc retorna ao menu. As opções de água da Bonfim também funcionam aqui.
+
+Em **Jogar**, o centro da passagem está em X = 34, Z = −35, aproximadamente 22 m do Recife de referência no sentido de X e Z decrescentes. O eixo livre segue X de 25,2 a 42,6 com Z = −35. A câmera do laboratório passa entre 3,6 e 4,1 m de profundidade. O abrigo antigo junto à ilha continua disponível.
+
+O padrão usa 17 blocos principais, 68 fragmentos, vegetação, colônias de cracas, um cardume e uma garoupa. A malha de colisão é a própria formação granítica. O teste `tools/testar-costao.mjs` verifica o canal em 175 posições, a abertura superior e o contato lateral. Compile-o como o teste de recife.
+
+No laboratório, **Com splats experimentais** acrescenta 10.751 elipses sintéticas com opacidade gaussiana, orientadas pelas normais do granito. A camada depende da malha para profundidade e iluminação. Uma reconstrução 3DGS a partir de fotos ou múltiplas vistas renderizadas ainda requer capturas e treinamento. Use a mesma câmera, resolução e perfil de água para comparar o tempo médio de GPU.
+
+O granito combina textura mineral em três escalas, fissuras e biofilme. As algas verdes, algas vermelhas e cracas em relevo aparecem em manchas. A distância e o campo de visão limitam os detalhes desenhados.
+
+[Canal](docs/alpha-2/canal-refinado.png) · [Garoupa](docs/alpha-2/garoupa-refinada.png) · [Parede](docs/alpha-2/parede-refinada.png) · [Parede com splats](docs/alpha-2/splats-refinados.png)
+
+Na vista **Parede**, compare a versão anterior acima com as nervuras das folhas, as estrias das cracas e o sombreamento fixo nas bases das colônias.
+
+[Parede em detalhe](docs/alpha-2/parede-detalhes.png) · [Com splats](docs/alpha-2/splats-detalhes.png) · [Canal](docs/alpha-2/canal-detalhes.png) · [Garoupa](docs/alpha-2/garoupa-detalhes.png)
+
 ## Alpha 1 · Banco de areia da Bonfim
 
 Selecione **Banco de areia → Imersão** para acompanhar uma volta de 20 segundos. A câmera atravessa a superfície, passa rente ao banco, vira para observar o rastro das nadadeiras e emerge. Use **H** para ver a cena sem o painel. [Microbolhas](docs/alpha-1/bolhas.png) · [Sedimentos em suspensão](docs/alpha-1/dissipa.png) · [Retorno à superfície](docs/alpha-1/gotas.png)
 
 Em **Jogar**, nade a menos de 1,42 m do fundo arenoso e olhe para trás. O rastro se dissipa em poucos segundos. Use **L** para iluminar as partículas. A preferência de redução de movimento do sistema desativa o balanço extra da câmera. Para testar o ciclo de partículas e os limites da câmera, compile `tools/testar-imersao.mjs` como o teste de recife.
 
-Abra **Banco de areia** no menu para visitar três câmeras fixas ou acompanhar o percurso de 24 segundos. Use **H** para ocultar ou mostrar o painel e **Esc** para voltar. Ao trocar de vista, o relógio da cena recomeça com brisa às 09h42. O teste não consome oxigênio. No modo Jogar, o centro do banco fica em X = 0, Z = 56, a cerca de 48 m do píer em linha reta. O fundo fica aproximadamente 4 m abaixo do nível do mar.
+Abra **Visualizar biomas → Banco de areia** no menu para visitar três câmeras fixas ou acompanhar o percurso de 24 segundos. Use **H** para ocultar ou mostrar o painel e **Esc** para voltar. Ao trocar de vista, o relógio da cena recomeça com brisa às 09h42. O teste não consome oxigênio. No modo Jogar, o centro do banco fica em X = 0, Z = 56, a cerca de 48 m do píer em linha reta. O fundo fica aproximadamente 4 m abaixo do nível do mar.
 
 A área de referência vai de X = −55 a 95 e Z = −45 a 105. O núcleo de 40 × 35 m exclui raízes de plantas, colônias e pedras procedurais. O relevo usa a mesma grade da colisão. O shader acrescenta as cristas finas, grãos, sombra aproximada da arraia e iluminação. Os feixes rasos usam seis amostras ao longo da visão, sem um mapa volumétrico de sombras para todos os obstáculos.
 
@@ -109,7 +298,7 @@ Ao editar o JavaScript ou substituir o GLB, regenere o arquivo de jogo com `./to
 
 ## Recife de referência
 
-Em **Comparar recife**, use **Antes** e **Depois** ou as setas esquerda e direita. A câmera fica fixa a 7,5 m de profundidade. As duas opções usam a mesma hora do dia e o mesmo leito. **Antes** mostra as formas originais sem o mapa de luz. **Depois** mostra a nova modelagem e a iluminação recalculada. **Esc** volta ao menu e restaura o clima da partida.
+Em **Visualizar biomas → Recife de corais**, use **Antes** e **Depois** para comparar o mesmo enquadramento e horário. **Antes** mostra as formas originais sem o mapa de luz. **Depois** mostra a nova modelagem, a iluminação recalculada e o jardim da Alpha 3. **Esc** volta ao menu e restaura o clima da partida.
 
 A área de teste mede 20 × 20 m e está centrada em X = 44 e Z = −15. Ao alterar a geometria do recife ou do leito de apoio, atualize o mapa de luz a partir do arquivo final do Blender e depois recompile o jogo.
 
@@ -118,7 +307,7 @@ blender -b modelos/Ambientes/recife-referencia/recife-referencia-final.blend --p
 ./tools/build.ps1 -Esbuild 'C:\caminho\esbuild.exe'
 ```
 
-O mapa `recife-luz.bin` contém visibilidade do céu, altura, relevo fino e porosidade. Ele é incorporado a `play/game.js` durante a compilação.
+O mapa `recife-luz.bin` é incorporado a `play/game.js` durante a compilação. Ao montar o canal, o jogo recalcula os canais de altura e exposição e preserva o relevo fino e a porosidade.
 
 O script `tools/refinar-recife.py` recria a modelagem atual a partir de `3-Fases no Blender/recife-fase-luz.blend`. Ele substitui os arquivos finais do recife. Para reproduzir essa etapa, execute o comando abaixo antes de gerar o mapa de luz. O arquivo `recife-fase-luz.glb` é a geometria de comparação e deve permanecer na pasta de fases.
 

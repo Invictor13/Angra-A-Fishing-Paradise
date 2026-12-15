@@ -1,5 +1,5 @@
 import { BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Points, ShaderMaterial, Vector3 } from 'three';
-import { bedHeight, biomeAt, biomes, bankCover, randomAt } from './seabed-field.js';
+import { bedHeight, oceanHabitat, biomeAt, biomes, bankCover, randomAt } from './seabed-field.js';
 
 const capacity = 384;
 
@@ -102,7 +102,7 @@ export class DiveParticles {
       const x=eye.x-.88*dx/run,z=eye.z-.88*dz/run;
       const floor=seaLevel+bedHeight(x,z);
       const clearance=eye.y-floor;
-      if(clearance>.14 && clearance<1.42 && (bankCover(x,z)>.3 || biomeAt(x,z)===biomes[0])){
+      if(clearance>.14 && clearance<1.42 && (bankCover(x,z)>.3 || (oceanHabitat(x,z)?.biome??biomeAt(x,z))===biomes[0])){
         this.origin.set(x,floor+.055,z);
         this.emit(camera,time,false,28,Math.min(1,speed*.69)*(1-Math.pow(clearance/1.45,2)));
       }

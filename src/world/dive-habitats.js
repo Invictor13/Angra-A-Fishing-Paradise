@@ -1,8 +1,9 @@
-import { Vector3 } from 'three';
+import { photoFish } from './reef-fish.js';
+import { Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import asset from '../../modelos/Ambientes/recifes-bonfim/recifes-bonfim.glb';
 import previousReef from '../../modelos/Ambientes/recife-referencia/3-Fases no Blender/recife-fase-luz.glb';
-import reference from '../../modelos/Ambientes/recife-referencia/recife-referencia.glb';
+import { reefChannel } from './reef-channel.js';
 import { IslandCollision } from './collision.js';
 import { islandScale, offshoreSite } from './seabed-field.js';
 
@@ -34,6 +35,9 @@ export class DiveHabitats {
     const shelter = scene.getObjectByName('Habitat_Costao');
     shelter.position.set(4.9, .35, -3.8);
     scene.getObjectByName('Habitat_Prainha').position.y = .38;
+    const spotted=photoFish(this.underwater,6,'Fauna_GaroupaPintada',true);
+    const grouper=new Mesh(spotted.geometry,spotted.material);
+    grouper.geometry.scale(1.7,1.7,1.7);
     for (const site of sites) {
       const group = scene.getObjectByName('Habitat_' + site.id);
       group.position.multiplyScalar(islandScale);
@@ -41,7 +45,7 @@ export class DiveHabitats {
       const fish = [];
       if (site.id !== 'Estacas') {
         for (let i = 0; i < (site.id === 'Costao' ? 2 : 5); i++) {
-          const mesh = this.fishModels.get(site.fish).clone();
+          const mesh = (site.id==='Costao'?grouper:this.fishModels.get(site.fish)).clone();
           mesh.visible = true;
           mesh.scale.setScalar(.60 + (i % 3) * .11);
           scene.add(mesh);
@@ -76,7 +80,17 @@ export class DiveHabitats {
   }
 
   async loadReference() {
-    const { scene } = await new GLTFLoader().parseAsync(reference.buffer, '');
+    const scene=reefChannel(38,referenceReef.z,this.underwater.reef.reefAtlas.value);
+    if(this.underwater.reefMaps){
+      const {albedo,normal,arm}=this.underwater.reefMaps;
+      const stone=scene.children[0].material;
+      stone.map=albedo;
+      stone.normalMap=normal;
+      stone.normalScale.setScalar(.72);
+      stone.roughnessMap=stone.aoMap=arm;
+      stone.aoMapIntensity=.78;
+      stone.color.setScalar(2.9);
+    }
     scene.position.set(38, this.underwater.ocean.seaLevel, referenceReef.z);
     scene.visible = false;
     this.scene.add(scene);

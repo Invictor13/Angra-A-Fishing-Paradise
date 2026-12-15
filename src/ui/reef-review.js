@@ -2,8 +2,23 @@ export class ReefReview {
   constructor(baseCamera, strength, prepare, changeMode) {
     this.camera = baseCamera.clone(false);
     this.baseCamera = baseCamera;
-    this.camera.position.set(37.5,-7.5,-12.5);
-    this.camera.lookAt(44,-10.15,-15.5);
+    const view=document.getElementById('reef-view');
+    const views=[
+      [38,-7.67,-15,45,-9.12,-15],
+      [40,-8.8,-14.9,46,-9.34,-15],
+      [40,-8.5,-15,46,-6.65,-15.6]
+    ];
+    view.onchange=()=>{
+      this.approach=view.value==='approach';
+      this.started=null;
+      this.closeup=!this.approach && view.selectedIndex>=3;
+      this.species=view.selectedIndex-3;
+      if(this.closeup || this.approach)return;
+      const [x,y,z,tx,ty,tz]=views[view.selectedIndex];
+      this.camera.position.set(x,y,z);
+      this.camera.lookAt(tx,ty,tz);
+    };
+    view.onchange();
     const menu = document.getElementById('menu');
     const panel = document.getElementById('reef-review');
     const open = document.getElementById('reef-open');
@@ -15,8 +30,10 @@ export class ReefReview {
       after.setAttribute('aria-pressed', String(enabled));
     };
     const toggle = active => {
+      this.started=null;
       choose(true);
       panel.hidden = !active;
+      panel.style.visibility='';
       menu.hidden = active;
       changeMode(active);
       (active ? after : open).focus({preventScroll:true});
@@ -42,7 +59,8 @@ export class ReefReview {
     window.addEventListener('keydown', event => {
       if (panel.hidden || event.repeat) return;
       if (event.code === 'Escape') toggle(false);
-      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+      if(event.code==='KeyH')panel.style.visibility=panel.style.visibility?'':'hidden';
+      if (event.target!==view && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
         event.preventDefault();
         const enable = event.code === 'ArrowRight';
         choose(enable);

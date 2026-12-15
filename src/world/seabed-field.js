@@ -42,6 +42,29 @@ export function noise(x,z,channel) {
 // 150 m square in world coordinates. The authored coast ends at z=32.
 export const bonfimBounds = { minX:-55, maxX:95, minZ:-45, maxZ:105 };
 export const sandBank = { x:0, z:56, halfWidth:20, halfLength:17.5 };
+export const meadowSite={id:'PradariaBonfim',name:'Pradaria marinha da Bonfim',fish:'Parati',x:-36,z:54};
+export function meadowAxis(z){
+  return meadowSite.x+1.45*Math.sin((z-53)*.42)+.46*Math.sin((z-54)*.83);
+}
+export function meadowCover(x,z){
+  const a=Math.abs(x-meadowSite.x),b=Math.abs(z-meadowSite.z);
+  if(a>=20 || b>=24)return 0;
+  return (1-smooth(11,20,a))*(1-smooth(16,24,b));
+}
+export function meadowDensity(x,z){
+  const cover=meadowCover(x,z);
+  if(!cover || x>=-20 || x<=-52 || z<=33 || z>=77)return 0;
+  // Sparse runners advance into the sediment, leaving the bank itself clear.
+  const edge=noise(x*.32,z*.32,733)-.5;
+  const border=smooth(-52,-49,x)*smooth(33,37,z)*(1-smooth(71,77,z));
+  const runners=(1-smooth(-25,-20,x+edge*2.3))*(1-bankCover(x,z));
+  const fringe=noise(x*1.2,z*1.2,315);
+  const distance=Math.abs(x-meadowAxis(z))+.48*(fringe-.5);
+  const lane=smooth(.98,1.78,distance+.27*Math.sin(z*1.7));
+  const clearing=smooth(1.15,2.6,Math.hypot(x+42,z-49)+fringe*.65);
+  const patch=smooth(.14,.63,noise(x*.29,z*.29,314)+fringe*.18);
+  return border*runners*smooth(.22,.96,cover+.15*edge)*lane*clearing*(.15+.85*patch);
+}
 export function bankDistance(x,z) {
   const dx=Math.abs(x-sandBank.x)-sandBank.halfWidth;
   const dz=Math.abs(z-sandBank.z)-sandBank.halfLength;
@@ -73,6 +96,14 @@ export function biomeValue(x,z) {
   const cover=bankCover(x,z);
   if(cover===1)return .2;
   return (noise(x/61,z/61,2)*.68+noise(x/135,z/135,3)*.32)*(1-cover)+.2*cover;
+}
+
+// Overlap both sides of each biome threshold, retaining coherent patches.
+export function coastalMixture(x,z){
+  const v=biomeValue(x,z);
+  const sand=1-smooth(.28,.44,v);
+  const granite=smooth(.51,.67,v);
+  return {sand,reef:1-sand-granite,granite};
 }
 
 export function biomeAt(x,z) {
@@ -120,6 +151,16 @@ function bathymetry(x,z) {
     - ridge*(wall*6+slope*14) + (small-.5)*(3+6*slope));
 }
 
+export const gorgeSite={id:'DesfiladeiroBonfim',name:'Desfiladeiro submarino',fish:'Xaréu',x:-144,z:16};
+export function gorgeCover(x,z){
+  return 1-smooth(16,33,Math.max(Math.abs(x-gorgeSite.x),Math.abs(z-gorgeSite.z)));
+}
+
+export const slopeSite={id:'TaludeBonfim',name:'Fundos profundos da Bonfim',fish:'Garoupa',x:144,z:16};
+export function slopeCover(x,z){
+  return 1-smooth(16,36,Math.hypot(x-slopeSite.x,z-slopeSite.z));
+}
+
 function originalBed(x,z) {
   const region=biomeValue(x,z);
   const reef=smooth(.32,.46,region);
@@ -130,20 +171,50 @@ function originalBed(x,z) {
   const coastBlend = smooth(21, 55, Math.hypot(x / islandScale + 1, z / islandScale));
   const terrace = smooth(20,41,Math.hypot(x,z)) * (1-coastBlend);
   const open = -bathymetry(x,z) -terrace*2.1 + coastalFloor(x/islandScale,z/islandScale) * islandScale * (1-coastBlend) + (target+relief+ripples) * coastBlend;
+  // Submerged banks on the outer shelf. Keep the ocean basin and Bonfim intact.
+  const distance=Math.hypot(x,z);
+  if(distance>175 && distance<750){
+    const ridge=noise(x/94,z/94,941)*.83+.17*noise(x/39,z/39,942);
+    const rise=smooth(.47,.76,ridge)*smooth(175,256,distance)*(1-smooth(550,750,distance));
+    const summit=-3.7-4.3*noise(x/38,z/38,943)+.13*Math.sin(x*.54+z*.37);
+    return open+rise*(summit-open);
+  }
+  const gorge=gorgeCover(x,z);
+  if(gorge){
+    const channel=1-smooth(2,10,Math.abs(x-gorgeSite.x));
+    return open+gorge*(-26-9*channel+1.3*Math.sin(z*.64)+noise(x,z,978)-open);
+  }
+  const weight=slopeCover(x,z);
+  if(weight){
+    const u=x-slopeSite.x,v=z-slopeSite.z;
+    const lip=u-2+.76*Math.sin(.51*v);
+    const silt=-34-.19*u-.26*(lip+Math.sqrt(lip*lip+2.1))+.09*v+.14*Math.sin(u*1.14+v*.78)
+      +.18*(noise(x*.47,z*.47,621)-.5);
+    return open+(silt-open)*weight;
+  }
   // The reef is rooted directly in this continuous surface.
-  if(z<=32 || z>=96 || Math.abs(x)>=32)return open;
+  const meadow=meadowCover(x,z);
+  if(!meadow && (z<=32 || z>=96 || Math.abs(x)>=32))return open;
   // Long offshore slope, short join on the beach side. Keep solid sites intact.
   const bank=(1-smooth(20,32,Math.abs(x)))*smooth(32,38.5,z)*(1-smooth(73.5,96,z));
   const sand=-4.08-.012*(z-56)+.12*Math.sin(.29*x+.19*z)
     +.048*Math.sin(x*1.41+z*.87+noise(x/6,z/6,82)*2);
-  return open+(sand-open)*bank;
+  const base=open+(sand-open)*bank;
+  if(!meadow)return base;
+  const shelf=-4.14+.16*Math.sin(x*.42+z*.28)+.07*Math.cos(z*.82-x*.38)+.24*(noise(x*.2,z*.2,317)-.5);
+  return base+(shelf-base)*meadow*(1-bank);
 }
 
 // Fixed first encounters, then deterministic habitats on the outer shelf.
+// Local cross-track offset shared by planting, schools and the guided swim.
+export function kelpAxis(v){
+  return 1.62*Math.sin(v*.30)+.43*Math.sin(v*.58+.5);
+}
+
 const highlights=new Map([['1,1','kelp-gigante'],['2,1','caverna'],['2,2','canion'],
   ['1,2','naufragio'],['-3,3','jardim-luminoso']]);
-const labels={'kelp-gigante':'Bosque das fitas',caverna:'Gruta das duas bocas',
-  canion:'Garganta azul',naufragio:'Casco partido','jardim-luminoso':'Jardim de luz'};
+const labels={'kelp-gigante':'Floresta de Algas',caverna:'Gruta das duas bocas',
+  canion:'Garganta azul',naufragio:'Casco partido','jardim-luminoso':'Jardim Bioluminescente'};
 const cache=new Map();
 export function diveSite(cx,cz){
   const key=cx+','+cz;
@@ -151,7 +222,7 @@ export function diveSite(cx,cz){
   const x=(cx+.5)*chunkSize,z=(cz+.5)*chunkSize;
   let kind=highlights.get(key);
   const y=originalBed(x,z);
-  if(!kind && Math.hypot(x,z)>110 && y< -13){
+  if(!kind && !gorgeCover(x,z) && !slopeCover(x,z) && Math.hypot(x,z)>110 && y< -13){
     const r=randomAt(cx,cz,5307);
     if(r<.13)kind='caverna';
     else if(r<.28)kind='canion';
@@ -177,6 +248,18 @@ export function bedVertex(x,z){
     return coastGrid[(z+40)*41+x+20];
   const h=originalBed(x,z);
   const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
+  if(site?.kind==='jardim-luminoso'){
+    const dx=x-site.x,dz=z-site.z;
+    const blend=1-smooth(9,15.9,Math.max(Math.abs(dx),Math.abs(dz)));
+    const shelf=site.y+.28*Math.cos(dx*.72+dz*.4)+.18*Math.sin(dz*1.55)-.12*dz;
+    return h+blend*(shelf-h);
+  }
+  if(site?.kind==='kelp-gigante'){
+    const dx=x-site.x,dz=z-site.z;
+    const blend=1-smooth(7,15.9,Math.max(Math.abs(dx),Math.abs(dz)));
+    const shelf=site.y+.48*Math.sin(dx*.58+dz*.39)+.25*Math.cos(dz*.83)-.1*dz;
+    return h+.9*blend*(shelf-h);
+  }
   if(!site?.solid)return h;
   const dx=x-site.x,dz=z-site.z;
   const radial=Math.hypot(dx,dz);
@@ -199,14 +282,89 @@ export function bedHeight(x,z) {
   return a*(1-v)+c*(v-u)+d*u;
 }
 
+export const oceanBiomes={
+  sand:biomes[0],reef:biomes[1],
+  granite:{...biomes[2],name:'Costão granítico'},
+  meadow:{name:'Pradaria marinha',fish:'Parati',fauna:['Fauna_Prata','Fauna_Dourada']},
+  deep:{name:'Fundos profundos',fish:'Garoupa',fauna:['Fauna_Prata','Fauna_Costal']},
+  gorge:{name:'Desfiladeiro submarino',fish:'Xaréu',fauna:['Fauna_Prata','Fauna_Agulha']}
+};
+
+// One deterministic draw per colony or shoal keeps neighbours together.
+export function habitatAtRoll(eco,roll){
+  for(const key in eco.weights){
+    roll-=eco.weights[key];
+    if(roll<0)return key;
+  }
+  return eco.kind;
+}
+
+export function schoolDensity(w){
+  return Math.round(5*w.sand+11*w.meadow+21*w.reef+10*w.granite+28*w.gorge+3*w.deep);
+}
+
+// A stable light budget (independent of the weather) and substrate are shared
+// by the terrain, habitat clusters, benthic fish and the location label.
+export function oceanHabitat(x,z,depth,slope){
+  const radius=Math.hypot(x,z);
+  if(radius<=97)return null;
+  const b=bonfimBounds;
+  const margin=Math.max(b.minX-x,x-b.maxX,b.minZ-z,z-b.maxZ);
+  const blend=smooth(97,126,radius)*smooth(0,12,margin)*(1-slopeCover(x,z))*(1-gorgeCover(x,z));
+  if(!blend)return null;
+  depth??=-bedHeight(x,z);
+  slope??=Math.hypot(bedHeight(x+1,z)-bedHeight(x-1,z),bedHeight(x,z+1)-bedHeight(x,z-1))*.5;
+  const light=Math.exp(-.076*Math.max(0,depth));
+  const coast=1-smooth(95,240,radius);
+  const stone=smooth(.31,.62,biomeValue(x,z)+.09*coast);
+  const steep=smooth(.29,1.03,slope);
+  const flow=noise(x/23,z/23,944);
+  const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
+  // Taper before the tile boundary so the neighbouring tile samples the same bed.
+  const distance=site?Math.hypot(x-site.x,z-site.z):Infinity;
+  const canyon=site?.kind==='canion' ? 1-smooth(5,13,distance):0;
+  const shelter=site?(1-smooth(5,15.8,distance))*(site.solid?.85:site.kind==='kelp-gigante'?.55:.23):0;
+  const hard=1-(1-stone)*(1-steep)*(1-shelter);
+  const rockFace=steep+(1-steep)*shelter;
+  const deep=smooth(23,37,depth);
+  const grass=smooth(.36,.61,light)*smooth(.36,.66,flow)*(1-smooth(.13,.5,slope));
+  const reef=smooth(.13,.39,light)*(1-steep)*smooth(.2,.58,flow+.16*coast);
+  const weights={
+    sand:(1-hard)*(1-grass)*(1-deep),
+    meadow:(1-hard)*grass*(1-deep),
+    reef:hard*reef*(1-deep),
+    granite:hard*(1-reef)*(1-deep)+rockFace*deep*.61,
+    deep:deep*(1-.61*rockFace)
+  };
+  let kind='sand';
+  for(const key in weights){
+    weights[key]*=1-canyon;
+    if(weights[key]>weights[kind])kind=key;
+  }
+  weights.gorge=canyon;
+  if(canyon>weights[kind])kind='gorge';
+  return {blend,depth,slope,light,flow,shelter,weights,kind,biome:oceanBiomes[kind]};
+}
+
 export function offshoreSite(x,z) {
+  if(gorgeCover(x,z)>.72)return gorgeSite;
+  if(slopeCover(x,z)>.72)return slopeSite;
+  if(meadowCover(x,z)>.72)return meadowSite;
   if(graniteRange(x,z)<10)return graniteSite;
   if(bankDistance(x,z)<=0)return {id:'BancoBonfim',name:'Banco de areia da Bonfim',fish:'Parati'};
   if (outsideAuthored(x,z)<.82) return null;
-  const biome=biomeAt(x,z);
-  const depth = -bedHeight(x,z);
-  const habitat = depth>65 ? 'Bacia oceânica' : depth>33 ? 'Cânion submarino' :
+  const ecology=oceanHabitat(x,z);
+  const biome=ecology?.biome??biomeAt(x,z);
+  const depth = ecology?.depth??-bedHeight(x,z);
+  let habitat = ecology ? biome.name : depth>65 ? 'Bacia oceânica' : depth>33 ? 'Fundos profundos' :
     depth>16 ? 'Talude rochoso' : biome.name;
+  if(ecology && ecology.blend>.65){
+    const {weights,kind}=ecology;
+    let neighbour;
+    for(const key in weights)if(key!==kind && weights[key]>=.3 &&
+      (!neighbour||weights[key]>weights[neighbour]))neighbour=key;
+    if(neighbour)habitat+=' ↔ '+oceanBiomes[neighbour].name;
+  }
   return {
     id: 'Oceano_'+Math.floor(x/chunkSize)+'_'+Math.floor(z/chunkSize),
     name: habitat+' · '+Math.floor(x/chunkSize)+', '+Math.floor(z/chunkSize),
@@ -218,13 +376,31 @@ export function offshoreSite(x,z) {
 export function exitTunnel(eye,yaw,level,movement){
   if(movement.forward || movement.strafe)return;
   const site=diveSite(Math.floor(eye.x/chunkSize),Math.floor(eye.z/chunkSize));
-  if(site?.kind!=='caverna' || eye.y-level>site.y+4)return;
+  if(site?.kind==='naufragio'){
+    const c=Math.cos(site.angle),s=Math.sin(site.angle);
+    const u=c*(eye.x-site.x)-s*(eye.z-site.z);
+    const v=s*(eye.x-site.x)+c*(eye.z-site.z);
+    const h=eye.y-level-site.y;
+    if(h>2.56 || Math.abs(u)>2.5 || Math.abs(v)>5.3 || Math.abs(u)<.35)return;
+    // Aim for the nearest open water, outside the rail or through the hatch.
+    const hull=(1.28+.34*h)*(1-.86*(Math.abs(v)/7.25)**3);
+    const direction=Math.sign(u)*(Math.abs(u)>hull?1:-1);
+    movement.forward=direction*(s*Math.cos(yaw)-c*Math.sin(yaw));
+    movement.strafe=direction*(c*Math.cos(yaw)+s*Math.sin(yaw));
+    movement.vertical=Math.max(-1,Math.min(1,(1.45-h)*1.6));
+    return;
+  }
+  if(site?.kind!=='caverna' || eye.y-level>site.y+5.63)return;
   const dx=eye.x-site.x,dz=eye.z-site.z;
   const c=Math.cos(site.angle),s=Math.sin(site.angle);
   const along=s*dx+c*dz,across=c*dx-s*dz;
-  if(Math.abs(across)>2.1 || Math.abs(along)>8.5)return;
+  // The middle chamber widens into two low recesses. Clear the shelves
+  // sideways before swimming toward the nearer mouth.
+  const chamber=Math.abs(along)<3.3;
+  if(Math.abs(across)>(chamber?4.6:3.1) || Math.abs(along)>8.35)return;
+  if(Math.abs(across)<.42 && Math.abs(along)<.57)return;
   const side=Math.max(-1,Math.min(1,-across*1.6));
-  const dir=along<0?-1:1;
+  const dir=(along<0?-1:1)*(Math.abs(across)>1.22?0:1);
   const x=c*side+s*dir,z=c*dir-s*side;
   movement.forward=-Math.sin(yaw)*x-Math.cos(yaw)*z;
   movement.strafe=Math.cos(yaw)*x-Math.sin(yaw)*z;
