@@ -14,6 +14,8 @@ import { Dive } from './player/dive.js';
 import { Player } from './player/player.js';
 import { createHud } from './ui/hud.js';
 import { loadBonfim } from './world/bonfim.js';
+import { limestoneColonies, ShoreWetness } from './world/bonfim-shore.js';
+import { dressChapel, loadChapelPhotos } from './world/chapel-pbr.js';
 import { populateBonfimNature } from './world/bonfim-pbr.js';
 import { bakeCoastMap } from './world/coast-map.js';
 import { Chapel } from './world/chapel.js';
@@ -42,16 +44,24 @@ const reportBoot = async (percent, stage) => {
 async function start() {
   await reportBoot(66, 'Desempacotando ilha do Bonfim e embarcação…');
   const { scene, camera, renderer, lighting, adjustDiveResolution } = createView(canvas);
-  const [bonfim, gear, school, boatModel] = await Promise.all([
+  const [bonfim, gear, school, boatModel, photos] = await Promise.all([
     loadBonfim(scene, renderer.capabilities.getMaxAnisotropy()), loadFishingGear(scene, camera), loadFishSchool(scene), loadBoat(scene),
+    loadChapelPhotos(renderer.capabilities.getMaxAnisotropy()).catch(error=>{
+      console.warn('Mantendo os materiais originais da Bonfim.',error);
+      return null;
+    }),
   ]);
   await reportBoot(74, 'Gerando recifes, cardumes e leito marinho…');
   const { markers, mixer } = bonfim;
+  if(photos)dressChapel(bonfim.model,photos);
   const collision = new WorldCollision([bonfim.collision]);
   const chapel=new Chapel(scene,bonfim.model,collision);
   const weather = new Weather(renderer, lighting);
   const coast = bakeCoastMap(renderer, scene, markers.datum.y);
   const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast);
+  const shoreline=new ShoreWetness();
+  ocean.shoreline=shoreline;
+  ocean.stoneMaps=photos?.rock;
   const rain = new Rain(scene, markers.datum.y, ocean.uniforms);
   const underwater = new Underwater(scene, ocean);
   gear.usePhotoFish(underwater);
@@ -63,6 +73,8 @@ async function start() {
     .then(()=>habitats.loadReference())]);
   await reportBoot(84, 'Modelando vegetação costeira e prainha…');
   populateBonfimNature(bonfim.model, ocean, underwater);
+  const colonies=limestoneColonies(bonfim.model,ocean.seaLevel);
+  if(colonies)underwater.shadeScene(colonies);
   await reportBoot(89, 'Preparando oceano e reflexos costeiros…');
   const granite = new GranitePass(scene,underwater,seabed.templates,collision);
   const garden = new ReefGarden(habitats.reference,underwater);
@@ -353,6 +365,8 @@ async function start() {
     ocean.trackSchool(school.center);
     if (mode === 'play') ocean.trackSwimmer(player);
     ocean.follow(activeCamera);
+    shoreline.update(ocean,activeCamera.position);
+    colonies?.selectNear(activeCamera.position,activeCamera);
 
     if (mode === 'play' && !boat.aboard) underwater.walker.copy(player.feet);
     else underwater.walker.set(0,1000,0);

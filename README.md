@@ -2,6 +2,26 @@
 
 Protótipo em primeira pessoa com navegação pelo mar, pesca no píer da Bonfim e mergulho pela prainha.
 
+## Alpha 7.2 · Costão granítico terrestre
+
+No **Tour Automático → H → Bioma / Câmera**, veja [39. Granito ao sol](docs/alpha-7/72-rock.png) e [40. Linha da maresia](docs/alpha-7/72-water.png). A malha original da ilha recebeu relevo procedural antes da geração das colisões. As bordas compartilhadas com o gramado foram preservadas. Os mapas fotográficos de [pedra](modelos/Ambientes/igreja-bonfim/pbr/README.md) recebem fissuras, líquens e algas procedurais. A câmera controla o detalhe das cracas.
+
+A umidade acompanha a altura local das ondas e das esteiras numa grade de 32 × 64 amostras atualizada em oito etapas. O limite molhado recua cerca de 4,2 cm por segundo quando a água baixa. É uma aproximação visual, sem simulação de maré astronômica.
+
+## Alpha 7.1.1 · Pátio e beiral da Bonfim
+
+Na estação 35, observe as 74 pontas curvas do beiral, as pedras na entrada e a sombra da amendoeira sobre o caminho. A chapa de bronze e os rebites acompanham a folha da porta principal. O calçamento novo cobre apenas a entrada da varanda.
+
+[Pátio](docs/alpha-7/711-patio.png) · [Fachada](docs/alpha-7/711-sea.png) · [Cais](docs/alpha-7/711-pier.png) · [Chuva](docs/alpha-7/711-rain.png)
+
+## Alphas 7.0 e 7.1 · Luz e materiais da Bonfim
+
+Abra **Tour Automático → H → Bioma / Câmera** e compare as vistas fixas do pátio (35), fachada vista do mar (36), cais dourado (37) e chuva na varanda (38). A câmera do pátio fica a cerca de 1,66 m sobre o terreno.
+
+A varanda combina [materiais fotográficos](modelos/Ambientes/igreja-bonfim/pbr/README.md), sombra de contato pré-calculada e uma aproximação da luz refletida sob as telhas. Os caibros compartilham uma malha. O piso coberto responde menos à chuva que as áreas expostas. As [artes conceituais](docs/alpha-7/conceitos/) orientam o trabalho gradual em terra.
+
+[Pátio anterior](docs/alpha-7/antes.png) · [Pátio atual](docs/alpha-7/patio.png) · [Fachada](docs/alpha-7/sea.png) · [Cais](docs/alpha-7/pier.png) · [Chuva](docs/alpha-7/rain.png)
+
 ## Alpha 6.8 · Superfície Viva e Interação Oceânica
 
 Em **Tour Automático → H → Bioma / Câmera**, escolha **33. Golfinhos a bordo** ou **34. Saltos por baixo**. As câmeras acompanham o mesmo percurso na altura do barco e a cerca de dois metros de profundidade. O primeiro salto chega ao ponto mais alto em 5,4 segundos. Os demais golfinhos se alternam entre saltos e respirações.

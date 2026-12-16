@@ -2,6 +2,46 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+// Local horizontal coordinates in metres, relative to the portico centre.
+export const porchLight=`
+  vec2 porch=waterWorld.xz-vec2(-1.96,3.37);
+  porch=mat2(.99749,.07082,-.07082,.99749)*porch;
+  float edge=max(abs(porch.x)-1.89,abs(porch.y)-3.39);
+  float shelter=(1.-smoothstep(-.6,.36,edge))*(1.-smoothstep(4.15,4.45,waterWorld.y));
+  float lift=max(0.,waterWorld.y-1.82);
+  float joint=1.-smoothstep(.0,.17,lift);
+  float bfContact=1.;
+  #ifdef CHAPEL_CAL
+    vec2 floorUV=(waterWorld.xz+vec2(6.,.5))*.125;
+    float floorAO=texture2D(porchAO,floorUV).r;
+    bfContact=mix(1.,floorAO,joint*shelter*max(0.,waterWorldNormal.y));
+    float wear=.48*plCoarse+.27*plFine+.25*floorAO;
+    float spray=(1.-smoothstep(.0,.1+.36*wear,lift))*(1.-.91*max(0.,waterWorldNormal.y));
+    float stain=smoothstep(.53,.85,wear*.73+plFine*.27)*spray;
+    float chalk=dot(diffuseColor.rgb,vec3(.22,.68,.10));
+    diffuseColor.rgb=vec3(1.,.964,.89)*clamp(.54+.81*chalk+.074*plFine,.54,.94);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.42,.36,.28),stain);
+    diffuseColor.rgb*=1.-.22*spray-.12*joint;
+    vec2 slab=abs(fract(porch*1.72)-.5);
+    float grout=smoothstep(.474,.5,max(slab.x,slab.y))*(1.-smoothstep(7.,18.,distance(cameraPosition,waterWorld)));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.62,.54)*(1.-.24*grout),max(0.,waterWorldNormal.y)*joint);
+  #endif
+  #ifdef CHAPEL_WOOD
+    diffuseColor.rgb=pow(max(vec3(0.),diffuseColor.rgb),vec3(.59))*1.48;
+    float foot=1.-smoothstep(.0,.11,lift);
+    diffuseColor.rgb*=1.-foot*.42;
+  #endif
+  diffuseColor.rgb*=bfContact*(1.-.055*shelter);
+`;
+
+export const bounceLight=`
+  // Ground bounce is warmer beneath the tiles. Keep the solar shadow intact.
+  float soffit=shelter*smoothstep(3.42,4.09,waterWorld.y);
+  reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(.84,.78,.72),shelter)*(1.-.36*soffit);
+  reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.069,.049,.028)*waterDay*shelter*bfContact;
+  reflectedLight.directDiffuse*=mix(vec3(1.),vec3(1.11,1.045,.975),waterDay*(1.-waterCover));
+`;
+
 
 /**
  * Classifies a Bonfim island material name into a photorealistic PBR surface kind.
@@ -9,6 +49,8 @@ const UP = new THREE.Vector3(0, 1, 0);
  * @returns {string} Surface category (`rock`, `turf`, `tuft`, `path`, `plaster`, `tile`, `concrete`, `oyster`, `foliage`, `bark`, or `''`).
  */
 export function bonfimKind(name) {
+  if(name==='Costão | Bonfim 7.2')return 'shore';
+  if(name==='Patio_Bonfim')return 'threshold';
   if (!name) return '';
   if (name === 'BonfimOyster') return 'oyster';
   if (name === 'BonfimTuft') return 'tuft';
@@ -54,6 +96,44 @@ export const bonfimLibrary = `
  * @returns {string}
  */
 export function bonfimPigment(kind) {
+  if(kind==='shore')return `
+    vec3 axisN=normalize(waterWorldNormal);
+    vec3 stoneP=waterWorld;
+    vec2 faultUV=vec2(dot(stoneP,vec3(.83,.31,.57)),dot(stoneP,vec3(-.31,.73,.87)));
+    float macro=bfFbm2(faultUV*.61);
+    vec3 plane=abs(axisN);
+    plane*=plane;
+    float grain=dot(plane,vec3(bfNoise2(stoneP.yz*68.),bfNoise2(stoneP.xz*68.),bfNoise2(stoneP.xy*68.)));
+    float fracture=dot(plane,vec3(bfNoise2(stoneP.yz*6.),bfNoise2(stoneP.xz*6.),bfNoise2(stoneP.xy*6.)));
+    vec2 faults=abs(fract(faultUV*vec2(.37,.24)+macro*.27+.023*fracture+.004*grain)-.5);
+    float lineDist=min(faults.x,faults.y);
+    float mask=smoothstep(.54,.79,macro+.24*fracture);
+    float gap=mask*(1.-smoothstep(0.,.0035+min(.005,fwidth(lineDist)),lineDist));
+    float rim=mask*(1.-smoothstep(.0,.041,lineDist));
+    vec3 stUV=stoneP*.61;
+    vec3 colorRock=bfTriplanar(bonfimRockAlbedo,stUV,axisN,1.);
+    vec3 mineral=bfTriplanar(bonfimRockAlbedo,stoneP+vec3(2.9,4.,.2),axisN,2.17);
+    vec2 arm=bfTriplanar(shoreArm,stUV,axisN,1.).rg;
+    float crystal=dot(mineral,vec3(.29,.56,.15));
+    vec3 granite=(colorRock*.73+mineral*.27)*mix(vec3(.48,.53,.61),vec3(1.37,1.32,1.28),macro);
+    granite*=clamp(.39+crystal*3.1,.54,1.65);
+    float h=waterWorld.y-seaLevel;
+    float peak=texture2D(highWaterMap,(waterWorld.xz+vec2(16.,40.))/vec2(32.,64.)).r*2.-1.;
+    float level=h+.095*(fracture-.5)+.04*(grain-.5);
+    float damp=max(waterRain*.87,1.-smoothstep(peak+.025,peak+.27+.24*waterSea,level));
+    float lichen=smoothstep(.61,.76,fracture*.43+macro*.23+grain*.33+crystal*.29)
+      *smoothstep(.43,.94,level);
+    vec3 rust=mix(vec3(.14,.117,.056),vec3(.48,.271,.064),grain);
+    granite=mix(granite,rust,lichen*.67);
+    float salt=1.-smoothstep(.26,.78,level+.18*macro);
+    float algal=salt*smoothstep(.29,.68,fracture+.13*grain);
+    granite=mix(granite,vec3(.048,.058,.019)*(.4+1.3*grain),algal*.69);
+    granite*=mix(.63,1.,arm.r)*(.82+.36*grain)*(1.-.36*gap-.11*rim);
+    granite*=1.-.34*damp-.13*salt;
+    float shells=smoothstep(.89,1.04,grain*.64+fracture*.52)*salt*smoothstep(-.76,-.18,level);
+    diffuseColor.rgb=mix(granite,vec3(.48,.4,.29)*(.55+crystal),shells);
+    float bonfimBump=.007*crystal-.009*rim-.004*gap+.004*shells+.002*lichen;
+  `;
   if (!kind) return '';
   if (kind === 'rock') {
     return `
@@ -110,6 +190,25 @@ export function bonfimPigment(kind) {
       bonfimBump = 0.005 * bfPore + 0.014 * crustShell;
     `;
   }
+  if(kind==='threshold')return `
+    vec2 walk=mat2(.99749,.07082,-.07082,.99749)*(waterWorld.xz-vec2(-1.72,6.85));
+    float grain=bfNoise2(walk*58.);
+    float fleck=bfFbm2(walk*7.);
+    vec2 paver=walk*vec2(1.74,2.5);
+    paver.x+=floor(paver.y)*.5;
+    paver+=.045*(fleck-.5);
+    float stoneSeed=bfHash2(floor(paver));
+    vec2 rect=abs(fract(paver)-.5);
+    float seam=1.-smoothstep(.427,.497,max(rect.x,rect.y)+grain*.026);
+    float edgeDist=max(abs(walk.x)-1.48,walk.y-.82)+.24*(fleck-.5)+.06*(grain-.5);
+    if(edgeDist>.0)discard;
+    float path=1.-smoothstep(-.19,.0,edgeDist);
+    float contact=smoothstep(-.04,.22,walk.y);
+    vec3 stone=vec3(.37,.308,.234)*(.52+stoneSeed*.53+fleck*.31+grain*.23);
+    vec3 soil=mix(vec3(.22,.164,.094),vec3(.39,.345,.18),fleck);
+    diffuseColor.rgb=mix(soil,stone,path*seam)*(.48+.52*contact);
+    float bonfimBump=.012*path*seam+.005*fleck+.002*grain;
+  `;
   if (kind === 'turf') {
     return `
       float bonfimBump = 0.0;
@@ -123,6 +222,8 @@ export function bonfimPigment(kind) {
       float wornPatch = 1.0 - smoothstep(0.62, 1.18, porchDist);
       vec3 wornSoil = mix(vec3(0.42, 0.31, 0.19), vec3(0.56, 0.43, 0.27), gfBlade * 0.7 + gfMed * 0.3);
       diffuseColor.rgb = mix(lush, wornSoil, wornPatch * 0.88);
+      diffuseColor.rgb=mix(vec3(.116,.093,.062)*(.6+.65*gfBlade),diffuseColor.rgb,
+          smoothstep(.18,.63,waterWorldNormal.y));
       bonfimBump = 0.004 * gfBlade;
     `;
   }
@@ -151,8 +252,9 @@ export function bonfimPigment(kind) {
   if (kind === 'plaster') {
     return `
       float bonfimBump = 0.0;
-      float plCoarse = bfFbm2(waterWorld.xz * 0.7 + waterWorld.y * 1.1);
-      float plFine = bfNoise2(waterWorld.xz * 19.0 + waterWorld.y * 23.0);
+      vec2 wallPlane=abs(waterWorldNormal.y)>.72?waterWorld.xz:vec2(waterWorld.x+waterWorld.z,waterWorld.y);
+      float plCoarse = bfNoise2(wallPlane*vec2(3.2,6.));
+      float plFine = bfNoise2(wallPlane*vec2(26.,18.));
       float plinthDamp = (1.0 - smoothstep(1.35, 2.25, waterWorld.y - seaLevel)) * (0.45 + 0.55 * plCoarse);
       diffuseColor.rgb *= 0.90 + 0.12 * plCoarse + 0.06 * plFine;
       diffuseColor.rgb *= 1.0 - 0.11 * plinthDamp;
@@ -162,13 +264,8 @@ export function bonfimPigment(kind) {
   if (kind === 'tile') {
     return `
       float bonfimBump = 0.0;
-      float tileRow = floor(waterWorld.x * 4.2 + waterWorld.z * 2.1);
-      float tileCol = floor(waterWorld.z * 5.2 - waterWorld.x * 1.8);
-      float tileRand = bfHash2(vec2(tileRow, tileCol));
-      float moss = smoothstep(0.66, 0.92, bfFbm2(waterWorld.xz * 2.4) + 0.2 * tileRand);
-      vec3 terra = mix(vec3(0.54, 0.21, 0.095), vec3(0.75, 0.33, 0.15), tileRand);
-      terra = mix(terra, vec3(0.24, 0.28, 0.12), moss * 0.34);
-      diffuseColor.rgb = mix(diffuseColor.rgb * 0.35, terra, 0.78);
+      float moss = smoothstep(.63,.84,bfFbm2(waterWorld.xz*1.68));
+      diffuseColor.rgb=(diffuseColor.rgb+vec3(.052,.023,.011))*mix(vec3(1.7,1.66,1.46),vec3(.7,1.1,.82),moss);
       bonfimBump = 0.003 * bfNoise2(waterWorld.xz * 16.0);
     `;
   }
@@ -205,6 +302,7 @@ export function bonfimPigment(kind) {
  * @returns {string}
  */
 export function bonfimRoughness(kind) {
+  if(kind==='shore')return `roughnessFactor=mix(clamp(arm.g,.57,.96),.23+.14*grain,damp)+.06*shells;`;
   if (!kind) return '';
   if (kind === 'rock') {
     return `
@@ -215,8 +313,8 @@ export function bonfimRoughness(kind) {
   if (kind === 'concrete') return `roughnessFactor = mix(0.84, 0.24, wetBase * 0.82);`;
   if (kind === 'turf') return `roughnessFactor = mix(0.86, 0.94, wornPatch);`;
   if (kind === 'tuft') return `roughnessFactor = 0.84;`;
-  if (kind === 'tile') return `roughnessFactor = 0.54;`;
-  if (kind === 'plaster') return `roughnessFactor = 0.84;`;
+  if (kind === 'tile') return `roughnessFactor = clamp(roughnessFactor,.46,.91);`;
+  if (kind === 'plaster') return `roughnessFactor = clamp(roughnessFactor,.62,.96);`;
   if (kind === 'oyster') return `roughnessFactor = 0.76;`;
   return '';
 }
@@ -229,6 +327,16 @@ export function bonfimRoughness(kind) {
 export function bonfimNormal(kind) {
   if (!kind || kind === 'foliage' || kind === 'bark' || kind === 'tuft') return '';
   return `
+    ${kind==='shore'?`
+      vec3 weights=pow(abs(axisN),vec3(4.));
+      weights/=max(dot(weights,vec3(1.)),.0001);
+      vec2 nx=texture2D(shoreRelief,stUV.yz).xy*2.-1.;
+      vec2 ny=texture2D(shoreRelief,stUV.xz).xy*2.-1.;
+      vec2 nz=texture2D(shoreRelief,stUV.xy).xy*2.-1.;
+      vec3 deltaN=weights.x*vec3(0.,nx)+weights.y*vec3(ny.x,0.,ny.y)+weights.z*vec3(nz,0.);
+      deltaN-=axisN*dot(axisN,deltaN);
+      normal=normalize(normal+mat3(viewMatrix)*deltaN*.78);
+    `:''}
     vec3 bDpX = dFdx(waterWorld), bDpY = dFdy(waterWorld);
     vec2 bDh = vec2(dFdx(bonfimBump), dFdy(bonfimBump));
     vec3 bRx = cross(mat3(viewMatrix) * bDpY, normal);

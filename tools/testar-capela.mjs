@@ -1,6 +1,7 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshStandardMaterial,PerspectiveCamera,Vector3,Scene} from 'three';
 import {Chapel} from '../src/world/chapel.js';
+import {porchContacts,porchTimber,clayEaves,doorIronwork,chapelUV,softenBoard} from '../src/world/chapel-pbr.js';
 import {IslandCollision,WorldCollision} from '../src/world/collision.js';
 import {Player} from '../src/player/player.js';
 import {islandScale} from '../src/world/seabed-field.js';
@@ -13,6 +14,26 @@ async function test(){
  land.scale.setScalar(islandScale);
  land.updateMatrixWorld(true);
  const collision=new WorldCollision([new IslandCollision(land)]);
+ const contacts=porchContacts(land);
+ const seat=land.getObjectByName('Banco_|_assento').geometry;
+ const rounded=softenBoard(seat);
+ rounded.computeBoundingBox();
+ assert(rounded.boundingBox.min.distanceTo(seat.boundingBox.min)<.0001);
+ assert(rounded.boundingBox.max.distanceTo(seat.boundingBox.max)<.0001);
+ assert(contacts.image.data.some(n=>n<110));
+ assert(contacts.image.data.some(n=>n===255));
+ const roof=land.getObjectByProperty('name','Varanda_longitudinal_|_águas');
+ assert(roof,'porch roof');
+ chapelUV(roof,'tile');
+ const frameMesh=porchTimber(roof,new MeshStandardMaterial());
+ const tiles=clayEaves(roof,[null,null,null]);
+ assert.equal(tiles.geometry.attributes.position.count,74*27);
+ const fittings=doorIronwork(land.getObjectByName('Porta_Bonfim'));
+ for(const m of [roof,frameMesh,tiles,fittings]){
+   const {uv,position}=m.geometry.attributes;
+   assert.equal(uv.count,position.count);
+   assert(uv.array.every(Number.isFinite)&&position.array.every(Number.isFinite));
+ }
  const chapel=new Chapel(new Scene(),land,collision);
  const camera=new PerspectiveCamera();
  const frame=chapel.main.door.matrixWorld.clone();

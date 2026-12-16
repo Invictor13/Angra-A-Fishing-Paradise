@@ -493,6 +493,19 @@ export const tourStations = [
   ...encounterViews,
   tidePoolView,
   ...surfaceViews,
+  ...[
+    ['patio','Pátio em primeira pessoa',9.5,'Brisa',[1.5,3.39,9.9],[-2.85,4.04,2.7]],
+    ['mar','Fachada vista do mar',9.5,'Brisa',[8,4.7,29],[-2,3,1]],
+    ['cais','Cais dourado',17.2,'Brisa',[20,3.5,23],[-1,2.8,3]],
+    ['chuva','Chuva na varanda',10,'Temporal',[.6,3.4,8.6],[-2.8,4,2]],
+    ['granito','Granito ao sol',9.1,'Brisa',[3.6,3.25,28.8],[-2.4,1.84,15.6]],
+    ['maresia','Linha da maresia',15.2,'Ventania',[-6,1.18,26.5],[-4,.72,21]],
+    ['base','Muro da praia',9.4,'Brisa',[10,1.55,3],[4,1.52,2.8]],
+    ['escada','Escada da praia',9.5,'Brisa',[7.4,1.32,-5.1],[4.4,1,-5.5]],
+  ].map(([id,title,hour,climate,eye,target])=>({
+    id:'bonfim-'+id,name:'Bonfim · '+title,kind:'Igrejinha',hour,climate,sea:-1,water:.8,ms:20000,
+    pose(cam){cam.position.set(...eye);cam.lookAt(...target);}
+  })),
 ];
 
 // Strictly alternate Igrejinha <-> Mergulho em Bioma in the main menu showcase too (no turtle).

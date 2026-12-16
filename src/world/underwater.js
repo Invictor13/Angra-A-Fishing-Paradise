@@ -6,7 +6,7 @@ import { diveSite, chunkSize } from './seabed-field.js';
 import { Vector3, Vector4, PointLight } from 'three';
 import { submergedLight, waterColumn } from './water-column.js';
 import { reefLighting, reefLibrary, reefPigment, reefNormal, reefLight, reefKind } from './reef-light.js';
-import { bonfimKind, bonfimLibrary, bonfimPigment, bonfimRoughness, bonfimNormal } from './bonfim-pbr.js';
+import { bonfimKind, bonfimLibrary, bonfimPigment, bonfimRoughness, bonfimNormal, porchLight, bounceLight } from './bonfim-pbr.js';
 import { Plankton } from './plankton.js';
 import { sandBank } from './seabed-field.js';
 
@@ -146,6 +146,7 @@ export class Underwater {
   }
 
   shade(material) {
+    const chapel=material.userData.chapel;
     const marine=material.userData.marine;
     const wreck=material.name==='Madeira_Sal';
     const school=material.userData.reefSpecies;
@@ -169,6 +170,7 @@ export class Underwater {
     const bonfim = (!reef && !granite && !growth && !sediments && !wreck) ? bonfimKind(material.name) : '';
     const kind = animal==='agua-viva' || material.name==='Luz_Abissal' ? 'LUMEN' : animal || animation==='fish' ? 'FISH' : (animation==='algae' || animation==='landleaf' || animation==='landfrond') ? 'FOLIAGE' : material.name==='Esponja_Lanterna' ? 'SPONGE' : 'STATIC';
     material.onBeforeCompile = shader => {
+      if(chapel==='plaster')shader.uniforms.porchAO={value:material.userData.contacts};
       if(marine){
         const swimmer=['dolphin','shark','whaleShark'].includes(marine);
         const soft=['anemone','puffer'].includes(marine);
@@ -350,6 +352,13 @@ export class Underwater {
       }
       if(reef==='STONE')shader.uniforms.slopeRock={value:this.reefMaps?.albedo ?? null};
       if(hasRockTex)shader.uniforms.bonfimRockAlbedo={value:this.reefMaps.albedo};
+      if(bonfim==='shore'){
+        const maps=this.ocean.stoneMaps??[this.reefMaps.albedo,this.reefMaps.normal,this.reefMaps.arm];
+        shader.uniforms.bonfimRockAlbedo={value:maps[0]};
+        shader.uniforms.shoreRelief={value:maps[1]};
+        shader.uniforms.shoreArm={value:maps[2]};
+        shader.uniforms.highWaterMap={value:this.ocean.shoreline.texture};
+      }
       if(softBody||animal==='arraia'||animal==='tartaruga-verde'){
         if(animal!=='agua-viva')shader.uniforms.animalPhoto={value:animal==='polvo'?this.reefMaps.octopus:animal==='arraia'?this.reefMaps.ray:this.reefMaps.turtle};
         shader.vertexShader='varying vec3 animalPoint;\n'+shader.vertexShader.replace(
@@ -506,16 +515,19 @@ export class Underwater {
         ${needWorldNormal ? 'varying vec3 waterWorldNormal;' : ''}
         ${reef==='STONE'?'uniform sampler2D slopeRock;':''}
         ${hasRockTex?'uniform sampler2D bonfimRockAlbedo;':''}
+        ${bonfim==='shore'?'uniform sampler2D bonfimRockAlbedo, shoreRelief, shoreArm, highWaterMap;':''}
         uniform vec4 wreckSite,caveRoof,kelpSite,rayPose,octPose,glowSite,glowWake;
         ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto;':''}
         uniform float seaLevel, waterTime, waterDay, waterRain, waterSea, waterImmersion, diveLamp, waterCover;
         uniform vec3 waterSun;
+        ${chapel==='plaster'?'#define CHAPEL_CAL\nuniform sampler2D porchAO;':''}
+        ${chapel==='wood'?'#define CHAPEL_WOOD':''}
         ${waterColumn}
         ${reef ? '#define REEF_'+reef+'\n'+reefLibrary : ''}
         ${sediments ? groundTexture : granite ? graniteLibrary : ''}
         ${bonfim ? bonfimLibrary : ''}
       ` + shader.fragmentShader
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>'+ (animation==='kelp' ? `
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>'+ (chapel?bounceLight:'')+ (animation==='kelp' ? `
           float transmission=pow(max(0.,dot(normalize(waterWorld-cameraPosition),waterSun)),3.);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.35,.85,.32)
             *waterDay*(.16+.74*transmission);
@@ -523,7 +535,8 @@ export class Underwater {
         .replace('#include <color_fragment>', '#include <color_fragment>\n'+(sediments ? groundPigment : '')+(reef ? reefPigment : '')+(reef==='SAND' ? bankPigment : '')+
           (animation==='kelp'?kelpPigment:'')+
           (granite ? granitePigment : '')+bonfimPigment(bonfim)+(animal==='arraia' ? raySkin : animal==='tartaruga-verde' ? turtleSkin : animal==='polvo'?octopusSkin:animal==='agua-viva'?jellySkin:'')+
-          (landWet ? '\nfloat landWet = smoothstep(0.06, 0.45, waterRain) * smoothstep(seaLevel + 0.04, seaLevel + 0.35, waterWorld.y) * smoothstep(0.15, 0.72, waterWorldNormal.y);\ndiffuseColor.rgb *= 1.0 - 0.24 * landWet;' : ''))
+          (chapel?porchLight:'')+
+          (landWet ? '\nfloat landWet = smoothstep(0.06, 0.45, waterRain) * smoothstep(seaLevel + 0.04, seaLevel + 0.35, waterWorld.y) * smoothstep(0.15, 0.72, waterWorldNormal.y);\n'+(chapel?'landWet*=1.-.92*shelter;':'')+'diffuseColor.rgb *= 1.0 - 0.24 * landWet;' : ''))
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n'+
           (animation==='kelp'?'roughnessFactor=.41+.45*crust;':'')+
           (reef && !material.roughnessMap ? `roughnessFactor=mix(roughnessFactor,${roughness},inReef);` : '')+
@@ -540,7 +553,7 @@ export class Underwater {
           }
         `);
     };
-    material.customProgramCacheKey = () => `water-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
+    material.customProgramCacheKey = () => `water-${chapel}-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
   }
 
   update(camera) {

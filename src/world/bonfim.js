@@ -1,4 +1,5 @@
 import { connectBeach } from './beach.js';
+import { sculptShore } from './bonfim-shore.js';
 import { islandScale } from './seabed-field.js';
 import { AnimationMixer, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -45,5 +46,6 @@ export async function loadBonfim(scene, anisotropy = 1) {
   });
 
   connectBeach(model);
+  sculptShore(model);
   return { model, markers, collision: new IslandCollision(model), mixer };
 }
