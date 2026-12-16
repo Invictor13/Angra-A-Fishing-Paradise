@@ -18,7 +18,10 @@ const bankPigment = `
   vec2 delta=abs(waterWorld.xz-vec2(${sandBank.x},${sandBank.z}))-vec2(${sandBank.halfWidth},${sandBank.halfLength});
   float sandWeight=waterImmersion*(1.-smoothstep(0.,6.,length(max(delta,0.))));
   vec2 qBed=waterWorld.xz;
-  float silt=1.-smoothstep(16.,36.,length(qBed-vec2(144.,16.)));
+  float silt=1.-smoothstep(16.,36.,length((qBed-vec2(144.,16.))*vec2(1.,.62)));
+  float shoreRadius=length((qBed+vec2(0.,5.))*vec2(1.,.79));
+  float shallowSand=1.-smoothstep(14.,31.,shoreRadius+4.*(mottling-.5));
+  sandWeight=max(sandWeight,waterImmersion*shallowSand*smoothstep(-6.,-2.,waterWorld.y-seaLevel));
   #ifdef OCEAN_BED
     sandWeight=max(sandWeight,oceanBed.x*waterImmersion);
     silt=max(silt,oceanBed.y);

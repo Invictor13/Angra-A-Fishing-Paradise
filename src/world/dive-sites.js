@@ -7,7 +7,7 @@ import canyon from '../../modelos/Ambientes/canion/canion.glb';
 import wreck from '../../modelos/Ambientes/naufragio/naufragio.glb';
 import kelp from '../../modelos/Ambientes/kelp-gigante/kelp-gigante.glb';
 import glow from '../../modelos/Ambientes/jardim-luminoso/jardim-luminoso.glb';
-import { bedHeight, kelpAxis, randomAt, chunkSize } from './seabed-field.js';
+import { bankCover, bedHeight, kelpAxis, randomAt, chunkSize } from './seabed-field.js';
 
 export const discoveries=[cave,canyon,wreck,kelp,glow];
 
@@ -97,9 +97,10 @@ export class DiveSites {
     for(let i=0;i<64;i++){
       const r=k=>randomAt(cx,cz,51000+i*9+k);
       const side=i%2?1:-1;
-      const u=(Math.floor(i/4)-7.5)*1.39+r(0)-.5;
       const outer=i%4>=2;
-      const v=.84*Math.sin(u*.48)+side*(outer?4.1+4.5*r(1):1.88+1.22*r(1));
+      const spread=outer && site.x===-80 && site.z===112 ? 2.15 : 1;
+      const u=(Math.floor(i/4)-7.5)*1.39*spread+r(0)-.5;
+      const v=.84*Math.sin(u*.48)+side*(outer?(4.1+4.5*r(1))*spread:1.88+1.22*r(1));
       const y=bedHeight(site.x+u,site.z+v);
       const size=.42+r(2)**2*(outer?1.67:1.19);
       this.pose.position.set(half+u,y-.04,half+v);
@@ -136,9 +137,15 @@ export class DiveSites {
       for(let layer=0;layer<layers;layer++){
         const seed=41000+((row*2+(side>0?1:0))*layers+layer)*8;
         const r=k=>randomAt(cx,cz,seed+k);
-        const v=(row-5.5)*2.16+1.54*(r(0)-.5);
+        const spread=site.x===48 && site.z===48 ? 1+layer*.31 : 1;
+        let v=(row-5.5)*2.16*spread+1.54*(r(0)-.5);
         const clearing=Math.exp(-.18*(v-side*3)**2);
-        const u=kelpAxis(v)+side*(3.1+layer*2.72+1.25*r(1)+1.48*clearing);
+        const offset=side*(3.1+layer*2.72*spread+1.25*r(1)+1.48*clearing);
+        if(site.x===48 && site.z===48){
+          // Follow the bank edge, preserving the central swim lane.
+          while(v<18 && bankCover(site.x+kelpAxis(v)+offset,site.z+v)>.6)v+=2.3+r(5);
+        }
+        const u=kelpAxis(v)+offset;
         const x=c*u+s*v,z=c*v-s*u;
         const floor=bedHeight(site.x+x,site.z+z);
         const height=Math.min(-floor-.85,(7+5*vigor+2*r(2))*(layer===0?.82:1)*(1-.51*clearing));

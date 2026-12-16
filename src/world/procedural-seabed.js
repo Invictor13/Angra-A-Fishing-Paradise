@@ -27,6 +27,31 @@ import {
 } from './seabed-field.js';
 
 const meadow = ['Alga_Pradaria','Alga_Pradaria','Alga_Carmesim','Alga_Sargaco'];
+// Distances in world metres. Each apron crosses tile boundaries while the
+// authored centre keeps its own collision geometry and swimming lanes.
+const aprons=[
+  [34,-35,29,23,'granite'], [44,-15,31,27,'reef'],
+  [-39,55,34,38,'grass'], [48,48,25,25,'kelp'],
+  [48,80,29,26,'wreck'], [80,48,28,25,'cave'],
+  [80,80,23,35,'canyon'], [-80,112,31,27,'garden']
+];
+function bonfimApron(x,z){
+  let nearest=1, habitat;
+  for(const [cx,cz,rx,rz,kind] of aprons){
+    const d=((x-cx)/rx)**2+((z-cz)/rz)**2;
+    if(d<nearest){
+      nearest=d;
+      habitat=kind;
+    }
+  }
+  return nearest<.68+.32*noise(x/9,z/9,2107) ? habitat : null;
+}
+
+function coastalGrowth(x,z,depth){
+  const distance=Math.hypot(x,(z+5)*.79);
+  const edge=4*(noise(x/9,z/9,2111)-.5);
+  return Math.min(1,Math.max(0,Math.min((depth-1.6)/5,(distance+edge-14)/17)));
+}
 const kelp = ['Alga_Laminaria','Alga_Sargaco','Alga_Pradaria','Alga_Capim','Alga_Carmesim','Alga_Fita'];
 const gardens = ['Coral_Atol','Coral_Crista','Coral_Terraço'];
 const up = new Vector3(0,1,0);
@@ -292,6 +317,10 @@ export class ProceduralSeabed {
       const y=heights[si]*(1-Math.max(tx,tz))+heights[si+stride+1]*Math.min(tx,tz)
         +heights[si+(tx>=tz?1:stride)]*Math.abs(tx-tz);
       if(y> -1.38) return;
+      if(Math.abs(x)<35 && Math.abs(z+5)<43){
+        const growth=coastalGrowth(x,z,-y);
+        if(growth<.16 || (growth<.72 && name!=='Rocha_Seixo' && name!=='Alga_Capim'))return;
+      }
       let growth=maturity;
       if(id>=4000 && id<30000){
         if(name.startsWith('Alga_') && y< -14)return;
@@ -348,6 +377,50 @@ export class ProceduralSeabed {
       };
       const depth=-height(sx,sz);
       if(depth<1.15)continue;
+      if(Math.abs(px)<35 && Math.abs(pz+5)<43){
+        const density=coastalGrowth(px,pz,depth);
+        if(density<.16)continue;
+        if(density<.72 || randomAt(sourceX,sourceZ,21200+patch)>density*density){
+          if(randomAt(sourceX,sourceZ,21300+patch)<density){
+            const small=patch%3===0?'Alga_Capim':'Rocha_Seixo';
+            plant(small,px,pz,5000+patch,false,.22+.48*density);
+          }
+          continue;
+        }
+      }
+      if(px>-115 && px<110 && pz>-60 && pz<141){
+        const area=bonfimApron(px,pz);
+        if(area){
+          if(bankCover(px,pz)>.8)continue;
+          const draw=k=>randomAt(sourceX,sourceZ,24000+patch*100+k);
+          const patchiness=noise(px/10,pz/10,2108);
+          if(area==='grass' || area==='kelp'){
+            if(patchiness<.3 || depth>19)continue;
+            for(let i=0;i<12;i++){
+              const angle=i*2.4, radius=2.8*draw(i);
+              plant(area==='grass'?'Alga_Oceano':'Alga_Laminaria',px+radius*Math.cos(angle),
+                pz+radius*Math.sin(angle),5000+patch*12+i,false,.65+.55*patchiness);
+            }
+            continue;
+          }
+          const channel=area==='canyon' ? Math.abs(px-80-2*Math.sin(pz*.2)) :
+            area==='cave' ? Math.abs(px-80) : Infinity;
+          if(channel<4 || patchiness<.26)continue;
+          if(area==='wreck' && draw(0)<.64)continue;
+          const reef=area==='reef' && depth>4 && patchiness>.45;
+          const rock=area==='cave'||area==='granite'?'Rocha_Dobra':'Rocha_Camada';
+          const size=area==='wreck'?.58:area==='canyon'?1.42:.75+.47*patchiness;
+          plant(reef?gardens[Math.floor(draw(1)*gardens.length)]:rock,px,pz,900+patch,true,size);
+          const pool=reef?coralGarden:area==='garden'?abyss:wall;
+          const count=reef?12:area==='wreck'?2:5;
+          for(let i=0;i<count;i++){
+            const radius=1+1.65*draw(i+2);
+            plant(pool[Math.floor(draw(i+20)*pool.length)],px+radius*Math.cos(i*2.4),
+              pz+radius*Math.sin(i*2.4),5000+patch*12+i,false,.48+.54*patchiness);
+          }
+          continue;
+        }
+      }
       const grade=.5*Math.hypot(height(sx+1,sz)-height(sx-1,sz),height(sx,sz+1)-height(sx,sz-1));
       const eco=oceanHabitat(px,pz,depth,grade);
       if(eco && randomAt(sourceX,sourceZ,4500+patch)<eco.blend){

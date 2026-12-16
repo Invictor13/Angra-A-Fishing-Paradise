@@ -40,6 +40,9 @@ export class DiveHabitats {
     grouper.geometry.scale(1.7,1.7,1.7);
     for (const site of sites) {
       const group = scene.getObjectByName('Habitat_' + site.id);
+      // The shallow plantings are now rooted on the live beach grid.
+      // Keep the authored rocky shelter and its encrusting life.
+      if(site.id!=='Costao')group.clear();
       group.position.multiplyScalar(islandScale);
       group.scale.multiplyScalar(islandScale);
       const fish = [];

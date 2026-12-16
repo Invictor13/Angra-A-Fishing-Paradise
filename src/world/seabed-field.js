@@ -69,15 +69,16 @@ export function bankDistance(x,z) {
   const dx=Math.abs(x-sandBank.x)-sandBank.halfWidth;
   const dz=Math.abs(z-sandBank.z)-sandBank.halfLength;
   const core=Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz));
+  const shoal=Math.hypot((x-3)*.83,z-73)-18+1.6*Math.sin(x*.24);
   // An elongated sand tongue runs east from the bank toward the granite ledges.
   const along=Math.min(1,Math.max(0,(x-15)/36));
   const tongue=Math.hypot(x-(15+36*along),z-(54-22*along)-2*Math.sin(Math.PI*along))
     -(12-6*along);
-  return Math.min(core,tongue);
+  return Math.min(core,tongue,shoal);
 }
 
 export function bankCover(x,z) {
-  if (z<=18 || z>84 || x< -31 || x>65) return 0;
+  if (z<=18 || z>100 || x< -31 || x>65) return 0;
   const d=bankDistance(x,z);
   const shoreFade=1-smooth(19,30,x);
   return smooth(24+8*shoreFade,27+8*shoreFade,z)*(1-smooth(2,6.5,d+smooth(2,5,d)*(noise(x/5,z/5,83)-.5)*2));
@@ -169,12 +170,12 @@ function bathymetry(x,z) {
 
 export const gorgeSite={id:'DesfiladeiroBonfim',name:'Desfiladeiro submarino',fish:'Xaréu',x:-144,z:16};
 export function gorgeCover(x,z){
-  return 1-smooth(16,33,Math.max(Math.abs(x-gorgeSite.x),Math.abs(z-gorgeSite.z)));
+  return 1-smooth(16,33,Math.max(Math.abs(x-gorgeSite.x),.55*Math.abs(z-gorgeSite.z)));
 }
 
 export const slopeSite={id:'TaludeBonfim',name:'Fundos profundos da Bonfim',fish:'Garoupa',x:144,z:16};
 export function slopeCover(x,z){
-  return 1-smooth(16,36,Math.hypot(x-slopeSite.x,z-slopeSite.z));
+  return 1-smooth(16,36,Math.hypot(x-slopeSite.x,.62*(z-slopeSite.z)));
 }
 
 // Submerged shelves. Coordinates are in metres, relative to Bonfim.
@@ -283,7 +284,7 @@ function originalBed(x,z) {
   }
   // The reef is rooted directly in this continuous surface.
   const meadow=meadowCover(x,z);
-  const extension= x>19 ? bankCover(x,z)*smooth(20,32,x) : 0;
+  const extension=bankCover(x,z)*Math.max(smooth(20,32,x),smooth(73,81,z));
   const ledges=bonfimLedges(x,z);
   if(!extension && !ledges && !meadow && (z<=32 || z>=96 || Math.abs(x)>=32))return open;
   // Long offshore slope, short join on the beach side. Keep solid sites intact.
