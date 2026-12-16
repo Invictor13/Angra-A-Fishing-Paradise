@@ -1,57 +1,68 @@
-const ESTIMATED_BUNDLE_BYTES = 92906391;
 const MIN_INTRO_MS = 3800;
 
 function formatMb(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1);
 }
 
-function injectBlobScript(blob) {
-  const url = URL.createObjectURL(blob);
-  const s = document.createElement('script');
-  s.src = url;
-  s.onload = () => URL.revokeObjectURL(url);
-  s.onerror = () => {
-    URL.revokeObjectURL(url);
-    window.dispatchEvent(new CustomEvent('afp:error', {
-      detail: 'Não foi possível executar o pacote principal do jogo.',
-    }));
-  };
-  document.head.appendChild(s);
+function runScript(url) {
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.onload=()=>{script.remove();resolve();};
+    script.onerror=()=>{script.remove();reject(new Error('Falha ao carregar '+url));};
+    script.src=url;
+    document.head.appendChild(script);
+  });
 }
 
-async function loadMainBundle(onProgress, onFallback) {
-  if (location.protocol === 'file:') {
-    onFallback();
-    const s = document.createElement('script');
-    s.src = './play/game.js';
-    document.head.appendChild(s);
-    return;
-  }
-
-  const res = await fetch('./play/game.js');
-  if (!res.ok) throw new Error(`Falha ao baixar play/game.js (${res.status})`);
-  const totalHeader = Number(res.headers.get('content-length')) || 0;
-  const compressed = !!res.headers.get('content-encoding');
-  const total = (!compressed && totalHeader > 0) ? totalHeader : ESTIMATED_BUNDLE_BYTES;
-
-  if (!res.body?.getReader) {
-    const blob = await res.blob();
-    onProgress(blob.size, blob.size);
-    injectBlobScript(blob);
-    return;
-  }
-
-  const reader = res.body.getReader();
-  const chunks = [];
-  let loaded = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+async function download(file,advance) {
+  if(location.protocol==='file:') return file.url;
+  const response=await fetch(file.url);
+  if(!response.ok)throw new Error(file.name+' HTTP '+response.status);
+  const chunks=[];
+  const reader=response.body.getReader();
+  while(true){
+    const {done,value}=await reader.read();
+    if(done)break;
     chunks.push(value);
-    loaded += value.byteLength;
-    onProgress(loaded, Math.max(total, loaded));
+    advance(value.byteLength);
   }
-  injectBlobScript(new Blob(chunks, { type: 'application/javascript' }));
+  return URL.createObjectURL(new Blob(chunks,{type:'application/javascript'}));
+}
+
+async function loadMainBundle(onProgress,onFallback) {
+  const files=ANGRA_FILES;
+  const total=files.reduce((sum,file)=>sum+file.bytes,0);
+  let loaded=0;
+  const advance=bytes=>onProgress(loaded+=bytes,total);
+  if(location.protocol==='file:')onFallback();
+  globalThis.__angraAssets=Object.create(null);
+  globalThis.__angraPacks=Object.create(null);
+  const game=files.find(file=>file.name==='game');
+  async function load(file){
+    const url=await download(file,advance);
+    try { await runScript(url); }
+    finally { if(url.startsWith('blob:'))URL.revokeObjectURL(url); }
+    if(file===game)return;
+    const entries=globalThis.__angraPacks[file.name];
+    delete globalThis.__angraPacks[file.name];
+    for(const [id,data] of entries){
+      if(file.name==='textures'){
+        globalThis.__angraAssets[id]=data;
+        continue;
+      }
+      const bytes=Uint8Array.fromBase64 ? Uint8Array.fromBase64(data) :
+        Uint8Array.from(atob(data),ch=>ch.charCodeAt(0));
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      globalThis.__angraAssets[id]=new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+  }
+  try {
+    await Promise.all(files.filter(file=>file!==game).map(load));
+    await load(game);
+  } finally {
+    delete globalThis.__angraPacks;
+    delete globalThis.__angraAssets;
+  }
 }
 
 function bootIntro() {

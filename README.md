@@ -337,7 +337,10 @@ O botão **Teste de FPS** no menu roda um percurso com superfície, entrada no m
 | `src/navigation/` | Pilotagem, embarque, ancoragem e atracação |
 | `src/ui/` e `styles/` | Mira, atalhos de itens e avisos de interação |
 | `vendor/three/` | Arquivos do Three.js usados pelo protótipo |
-| `play/game.js` | Arquivo gerado para o navegador, com as cenas e modelos incorporados |
+| `play/game.js` | Código do jogo e bibliotecas |
+| `play/island.js`, `environment.js`, `fauna.js` | Modelos e mapas binários comprimidos com gzip |
+| `play/textures.js` | Texturas JPEG originais |
+| `play/intro.js` | Carregador e versões dos pacotes |
 
 | modelos/ | Cenas e objetos do Blender, organizados por categoria e por conjunto |
 
@@ -351,7 +354,9 @@ blender -b modelos/Ambientes/igreja-bonfim/igreja-bonfim-final.blend --python-ex
 
 O exportador prepara as texturas do navegador, o fundo submerso e os marcadores de posição a partir da cena final.
 
-Ao editar o JavaScript ou substituir o GLB, regenere o arquivo de jogo com `./tools/build.ps1 -Esbuild 'C:\caminho\esbuild.exe'`. A ferramenta usa o executável portátil do esbuild 0.25.12. Para jogar, basta o `index.html` com as pastas `styles/` e `play/` ao lado.
+Para recompilar, use Node.js e o pacote npm `esbuild@0.25.12` com o executável da mesma versão. O script procura a API JavaScript junto ao executável ou no projeto. Para instalar localmente, execute `npm install --no-save --package-lock=false esbuild@0.25.12` e depois `./tools/build.ps1 -Esbuild './node_modules/@esbuild/win32-x64/esbuild.exe'` no Windows x64. Confira os pacotes com `node tools/testar-pacotes.mjs`.
+
+Publique os arquivos de `play/` juntos. O carregador usa uma versão por conteúdo e descompacta os dados no navegador com `DecompressionStream`. Para jogar localmente, abra `index.html` com as pastas `styles/` e `play/` ao lado. Em HTTP, inclua também `modelos/Ambientes/igreja-bonfim/pbr/` para as texturas da igreja.
 
 ## Recife de referência
 
@@ -364,7 +369,7 @@ blender -b modelos/Ambientes/recife-referencia/recife-referencia-final.blend --p
 ./tools/build.ps1 -Esbuild 'C:\caminho\esbuild.exe'
 ```
 
-O mapa `recife-luz.bin` é incorporado a `play/game.js` durante a compilação. Ao montar o canal, o jogo recalcula os canais de altura e exposição e preserva o relevo fino e a porosidade.
+O mapa `recife-luz.bin` é incorporado a `play/environment.js` durante a compilação. Ao montar o canal, o jogo recalcula os canais de altura e exposição e preserva o relevo fino e a porosidade.
 
 O script `tools/refinar-recife.py` recria a modelagem atual a partir de `3-Fases no Blender/recife-fase-luz.blend`. Ele substitui os arquivos finais do recife. Para reproduzir essa etapa, execute o comando abaixo antes de gerar o mapa de luz. O arquivo `recife-fase-luz.glb` é a geometria de comparação e deve permanecer na pasta de fases.
 
