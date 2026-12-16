@@ -363,34 +363,16 @@ body.touch-ui .hud-pause-btn { display: inline-flex; }
   .site-mark small { margin-top: 2px; font-size: 8.5px; letter-spacing: .11em; }
   .aim-ui { top: calc(50% + 18px); max-width: min(320px, calc(100% - 36px)); font-size: 11.5px; }
   .interaction, .feedback { padding: 5px 10px; font-size: 11.5px; }
-  .hud-tray {
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px);
-    gap: 6px;
-    max-width: calc(100% - 170px);
-  }
-  .compass-hud { padding: 6px 12px 6px 8px; gap: 9px; }
-  .compass-dial { width: 34px; height: 34px; }
-  .compass-readout strong { font-size: 12px; }
-  .compass-readout small { font-size: 10px; }
-  #air { padding: 5px 11px; gap: 8px; font-size: 11px; }
-  #fishing-controls {
-    bottom: max(12px, env(safe-area-inset-bottom));
-    width: min(236px, calc(100% - 176px));
-    padding: 8px 12px;
-    font-size: 11.5px;
-    border-radius: 13px;
-  }
-  .catch-row kbd { font-size: 10.5px; padding: 3px 6px; }
-  .camera-overlay { inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
-  .cam-corner { width: 22px; height: 22px; }
-  .cam-focus { width: 40px; height: 40px; }
-  .camera-meta { top: 44px; right: 10px; padding: 4px 9px; font-size: 10.5px; gap: 5px; }
 }
 
 body.touch-ui :is(.hotbar-slot kbd, .corner-shortcut kbd, .camera-meta kbd, #interaction) {
   display: none !important;
 }
 body.touch-ui .hud-pause-btn { display: inline-flex; }
+body.modal-open :is(#touch-controls, #hud-pause-btn, #hud-journal-btn, #hud-map-btn, #hud-bag-btn, #hotbar, .hud-tray, .crosshair, .aim-ui) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 
 .touch-controls {
   position: absolute;
@@ -529,8 +511,6 @@ body.touch-ui .hud-pause-btn { display: inline-flex; }
   .touch-actions { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 50px); gap: 6px; }
   .touch-btn { min-height: 38px; padding: 8px 13px; }
   .touch-btn-primary { min-height: 42px; }
-  .hud-tray { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); }
-  #fishing-controls { bottom: max(8px, env(safe-area-inset-bottom)); }
   .menubar { padding: 18px clamp(16px, 4vw, 48px); }
   .brand-lockup { margin-bottom: 10px; }
   h1 { font-size: clamp(1.65rem, 6vh, 2.5rem); }
@@ -863,6 +843,45 @@ body.touch-ui .hud-pause-btn { display: inline-flex; }
   0% { opacity: .65; }
   100% { opacity: 0; }
 }
+@media (max-width: 720px), (max-height: 520px), (pointer: coarse) {
+  .hud-tray {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 56px);
+    gap: 5px;
+    max-width: calc(100% - 170px);
+  }
+  .compass-hud { padding: 5px 11px 5px 7px; gap: 8px; }
+  .compass-dial { width: 32px; height: 32px; }
+  .compass-readout strong { font-size: 11.5px; }
+  .compass-readout small { font-size: 10px; }
+  #air { padding: 4px 10px; gap: 6px; font-size: 11px; }
+  #air i { width: 52px; height: 3px; }
+  #air b { min-width: 28px; }
+  #air svg { width: 14px; height: 14px; }
+  #fishing-controls {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(228px, calc(100% - 176px));
+    padding: 7px 11px;
+    font-size: 11.5px;
+    border-radius: 13px;
+  }
+  .catch-row kbd { font-size: 10.5px; padding: 3px 6px; }
+  .camera-overlay { inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .cam-corner { width: 22px; height: 22px; }
+  .cam-focus { width: 40px; height: 40px; }
+  .camera-meta { top: 44px; right: 10px; padding: 4px 9px; font-size: 10.5px; gap: 5px; }
+}
+body.touch-ui #air svg { display: none; }
+@media (max-height: 520px) {
+  .hud-tray { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); }
+  #fishing-controls { bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+@media (min-width: 560px) and (max-height: 520px) {
+  .hud-tray {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    max-width: min(260px, calc(100% - 280px));
+  }
+}
 #tackle { display:grid; gap:10px; border:1px solid #79b6ad55; border-radius:10px; padding:14px; margin:0; background:#0b283044 }
 #tackle legend { padding:0 6px; color:#a9e5cd; font-weight:700 }
 #tackle label { display:grid; grid-template-columns:5em minmax(0,1fr); align-items:center; font-size:14px }
@@ -1093,38 +1112,145 @@ body.touch-ui .hud-pause-btn { display: inline-flex; }
   font-size: 12px;
 }
 .secondary-action:hover { background: #1b4b56; }
-@media (max-width: 620px), (max-height: 520px) {
+@media (max-width: 720px), (max-height: 520px), (pointer: coarse) {
   .game-modal {
-    max-height: 94dvh;
-    padding: 12px 15px;
-    border-radius: 15px;
-    font-size: 12.5px;
-  }
-  .game-modal h2 { font-size: 21px; }
-  .game-modal footer { margin-top: 10px; padding-top: 8px; }
-  .clock-modal {
-    width: min(560px, 95vw);
+    width: min(740px, calc(100vw - 20px));
+    max-height: calc(100dvh - 14px);
     margin: auto;
-    max-height: 92dvh;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
-  .clock-modal #analog-clock { width: 128px; height: 128px; }
-  #clock-face { font-size: 22px; }
-  #model-view { aspect-ratio: auto; height: 126px; width: 100%; }
+  .game-modal .log-title small { display: none; }
+  .game-modal h2 { margin: 0; font-size: 19px; line-height: 1.15; }
+  .game-modal h3 { margin: 4px 0 6px; font-size: 11.5px; }
+  .game-modal small { font-size: 11px; line-height: 1.3; }
+  .game-modal button { padding: 6px 10px; font-size: 12px; }
+  .modal-close { padding: 3px 9px !important; font-size: 18px !important; }
+  .game-modal footer { margin-top: 6px; padding-top: 6px; }
+
+  .clock-modal {
+    width: min(740px, calc(100vw - 20px));
+    margin: auto;
+    max-height: calc(100dvh - 14px);
+  }
+  .clock-modal #analog-clock { width: 108px; height: 108px; }
+  #clock-face { font-size: 20px; }
+  .clock-presets { gap: 4px; }
+  .clock-presets button { padding: 5px 2px; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .weather-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px 5px;
+    font-size: 10.5px;
+    border-radius: 8px;
+  }
+  .weather-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .sea-pills { gap: 4px; }
+  .sea-pill { padding: 6px 3px; font-size: 10.5px; }
+  #model-view { aspect-ratio: auto; height: 120px; width: 100%; }
 }
 
 @media (max-height: 520px) {
+  .game-modal {
+    width: min(760px, calc(100vw - 20px));
+    max-height: calc(100dvh - 12px);
+    padding: 9px 14px;
+  }
   .clock-modal[open] {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px 16px;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-rows: auto auto auto auto;
+    gap: 5px 14px;
+    align-items: start;
+    overflow: hidden;
+  }
+  .clock-modal header { grid-column: 1 / -1; grid-row: 1; }
+  .clock-modal .clock-dial-section {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+    margin-top: 0;
+    gap: 4px;
+    min-width: 0;
+  }
+  .clock-modal #analog-clock { width: 88px; height: 88px; }
+  #clock-face { font-size: 17px; }
+  #clock-phase { font-size: 10px; }
+  .weather-pill { padding: 3px 8px; font-size: 10px; }
+  .clock-presets button { padding: 4px 2px; font-size: 9.5px; }
+  #clock-minute { margin: 0; }
+  .clock-lock-row { font-size: 10.5px; gap: 6px; }
+  .clock-modal .weather-section { grid-column: 2; grid-row: 2; min-width: 0; }
+  .clock-modal .sea-section { grid-column: 2; grid-row: 3; min-width: 0; }
+  .weather-section h3, .sea-section h3 { margin: 0 0 4px; font-size: 10.5px; }
+  .weather-grid { gap: 4px; }
+  .weather-btn { padding: 5px 4px; font-size: 10px; }
+  .sea-pill { padding: 5px 2px; font-size: 10px; }
+  .clock-modal footer { grid-column: 1 / -1; grid-row: 4; margin-top: 2px; padding-top: 5px; }
+
+  .backpack-modal[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.95fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px 14px;
+    align-items: start;
+    overflow: hidden;
+  }
+  .backpack-modal header { grid-column: 1 / -1; grid-row: 1; }
+  .backpack-modal .backpack-section { grid-column: 1; grid-row: 2; margin: 0; min-width: 0; }
+  .backpack-modal .stock-grid {
+    grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+    gap: 6px;
+    max-height: calc(100dvh - 115px);
+    overflow-y: auto;
+  }
+  .backpack-modal .stock-empty { padding: 14px 10px; font-size: 11px; }
+  .backpack-modal #tackle {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .backpack-modal #tackle label { font-size: 11.5px; grid-template-columns: 4.5em minmax(0, 1fr); }
+  .backpack-modal #tackle select { padding: 5px 6px; font-size: 11px; }
+  .backpack-modal #tackle small { font-size: 10px; line-height: 1.25; }
+  .backpack-modal footer { grid-column: 1 / -1; grid-row: 3; margin-top: 0; padding-top: 5px; }
+
+  .fishing-journal .log-level { margin: 4px 0; font-size: 11px; }
+  .fishing-journal #log-nav { margin-bottom: 6px; padding: 3px; }
+  .fishing-journal #log-nav button { padding: 5px 4px; font-size: 11px; }
+  .fishing-journal #species {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.95fr);
+    gap: 5px 12px;
     align-items: start;
   }
-  .clock-modal header,
-  .clock-modal footer { grid-column: 1 / -1; }
-  .clock-modal .clock-dial-section { margin-top: 0; gap: 6px; grid-row: 2 / span 2; }
-  .clock-modal .weather-section { grid-column: 2; grid-row: 2; }
-  .clock-modal .sea-section { grid-column: 2; grid-row: 3; }
-  #chart-map { aspect-ratio: auto; height: 148px; }
+  .fishing-journal #species .log-row { grid-column: 1; }
+  .fishing-journal #model-view { grid-column: 1; height: 122px; margin: 0; }
+  .fishing-journal #species > small { grid-column: 1; font-size: 10px; }
+  .fishing-journal #specimen-info {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .fishing-journal #upgrades {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 5px 12px;
+  }
+  .fishing-journal #gallery {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    max-height: 175px;
+    overflow-y: auto;
+    gap: 8px;
+    margin-top: 4px;
+  }
 }
 
 .chart-modal { width: min(620px, 95vw); }
@@ -1147,6 +1273,35 @@ body.touch-ui .hud-pause-btn { display: inline-flex; }
   .chart-modal .log-title small {display:none}
   .chart-modal h2 {font-size:25px}
   .chart-modal footer {margin-top:8px;padding-top:5px}
+}
+@media (max-width: 720px), (max-height: 520px), (pointer: coarse) {
+  .chart-modal { width: min(740px, calc(100vw - 20px)); padding: 10px 14px; }
+  .chart-modal h2 { font-size: 19px; }
+  .chart-modal footer { margin-top: 6px; padding-top: 6px; }
+}
+@media (max-height: 520px) {
+  .chart-modal[open] { overflow: hidden; }
+  .chart-modal #chart {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+    grid-template-rows: auto auto auto;
+    gap: 6px 12px;
+    align-items: start;
+    margin-top: 6px;
+  }
+  .chart-modal #chart-map {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1.8;
+    max-height: calc(100dvh - 102px);
+  }
+  .chart-modal .chart-key { grid-column: 2; grid-row: 1; margin: 0; font-size: 11px; }
+  .chart-modal .chart-row { grid-column: 2; grid-row: 2; flex-direction: column; gap: 6px; margin: 0; }
+  .chart-modal #chart-destination { flex: none; width: 100%; padding: 6px 8px; font-size: 11.5px; }
+  .chart-modal #chart-action { width: 100%; }
+  .chart-modal #chart-detail { grid-column: 2; grid-row: 3; font-size: 11px; }
 }
 
 .intro-overlay {

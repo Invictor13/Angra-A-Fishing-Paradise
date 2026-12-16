@@ -116,6 +116,8 @@ async function start() {
     if (mode !== 'play') return;
     mode = 'journal';
     input.setActive(false);
+    touchControls?.sync({ mode });
+    document.body.classList.add('modal-open');
     audio.quiet();
     clock.sync();
     openFn();
@@ -158,7 +160,9 @@ async function start() {
     if (mode === 'menu' || mode === 'journal' || mode === 'tour') return;
     mode = 'menu';
     offeredInteraction = null;
+    document.body.classList.remove('modal-open');
     input.setActive(false);
+    touchControls?.sync({ mode });
     audio.quiet();
     hud.playing(false);
   }
@@ -190,6 +194,7 @@ async function start() {
     [clock.modal, 'Digit4'],
   ]) {
     panel.addEventListener('close', () => {
+      document.body.classList.remove('modal-open');
       input.capture();
       mode = 'play';
       elapsed = 0;
