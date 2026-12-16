@@ -1,6 +1,7 @@
 import { DiveOptics, cameraWater } from './dive-optics.js';
 import { kelpPigment } from './kelp.js';
 import { cloudField } from './sky.js';
+import { createSandAtlas } from './ocean-atlas.js';
 import { tissueLibrary, headLibrary, octopusSkin, jellySkin, turtleSkin, raySkin } from './meadow-skin.js';
 import { fishMotion, applyFishSkinShader, reefSkinKeys } from './reef-fish.js';
 import { graniteAtlas, graniteLibrary, granitePigment } from './granite-material.js';
@@ -60,7 +61,7 @@ const bankPigment = `
     +nearGrain*(.58*(grains-.5)+.36*(pores-.5)+.75*shell));
   diffuseColor.rgb=mix(diffuseColor.rgb,quartz,sandWeight);
   reefBump=mix(reefBump,.047*dune*ridgeFade+.0014*(grains+shell)*nearGrain,sandWeight);
-  reefBump=mix(reefBump,.0022*photoGrain+.0011*grains+.0007*pores,beachClose);
+  reefBump=mix(reefBump,.0009*photoGrain+.0006*grains,.25*beachClose*(1.-wetSand));
   vec2 toOct=qBed-octPose.xy;
   if(dot(toOct,toOct)<.49){
     vec2 qOct=vec2(dot(toOct,vec2(octPose.w,-octPose.z)),dot(toOct,octPose.zw));
@@ -100,20 +101,43 @@ const groundPigment = `
   diffuseColor.rgb*=coating*(.62+.43*grains+.28*pores+.085*sandWave);
   #ifdef REEF_SAND
     float beachBand=smoothstep(-.95,-.08,waterWorld.y-seaLevel);
-    float highWater=.085+.22*waterSea+.065*sin(waterTime*.24+bedUV.y*.32)+.075*(mottling-.5);
-    float wetSand=1.-smoothstep(highWater-.055,highWater+.075,waterWorld.y-seaLevel);
-    vec2 sandPhotoUV=waterWorld.xz*.83;
+    float swashAlong=sin(waterWorld.x*.18-waterWorld.z*.14+waterTime*.16)*.58+sin(waterWorld.x*.37+waterWorld.z*.29-waterTime*.09)*.28;
+    float swashPhase=fract(waterTime*.24+swashAlong*.095);
+    float swashLive=swashPhase<.32?pow(smoothstep(0.,.32,swashPhase),.72):1.-pow(smoothstep(.32,.88,swashPhase),1.35);
+    float setLift=.72+.34*sin(waterTime*.24+sin(waterTime*.11)*1.3);
+    float liveReach=swashLive*setLift*(.04+.19*waterSea);
+    float crestReach=(.045+.15*waterSea)*setLift;
+    float highWater=max(liveReach,crestReach*.82)+.022+.014*(mottling-.5);
+    float elev=waterWorld.y-seaLevel;
+
+    // Close to water: wave wash smooths sand completely flat & sleek (wetSand + smooth tidal zone)
+    // Far from water: dry sand blooms into soft sculpted dunes, scoops & hollows (Photos 2 & 3)
+    float wetSand=1.-smoothstep(highWater-.030,highWater+.032,elev);
+    float dampHalo=1.-smoothstep(highWater,highWater+.08+.04*waterSea,elev);
+    float tidalSmooth=smoothstep(highWater+.08,highWater+.36+.08*waterSea,elev)*beachBand;
+
+    vec2 sandPhotoUV=waterWorld.xz*.88;
+    vec4 sandRelief=texture2D(sandAtlas,waterWorld.xz*.34);
+    vec4 sandDetail=texture2D(sandAtlas,mat2(.80,.60,-.60,.80)*waterWorld.xz*.85+vec2(.37,.61));
+    float fineSandGrain=texture2D(sandAtlas,waterWorld.xz*2.15).a;
     vec3 sandRGB=texture2D(siltPhoto,sandPhotoUV).rgb;
     float sPhotoA=sandRGB.g;
     float sPhotoB=texture2D(siltPhoto,mat2(.24,.31,-.31,.24)*sandPhotoUV).g;
-    float beachClose=beachBand*(1.-smoothstep(2.,10.,distance(cameraPosition,waterWorld)));
-    float photoGrain=clamp(.92+1.48*(sPhotoA-.30)+.65*(sPhotoB-.30),.4,1.55);
-    vec3 sandTone=mix(vec3(.78,.62,.40),vec3(.38,.245,.13),wetSand);
-    float shellFlecks=smoothstep(.83,.97,pores)*.23;
-    diffuseColor.rgb=mix(diffuseColor.rgb,sandTone*photoGrain*(.62+.34*mottling+.24*grains+.032*sandWave+shellFlecks),beachBand);
-    vec3 quartzColor=max(vec3(.035),sandRGB*vec3(1.65,1.86,2.05));
-    diffuseColor.rgb=mix(diffuseColor.rgb,quartzColor*(.68+.58*mottling+.55*(sPhotoB-.3)+.34*(grains-.5))
-      *mix(vec3(1.),vec3(.51,.43,.35),wetSand),.84*beachClose);
+    float beachClose=beachBand*(1.-smoothstep(2.,18.,distance(cameraPosition,waterWorld)));
+    float photoGrain=clamp(.96+.36*(fineSandGrain-.5)+.26*(sPhotoA-.35),.78,1.24);
+
+    // Dual-scale sculpted dry-sand dunes & footprint hollows with warm cavity contrast (Photos 2 & 3)
+    float sandHeight=sandRelief.b*.64+sandDetail.b*.36;
+    float hollowShade=mix(1.,.54+.58*(sandHeight*(.35+.65*sandHeight)),tidalSmooth);
+
+    // Rich golden beach sand (Photo 2 & 4) -> smooth warm wet amber near waves (Photo 4)
+    vec3 drySandCol=vec3(.84,.69,.46);
+    vec3 dampSandCol=vec3(.73,.57,.37);
+    vec3 wetSandCol=vec3(.58,.42,.24);
+    vec3 baseBeach=mix(mix(drySandCol,dampSandCol,dampHalo*.60),wetSandCol,wetSand);
+    float sparkle=smoothstep(.88,.99,fineSandGrain)*tidalSmooth*waterDay*beachClose*.18;
+    vec3 finalBeach=baseBeach*photoGrain*hollowShade*(.95+.08*(fineSandGrain-.5))+vec3(.14,.11,.07)*sparkle;
+    diffuseColor.rgb=mix(diffuseColor.rgb,finalBeach,beachBand);
   #endif
 `;
 
@@ -262,7 +286,7 @@ export class Underwater {
           `:''}
         `);
       }
-      const hasRockTex = (bonfim === 'rock' || bonfim === 'path') && !!this.reefMaps?.albedo;
+      const hasRockTex = (bonfim === 'rock' || bonfim === 'path' || bonfim === 'walkstone') && !!this.reefMaps?.albedo;
       if(offshore){
         shader.vertexShader='attribute vec3 habitat; varying vec3 oceanBed;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\noceanBed=habitat;');
         shader.fragmentShader='#define OCEAN_BED\nvarying vec3 oceanBed;\n'+shader.fragmentShader;
@@ -360,15 +384,16 @@ export class Underwater {
         shader.uniforms.slopeShade=this.slopeShade;
         shader.uniforms.siltPhoto={value:this.reefMaps?.sand ?? null};
         shader.uniforms.shoreNormal={value:this.reefMaps?.sandNormal ?? null};
+        shader.uniforms.sandAtlas=this.sandAtlas??={value:createSandAtlas()};
       }
       if(reef==='STONE')shader.uniforms.slopeRock={value:this.reefMaps?.albedo ?? null};
       if(hasRockTex)shader.uniforms.bonfimRockAlbedo={value:this.reefMaps.albedo};
-      if(bonfim==='shore'){
-        const maps=this.ocean.stoneMaps??[this.reefMaps.albedo,this.reefMaps.normal,this.reefMaps.arm];
-        shader.uniforms.bonfimRockAlbedo={value:maps[0]};
-        shader.uniforms.shoreRelief={value:maps[1]};
-        shader.uniforms.shoreArm={value:maps[2]};
-        shader.uniforms.highWaterMap={value:this.ocean.shoreline.texture};
+      if(bonfim==='shore'||bonfim==='walkstone'){
+        const maps=this.ocean.stoneMaps??(this.reefMaps?[this.reefMaps.albedo,this.reefMaps.normal,this.reefMaps.arm]:[]);
+        if(maps[0])shader.uniforms.bonfimRockAlbedo={value:maps[0]};
+        if(maps[1])shader.uniforms.shoreRelief={value:maps[1]};
+        if(maps[2])shader.uniforms.shoreArm={value:maps[2]};
+        if(bonfim==='shore')shader.uniforms.highWaterMap={value:this.ocean.shoreline.texture};
       }
       if(softBody||animal==='arraia'||animal==='tartaruga-verde'){
         if(animal!=='agua-viva')shader.uniforms.animalPhoto={value:animal==='polvo'?this.reefMaps.octopus:animal==='arraia'?this.reefMaps.ray:this.reefMaps.turtle};
@@ -533,9 +558,9 @@ export class Underwater {
         ${needWorldNormal ? 'varying vec3 waterWorldNormal;' : ''}
         ${reef==='STONE'?'uniform sampler2D slopeRock;':''}
         ${hasRockTex?'uniform sampler2D bonfimRockAlbedo;':''}
-        ${bonfim==='shore'?'uniform sampler2D bonfimRockAlbedo, shoreRelief, shoreArm, highWaterMap;':''}
+        ${bonfim==='shore'?'uniform sampler2D bonfimRockAlbedo, shoreRelief, shoreArm, highWaterMap;':bonfim==='walkstone'&&((this.ocean.stoneMaps?.[1]??this.reefMaps?.normal)&&(this.ocean.stoneMaps?.[2]??this.reefMaps?.arm))?'#define BONFIM_ROCK_RELIEF\nuniform sampler2D shoreRelief, shoreArm;':''}
         uniform vec4 wreckSite,caveRoof,kelpSite,rayPose,octPose,glowSite,glowWake;
-        ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto,shoreNormal;':''}
+        ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto,shoreNormal,sandAtlas;':''}
         uniform float seaLevel, waterTime, waterDay, waterRain, waterSea, waterImmersion, diveLamp, waterCover;
         uniform vec3 waterSun;
         ${landWet?'uniform sampler2D turbulence; uniform float cloudDrift,cover,rain;\n'+cloudField:''}
@@ -576,7 +601,7 @@ export class Underwater {
           bonfimRoughness(bonfim)+
           (growth==='brain' ? 'roughnessFactor=.69-.32*ridge;' : '')+
           (school!==undefined ? 'roughnessFactor=fishUV.x<0.?.14:(fishUV.x>1.5?.55:.28+.12*abs(fishUV.y));' : '')+
-          (reef==='SAND' && sediments ? 'roughnessFactor-=.46*wetSand*beachBand;' : '')+
+          (reef==='SAND' && sediments ? 'roughnessFactor=mix(roughnessFactor,mix(.88,.10,smoothstep(.15,.92,wetSand*(.55+.45*sPhotoB)+dampHalo*.22)),beachBand);' : '')+
           (landWet ? '\nfloat puddle = smoothstep(0.55, 0.85, sin(waterWorld.x * 0.83 + sin(waterWorld.z * 0.67)) * 0.5 + 0.5);\nroughnessFactor = mix(roughnessFactor, mix(0.24, 0.08, puddle), landWet * smoothstep(0.45, 0.88, waterWorldNormal.y));' : ''))
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n'+(reef ? reefNormal : '')+bonfimNormal(bonfim))
         .replace('#include <opaque_fragment>', lighting+'\n#include <opaque_fragment>')

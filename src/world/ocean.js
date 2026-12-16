@@ -1,5 +1,6 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, ShaderMaterial, Vector2, Vector3 } from 'three';
 import { oceanFragment, oceanVertex } from './ocean-surface.js';
+import { createOceanAtlas } from './ocean-atlas.js';
 import { createSky } from './sky.js';
 import { coastalLift, createSpray } from './breakers.js';
 import { waveHeight } from './waves.js';
@@ -10,16 +11,27 @@ const deepWater = new Color('#07356b');
 const nightWater = new Color('#152334');
 const stormWater = new Color('#254f60');
 
-function oceanGrid(radius) {
-  const rings = 88;
-  const sides = 184;
+function oceanGrid(radius, limited = false) {
+  // Dense surf zone rings (0..54 m) keep breaking waves smooth without facets;
+  // sparse exponential outer rings reach the horizon with minimal vertex/pixel cost.
+  const innerRings = limited ? 26 : 36;
+  const outerRings = limited ? 16 : 22;
+  const rings = innerRings + outerRings;
+  const sides = limited ? 88 : 128;
+  const surfSpan = 54;
   const vertices = [0, 0, 0];
   const indices = [];
 
-  // Concentrate vertices near the player and extend the last rings beyond the far plane.
-  const growth = Math.log(1 + radius * 0.84);
+  const growth = Math.log(1 + Math.max(1, radius - surfSpan) * 0.42);
   for (let ring = 0; ring < rings; ring++) {
-    const distance = Math.expm1(growth * (ring + 1) / rings) / 0.84;
+    let distance;
+    if (ring < innerRings) {
+      const t = (ring + 1) / innerRings;
+      distance = surfSpan * (0.22 * t + 0.78 * t * t);
+    } else {
+      const t = (ring - innerRings + 1) / outerRings;
+      distance = surfSpan + Math.expm1(growth * t) / 0.42;
+    }
     for (let i = 0; i < sides; i++) {
       const angle = 2 * Math.PI * i / sides;
       vertices.push(Math.sin(angle) * distance, 0, Math.cos(angle) * distance);
@@ -37,7 +49,7 @@ function oceanGrid(radius) {
 }
 
 export class Ocean {
-  constructor(scene, seaLevel, far, weather, coast) {
+  constructor(scene, seaLevel, far, weather, coast, limited = false) {
     this.seaLevel = seaLevel;
     this.time = 0;
     this.weather = weather;
@@ -46,6 +58,7 @@ export class Ocean {
     this.uniforms = {
       ...weather.uniforms,
       ...coast,
+      oceanAtlas: { value: createOceanAtlas() },
       time: { value: 0 },
       diveDepth: { value: 0 },
       opticalDensity: { value: 1 },
@@ -62,7 +75,7 @@ export class Ocean {
 
     this.spray=createSpray(scene,this.uniforms,seaLevel);
     this.sky = createSky(far, this.uniforms);
-    this.mesh = new Mesh(oceanGrid(far * 1.3), new ShaderMaterial({
+    this.mesh = new Mesh(oceanGrid(far * 1.3, limited), new ShaderMaterial({
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,

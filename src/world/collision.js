@@ -11,7 +11,7 @@ export class IslandCollision {
     model.traverse(object => {
       if (!object.isMesh) return;
       for (let node = object; node; node = node.parent) {
-        if (node.name==='Porta_Bonfim' || node.name==='Porta_Lavabo' || node.name.startsWith('Veg_') || node.name.startsWith('Ilha_Costao_Continuo_Fundo')) return;
+        if (node.name==='Porta_Bonfim' || node.name==='Porta_Lavabo' || node.name==='Porta_Verde' || node.name.startsWith('Veg_') || node.name.startsWith('Ilha_Costao_Continuo_Fundo')) return;
         if (node === model) break;
       }
       object.layers.enable(collisionLayer);

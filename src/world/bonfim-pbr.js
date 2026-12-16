@@ -58,6 +58,7 @@ export function bonfimKind(name) {
   if (name === 'BonfimBark') return 'bark';
   if (name.startsWith('Costão |') || name.startsWith('Laje |') || name === 'Granito molhado' || name === 'Granito 5') return 'rock';
   if (name.startsWith('Gramado |') || name.startsWith('Transição |') || name === 'BonfimGrass') return 'turf';
+  if (name === 'BonfimWalkStone') return 'walkstone';
   if (name.startsWith('Solo |') || name.startsWith('Caminho |')) return 'path';
   if (name.startsWith('Cal |') || name.startsWith('Muro |')) return 'plaster';
   if (name.startsWith('Telha |')) return 'tile';
@@ -228,7 +229,15 @@ export function bonfimPigment(kind) {
       float porchDist = length(porchD) + (gfMed - 0.5) * 0.34;
       float wornPatch = 1.0 - smoothstep(0.62, 1.18, porchDist);
       vec3 wornSoil = mix(vec3(0.42, 0.31, 0.19), vec3(0.56, 0.43, 0.27), gfBlade * 0.7 + gfMed * 0.3);
+      float walkZ = clamp((waterWorld.z + 9.6) / 16.4, 0.0, 1.0);
+      float walkX = 0.60 + 0.92 * walkZ + 1.65 * walkZ * walkZ;
+      float gateFlare = exp(-pow((waterWorld.z + 4.9) / 1.15, 2.0));
+      float walkSpan = 1.12 + 1.10 * gateFlare;
+      float walkDist = abs(waterWorld.x - (walkX + 0.85 * gateFlare)) - walkSpan + (gfMed - 0.5) * 0.38;
+      float walkSoilMask = (1.0 - smoothstep(-0.25, 0.35, walkDist)) * smoothstep(-10.2, -8.5, waterWorld.z) * (1.0 - smoothstep(6.2, 7.6, waterWorld.z));
+      vec3 jointSoil = mix(vec3(0.28, 0.27, 0.16), vec3(0.38, 0.34, 0.21), gfBlade * 0.65 + gfMed * 0.35);
       diffuseColor.rgb = mix(lush, wornSoil, wornPatch * 0.88);
+      diffuseColor.rgb = mix(diffuseColor.rgb, jointSoil, walkSoilMask * 0.22);
       float gfSlope = smoothstep(.14,.65,waterWorldNormal.y);
       float gfEdge = waterWorld.y+.46*(gfClump-.5)+.21*(gfBlade-.5)+.32*(gfMed-.5);
       float gfCover = smoothstep(.38,1.04,gfEdge);
@@ -246,6 +255,38 @@ export function bonfimPigment(kind) {
       float gfMed = bfFbm2(waterWorld.xz * 1.35 + 4.2);
       vec3 turfMatch = mix(vec3(0.175, 0.30, 0.078), vec3(0.35, 0.48, 0.13), gfMacro * 0.65 + gfMed * 0.35);
       diffuseColor.rgb = diffuseColor.rgb * turfMatch * 1.28;
+    `;
+  }
+  if (kind === 'walkstone') {
+    return `
+      float bonfimBump = 0.0;
+      vec3 axisN = normalize(waterWorldNormal);
+      vec3 stUV = waterWorld * 1.18;
+      float sMacro = bfFbm2(waterWorld.xz * 1.55);
+      float sCrack = bfFbm2(waterWorld.xz * 4.8 + sMacro * 1.9);
+      float sGrain = bfNoise2(waterWorld.xz * 34.0 + waterWorld.y * 14.0);
+      float sMicro = bfNoise2(waterWorld.xz * 82.0);
+      vec3 stoneTone = diffuseColor.rgb;
+      #ifdef BONFIM_ROCK_TEX
+        vec3 stTexA = bfTriplanar(bonfimRockAlbedo, waterWorld, axisN, 0.85);
+        vec3 stTexB = bfTriplanar(bonfimRockAlbedo, waterWorld + vec3(2.3, 0.7, 4.1), axisN, 2.45);
+        float stLuma = dot(stTexA * 0.58 + stTexB * 0.42, vec3(0.30, 0.58, 0.12));
+        float crystal = smoothstep(0.55, 0.85, stLuma);
+        stoneTone *= mix(0.68, 1.32, clamp(stLuma * 1.48, 0.0, 1.0));
+        stoneTone += vec3(0.05, 0.052, 0.048) * crystal;
+        bonfimBump += (stLuma - 0.46) * 0.042;
+      #endif
+      float fissure = 1.0 - smoothstep(0.0, 0.08, abs(sCrack - 0.5));
+      float mica = smoothstep(0.74, 0.94, sGrain * 0.6 + sMicro * 0.4);
+      stoneTone *= mix(1.0, 0.64, fissure * 0.65);
+      stoneTone = mix(stoneTone, stoneTone * 0.58, mica * 0.45);
+      stoneTone *= 0.88 + 0.22 * sMacro + 0.14 * (sGrain - 0.5);
+      #ifdef BONFIM_ROCK_RELIEF
+        vec2 stArm = bfTriplanar(shoreArm, stUV, axisN, 1.0).rg;
+        stoneTone *= mix(0.68, 1.06, stArm.r);
+      #endif
+      diffuseColor.rgb = stoneTone;
+      bonfimBump += 0.011 * (sGrain - 0.5) + 0.005 * (sMicro - 0.5) - 0.012 * fissure;
     `;
   }
   if (kind === 'path') {
@@ -324,6 +365,13 @@ export function bonfimRoughness(kind) {
     `;
   }
   if (kind === 'concrete') return `roughnessFactor = mix(0.84, 0.24, wetBase * 0.82);`;
+  if (kind === 'walkstone') return `
+    #ifdef BONFIM_ROCK_RELIEF
+      roughnessFactor = clamp(stArm.g, 0.58, 0.95);
+    #else
+      roughnessFactor = 0.88;
+    #endif
+  `;
   if (kind === 'turf') return `roughnessFactor = mix(0.86, 0.94, wornPatch);`;
   if (kind === 'tuft') return `roughnessFactor = 0.84;`;
   if (kind === 'tile') return `roughnessFactor = clamp(roughnessFactor,.46,.91);`;
@@ -340,7 +388,8 @@ export function bonfimRoughness(kind) {
 export function bonfimNormal(kind) {
   if (!kind || kind === 'foliage' || kind === 'tuft') return '';
   return `
-    ${kind==='shore'?`
+    ${kind==='shore'||kind==='walkstone'?`
+      ${kind==='walkstone'?'#ifdef BONFIM_ROCK_RELIEF':''}
       vec3 weights=pow(abs(axisN),vec3(4.));
       weights/=max(dot(weights,vec3(1.)),.0001);
       vec2 nx=texture2D(shoreRelief,stUV.yz).xy*2.-1.;
@@ -348,7 +397,8 @@ export function bonfimNormal(kind) {
       vec2 nz=texture2D(shoreRelief,stUV.xy).xy*2.-1.;
       vec3 deltaN=weights.x*vec3(0.,nx)+weights.y*vec3(ny.x,0.,ny.y)+weights.z*vec3(nz,0.);
       deltaN-=axisN*dot(axisN,deltaN);
-      normal=normalize(normal+mat3(viewMatrix)*deltaN*.78);
+      normal=normalize(normal+mat3(viewMatrix)*deltaN*${kind==='walkstone'?'.95':'.78'});
+      ${kind==='walkstone'?'#endif':''}
     `:''}
     vec3 bDpX = dFdx(waterWorld), bDpY = dFdy(waterWorld);
     vec2 bDh = vec2(dFdx(bonfimBump), dFdy(bonfimBump));
@@ -935,9 +985,19 @@ function hideLegacyVegetation(model) {
     'Veg_Restinga',
     'Veg_Restinga001',
     'Veg_Gramado | touceiras baixas',
+    'Pátio_|_caminho_lateral',
+    'Passagem_|_ligação_ao_caminho_lateral',
+    'Veg_Caminho_lateral_|_pedras_rasas_irregulares',
+    'Veg_Passagem_|_pedras_do_acesso',
   ]);
   model.traverse((obj) => {
-    if (legacyNames.has(obj.name)) {
+    if (
+      legacyNames.has(obj.name) ||
+      obj.name.startsWith('Pátio_|_caminho_lateral') ||
+      obj.name.startsWith('Passagem_|_ligação') ||
+      obj.name.includes('Caminho_lateral_|_pedras') ||
+      obj.name.includes('pedras_do_acesso')
+    ) {
       obj.visible = false;
       return;
     }
@@ -947,10 +1007,253 @@ function hideLegacyVegetation(model) {
         obj.visible = false;
       }
     }
+    if (obj.isMesh && obj.name === 'Escada_|_patamar_do_pátio') {
+      const g = obj.geometry = obj.geometry.clone();
+      const pos = g.attributes.position;
+      const inv = obj.matrixWorld.clone().invert();
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+        const wallX = 3.74 - 0.055 * (v.z + 4.9);
+        if (v.x < wallX) {
+          v.x = wallX;
+          v.applyMatrix4(inv);
+          pos.setXYZ(i, v.x, v.y, v.z);
+        }
+      }
+      pos.needsUpdate = true;
+      g.computeVertexNormals();
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+    }
   });
 }
 
-function buildPatioGrass(group, model, seaLevel, rng) {
+function clipConvexPolyHalfPlane(poly, mx, mz, nx, nz) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const da = (a[0] - mx) * nx + (a[1] - mz) * nz;
+    const db = (b[0] - mx) * nx + (b[1] - mz) * nz;
+    if (da <= 0) {
+      out.push(a);
+      if (db > 0) {
+        const t = da / (da - db);
+        out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+      }
+    } else if (db <= 0) {
+      const t = da / (da - db);
+      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    }
+  }
+  return out;
+}
+
+function walkwayEnvelope(x, z) {
+  const t = THREE.MathUtils.clamp((z + 9.6) / 16.4, 0, 1);
+  const spineX = 0.62 + 0.92 * t + 1.62 * t * t;
+  const gateFlare = Math.exp(-(((z + 4.92) / 1.12) ** 2));
+  const halfW = 1.04 + 0.20 * Math.sin(t * Math.PI) + 0.85 * gateFlare;
+  const centerX = spineX + 0.72 * gateFlare;
+  const wave = 0.22 * Math.sin(z * 1.7 + x * 1.3) + 0.14 * Math.cos(z * 3.1 - x * 2.4);
+  const endFade = Math.min(THREE.MathUtils.smoothstep(z, -9.8, -8.0), 1 - THREE.MathUtils.smoothstep(z, 5.4, 7.3));
+  const distSide = halfW - Math.abs(x - centerX) + wave * 0.45;
+  const wallLimit = z < -6.0 ? 3.45 : z < -3.9 ? 3.68 - 0.055 * (z + 4.9) : 3.62 + 0.095 * Math.max(0, z + 1.9);
+  const porchClear = z > -0.35 && z < 7.15 ? x - 0.22 : z >= -4.25 && z <= 0.1 ? x + 0.65 : 2.0;
+  return Math.min(distSide, wallLimit - x, porchClear) - (1 - endFade) * 0.95;
+}
+
+function buildChapelStoneWalkway(group, targets, raycaster, seaLevel) {
+  const stoneRng = makeRng(40891);
+  const seeds = [];
+  const stepX = 0.38;
+  const stepZ = 0.36;
+  let row = 0;
+  for (let z = -9.6; z <= 7.2; z += stepZ, row++) {
+    const xOff = (row % 2) * (stepX * 0.5);
+    for (let x = -0.75 + xOff; x <= 3.75; x += stepX) {
+      const sx = x + (stoneRng() - 0.5) * stepX * 0.62;
+      const sz = z + (stoneRng() - 0.5) * stepZ * 0.62;
+      const env = walkwayEnvelope(sx, sz);
+      if (env < -0.26) continue;
+      if (env < 0.0 && stoneRng() > 0.42) continue;
+      const hit = raycastSurface(raycaster, targets, sx, sz, (n) => n.startsWith('Gramado |') || n.startsWith('Transição |'));
+      if (!hit || hit.point.y < seaLevel + 1.65 || hit.normal.y < 0.86) continue;
+      seeds.push({ x: sx, z: sz, y: hit.point.y, rBound: 0 });
+    }
+  }
+
+  const palette = [
+    new THREE.Color(0xa6a9a5),
+    new THREE.Color(0xb2b3ad),
+    new THREE.Color(0x959996),
+    new THREE.Color(0xbdbcb5),
+    new THREE.Color(0x9fa19c),
+  ];
+  const stoneRecords = [];
+  const positions = [];
+  const normals = [];
+  const colors = [];
+  const indices = [];
+
+  for (let i = 0; i < seeds.length; i++) {
+    const s = seeds[i];
+    const R = 0.48;
+    let poly = [];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      poly.push([s.x + Math.cos(a) * R, s.z + Math.sin(a) * R]);
+    }
+    for (let j = 0; j < seeds.length; j++) {
+      if (i === j) continue;
+      const o = seeds[j];
+      const dx = o.x - s.x;
+      const dz = o.z - s.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 1.05 || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2);
+      poly = clipConvexPolyHalfPlane(poly, (s.x + o.x) * 0.5, (s.z + o.z) * 0.5, dx / d, dz / d);
+      if (poly.length < 3) break;
+    }
+    if (poly.length < 3) continue;
+
+    // Centroid + area check
+    let cx = 0;
+    let cz = 0;
+    let dblArea = 0;
+    for (let k = 0; k < poly.length; k++) {
+      const [ax, az] = poly[k];
+      const [bx, bz] = poly[(k + 1) % poly.length];
+      const cr = ax * bz - bx * az;
+      dblArea += cr;
+      cx += (ax + bx) * cr;
+      cz += (az + bz) * cr;
+    }
+    const area = Math.abs(dblArea) * 0.5;
+    if (area < 0.022) continue;
+    cx /= 3 * dblArea;
+    cz /= 3 * dblArea;
+
+    // Inset toward centroid to carve natural soil/grass joints & bevel corners
+    const gap = 0.015 + 0.012 * stoneRng();
+    const outerRing = [];
+    let maxRad = 0;
+    for (let k = 0; k < poly.length; k++) {
+      const vx = poly[k][0] - cx;
+      const vz = poly[k][1] - cz;
+      const len = Math.hypot(vx, vz);
+      if (len < gap + 0.04) { outerRing.length = 0; break; }
+      const scale = Math.max(0.45, (len - gap) / len);
+      const px = cx + vx * scale;
+      const pz = cz + vz * scale;
+      maxRad = Math.max(maxRad, Math.hypot(px - cx, pz - cz));
+      outerRing.push([px, pz]);
+    }
+    if (outerRing.length < 3) continue;
+
+    // Round corners by chamfering each edge cleanly
+    const rounded = [];
+    for (let k = 0; k < outerRing.length; k++) {
+      const a = outerRing[k];
+      const b = outerRing[(k + 1) % outerRing.length];
+      rounded.push([a[0] * 0.80 + b[0] * 0.20, a[1] * 0.80 + b[1] * 0.20]);
+      rounded.push([a[0] * 0.20 + b[0] * 0.80, a[1] * 0.20 + b[1] * 0.80]);
+    }
+
+    const nPts = rounded.length;
+    const slabH = 0.020 + 0.014 * stoneRng();
+    const tiltX = (stoneRng() - 0.5) * 0.014;
+    const tiltZ = (stoneRng() - 0.5) * 0.014;
+    const baseColor = palette[Math.floor(stoneRng() * palette.length)];
+    const shadeMul = 0.92 + 0.18 * stoneRng();
+    const cr = baseColor.r * shadeMul;
+    const cg = baseColor.g * shadeMul;
+    const cb = baseColor.b * shadeMul;
+
+    const baseStart = positions.length / 3;
+    const ySkirt = s.y - 0.025;
+    for (let k = 0; k < nPts; k++) {
+      const [px, pz] = rounded[k];
+      positions.push(px, ySkirt, pz);
+      normals.push((px - cx) * 3.0, 0.35, (pz - cz) * 3.0);
+      colors.push(cr * 0.58, cg * 0.58, cb * 0.56);
+    }
+    const topStart = positions.length / 3;
+    for (let k = 0; k < nPts; k++) {
+      const [px, pz] = rounded[k];
+      const vx = px - cx;
+      const vz = pz - cz;
+      const len = Math.max(0.001, Math.hypot(vx, vz));
+      const bevel = Math.min(0.016, len * 0.22);
+      const tx = cx + vx * ((len - bevel) / len);
+      const tz = cz + vz * ((len - bevel) / len);
+      const ty = s.y + slabH + (tx - cx) * tiltX + (tz - cz) * tiltZ;
+      positions.push(tx, ty, tz);
+      normals.push(0, 1, 0);
+      colors.push(cr, cg, cb);
+    }
+    const centerIdx = positions.length / 3;
+    positions.push(cx, s.y + slabH + 0.004, cz);
+    normals.push(0, 1, 0);
+    colors.push(Math.min(1, cr * 1.04), Math.min(1, cg * 1.04), Math.min(1, cb * 1.04));
+
+    for (let k = 0; k < nPts; k++) {
+      const next = (k + 1) % nPts;
+      indices.push(baseStart + k, topStart + k, topStart + next);
+      indices.push(baseStart + k, topStart + next, baseStart + next);
+      indices.push(centerIdx, topStart + next, topStart + k);
+    }
+    stoneRecords.push({ x: cx, z: cz, r: maxRad });
+  }
+
+  if (positions.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      name: 'BonfimWalkStone',
+      vertexColors: true,
+      roughness: 0.86,
+      metalness: 0.03,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'Bonfim_Caminho_Pedras';
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  // Spatial bucket lookup (1m grid) for fast grass exclusion
+  const buckets = new Map();
+  for (const sr of stoneRecords) {
+    const gx = Math.floor(sr.x);
+    const gz = Math.floor(sr.z);
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const key = `${gx + ox},${gz + oz}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(sr);
+      }
+    }
+  }
+  return (x, z, pad = 0.02) => {
+    const list = buckets.get(`${Math.floor(x)},${Math.floor(z)}`);
+    if (!list) return false;
+    for (let i = 0; i < list.length; i++) {
+      const sr = list[i];
+      const rr = sr.r + pad;
+      const dx = x - sr.x;
+      const dz = z - sr.z;
+      if (dx * dx + dz * dz < rr * rr) return true;
+    }
+    return false;
+  };
+}
+
+function buildPatioGrass(group, model, seaLevel, rng, isOnStone) {
   const matrices = [];
   const colors = [];
   const tmpObj = new THREE.Object3D();
@@ -966,8 +1269,8 @@ function buildPatioGrass(group, model, seaLevel, rng) {
     (name) => name.startsWith('Gramado |') || name.startsWith('Transição |'),
     (a, b, c, normal, area) => {
       if (matrices.length >= maxTufts) return;
-      if (normal.y < 0.58) return;
-      if (Math.max(a.y, b.y, c.y) <= seaLevel + 0.95) return;
+      if (normal.y < 0.76) return;
+      if (Math.max(a.y, b.y, c.y) <= seaLevel + 1.48) return;
 
       const expected = area * 6.5;
       const count = Math.floor(expected) + (rng() < (expected % 1) ? 1 : 0);
@@ -982,15 +1285,16 @@ function buildPatioGrass(group, model, seaLevel, rng) {
           u * a.y + v * b.y + w * c.y,
           u * a.z + v * b.z + w * c.z,
         );
-        if (pt.y <= seaLevel + 0.95) continue;
+        if (pt.y <= seaLevel + 1.54) continue;
+        if (isOnStone && isOnStone(pt.x, pt.z, 0.14)) continue;
 
         const dx = (pt.x + 0.6) / 2.5;
         const dz = (pt.z - 6.2) / 3.1;
         const porchD = Math.hypot(dx, dz) + (rng() - 0.5) * 0.22;
-        if (porchD < 0.78) continue;
-        if (porchD < 1.28 && rng() > (porchD - 0.78) / 0.5) continue;
+        if (porchD < 1.04) continue;
+        if (porchD < 1.42 && rng() > (porchD - 1.04) / 0.38) continue;
 
-        const edgeScale = Math.min(1, Math.max(0.45, (porchD - 0.75) * 1.4));
+        const edgeScale = Math.min(1, Math.max(0.45, (porchD - 1.02) * 1.4)) * (isOnStone && isOnStone(pt.x, pt.z, 0.16) ? 0.68 : 1.0);
         const sx = (0.75 + rng() * 0.55) * edgeScale;
         const sy = (0.68 + rng() * 0.65) * edgeScale;
         tmpObj.position.copy(pt).addScaledVector(normal, -0.008);
@@ -1584,16 +1888,20 @@ function buildCoqueiros(group, targets, raycaster, ringedBarkTex, rng) {
 }
 
 function buildRestingaShrubs(group, targets, raycaster, barkMat, restingaTex, rng) {
-  // Large lush coastal restinga shrubs (excluding (-6.87,-23.59) normal tree and (4.85,-11.40) small Amendoeira)
+  // Large lush coastal restinga shrubs kept cleanly outside the west patio walls
   const shrubSites = [
     { x: -9.62, z: -30.29, r: 2.35, h: 2.35 },
     { x: -7.85, z: -27.20, r: 1.95, h: 1.90 },
     { x: -5.45, z: -19.80, r: 1.85, h: 1.82 },
     { x: -10.80, z: -15.40, r: 1.90, h: 1.95 },
-    { x: -10.60, z: -3.20, r: 1.65, h: 1.62 },
-    { x: -8.90, z: 4.90, r: 1.55, h: 1.52 },
-    { x: -7.40, z: 9.80, r: 1.45, h: 1.42 },
+    { x: -12.15, z: -2.85, r: 1.35, h: 1.45 },
+    { x: -10.65, z: 4.80, r: 1.25, h: 1.38 },
+    { x: -9.35, z: 9.75, r: 1.25, h: 1.35 },
   ];
+  const westWallOuterX = (z) => {
+    if (z < -1.8 || z > 15.2) return Infinity;
+    return z < 6.0 ? -9.68 + 0.27 * (z + 1.13) : -8.03 + 0.285 * (z - 5.94);
+  };
 
   const twigGeos = [];
   const clusterMatrices = [];
@@ -1619,10 +1927,12 @@ function buildRestingaShrubs(group, targets, raycaster, barkMat, restingaTex, rn
     for (let b = 0; b < 6; b++) {
       const a = (b / 6) * Math.PI * 2 + rng() * 0.5;
       const spread = s.r * (0.45 + rng() * 0.32);
+      const tx = Math.min(bx + Math.cos(a) * spread, westWallOuterX(bz + Math.sin(a) * spread) - 0.65);
+      const tz = bz + Math.sin(a) * spread;
       twigGeos.push(createTaperedBranchGeometry([
         new THREE.Vector3(bx, by, bz),
-        new THREE.Vector3(bx + Math.cos(a) * spread * 0.45, by + s.h * 0.42, bz + Math.sin(a) * spread * 0.45),
-        new THREE.Vector3(bx + Math.cos(a) * spread, by + s.h * 0.78, bz + Math.sin(a) * spread),
+        new THREE.Vector3((bx + tx) * 0.5, by + s.h * 0.42, (bz + tz) * 0.5),
+        new THREE.Vector3(tx, by + s.h * 0.78, tz),
       ], 0.068, 0.018, 5, false));
     }
 
@@ -1630,15 +1940,19 @@ function buildRestingaShrubs(group, targets, raycaster, barkMat, restingaTex, rn
     for (let k = 0; k < count; k++) {
       const a = rng() * Math.PI * 2;
       const dist = Math.sqrt(rng()) * s.r;
+      const px = bx + Math.cos(a) * dist;
+      const pz = bz + Math.sin(a) * dist;
       const height = (0.26 + 0.72 * (1 - dist / (s.r * 1.15))) * s.h + (rng() - 0.3) * 0.32;
-      tmp.position.set(bx + Math.cos(a) * dist, by + height, bz + Math.sin(a) * dist);
-      tmp.rotation.set((rng() - 0.5) * 0.7, rng() * Math.PI * 2, (rng() - 0.5) * 0.7);
       const sc = (0.65 + rng() * 0.48) * Math.max(0.85, s.r * 0.62);
+      const r = rng();
+      const col = (r < 0.35 ? cLush : r < 0.75 ? cMid : cFresh).clone();
+      if (px > westWallOuterX(pz) - 0.68) continue;
+      tmp.position.set(px, by + height, pz);
+      tmp.rotation.set((rng() - 0.5) * 0.7, rng() * Math.PI * 2, (rng() - 0.5) * 0.7);
       tmp.scale.set(sc, sc, sc);
       tmp.updateMatrix();
       clusterMatrices.push(tmp.matrix.clone());
-      const r = rng();
-      clusterColors.push((r < 0.35 ? cLush : r < 0.75 ? cMid : cFresh).clone());
+      clusterColors.push(col);
     }
   }
 
@@ -1707,7 +2021,8 @@ export function populateBonfimNature(model, ocean, underwater) {
   const restingaTex = createRestingaTexture();
   const blossomTex = createManacaBlossomTexture();
 
-  buildPatioGrass(natureGroup, model, seaLevel, rng);
+  const isOnStone = buildChapelStoneWalkway(natureGroup, targets, raycaster, seaLevel);
+  buildPatioGrass(natureGroup, model, seaLevel, rng, isOnStone);
   buildIntertidalOysters(natureGroup, model, seaLevel, rng);
   buildChapelAlmond(natureGroup, targets, raycaster, barkMat, almondTex, rng);
   buildAmendoeiraAt(natureGroup, targets, raycaster, barkMat, almondTex, rng, {

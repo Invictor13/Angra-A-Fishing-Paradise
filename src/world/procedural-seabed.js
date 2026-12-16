@@ -9,6 +9,7 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh,
   MeshStandardMaterial, Object3D, Vector3, Matrix4, Frustum, Sphere,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import asset from '../../modelos/Ambientes/recife-referencia/pecas-procedurais.glb';
 import corals from '../../modelos/Ambientes/recife-referencia/corais-oceano.glb';
@@ -29,6 +30,42 @@ const meadow = ['Alga_Pradaria','Alga_Pradaria','Alga_Carmesim','Alga_Sargaco'];
 const kelp = ['Alga_Laminaria','Alga_Sargaco','Alga_Pradaria','Alga_Capim','Alga_Carmesim','Alga_Fita'];
 const gardens = ['Coral_Atol','Coral_Crista','Coral_Terraço'];
 const up = new Vector3(0,1,0);
+
+function assembleBarracuda(scene) {
+  scene.updateMatrixWorld(true);
+  const byMaterial = new Map();
+  scene.traverse(obj => {
+    if (!obj.isMesh || !obj.geometry) return;
+    const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    g.applyMatrix4(obj.matrixWorld);
+    g.translate(0, 0, 0.088);
+    g.rotateY(-Math.PI / 2);
+    g.scale(0.34, 0.34, 0.34);
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') g.deleteAttribute(key);
+    }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    }
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    mat.name = 'Animal_barracuda';
+    if (!byMaterial.has(mat)) byMaterial.set(mat, []);
+    byMaterial.get(mat).push(g);
+  });
+  const materials = [];
+  const parts = [];
+  for (const [mat, geos] of byMaterial) {
+    materials.push(mat);
+    parts.push(geos.length === 1 ? geos[0] : mergeGeometries(geos, false));
+  }
+  const merged = mergeGeometries(parts, true);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  const barracuda = new Mesh(merged, materials.length === 1 ? materials[0] : materials);
+  barracuda.name = 'barracuda';
+  return barracuda;
+}
 const coralGarden = ['Coral_Roseta','Coral_Ramos','Coral_Placa','Gorgonia_Solar','Rocha_Estrato','Coral_Colonia','Coral_Tubos','Rocha_Bloco'];
 const wall = ['Rocha_Estrato','Rocha_Bloco','Esponja_Lanterna','Gorgonia_Solar','Coral_Tubos','Rocha_Espigao'];
 const abyss = ['Rocha_Estrato','Rocha_Bloco','Rocha_Espigao','Esponja_Lanterna','Gorgonia_Solar'];
@@ -74,6 +111,12 @@ export class ProceduralSeabed {
       this.loading = parse().then(async assets => {
         this.templates = new Map();
         for (const { scene } of assets) {
+          if (scene.getObjectByName('Barracuda') && !scene.getObjectByName('barracuda')) {
+            const barracuda = assembleBarracuda(scene);
+            this.templates.set('barracuda', barracuda);
+            this.underwater.shadeScene(barracuda);
+            continue;
+          }
           scene.traverse(object => { if (object.isMesh) this.templates.set(object.name, object); });
           this.underwater.shadeScene(scene);
         }

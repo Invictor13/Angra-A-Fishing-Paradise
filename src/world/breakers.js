@@ -25,24 +25,24 @@ export function coastalLift(u, x, z, time, swell = 0) {
   const state = u.seaState.value;
 
   const setPulse = 0.72 + 0.34 * Math.sin(time * 0.24 + Math.sin(time * 0.11) * 1.3);
-  const along = Math.sin(x * 0.18 - z * 0.14 + time * 0.16) * 0.55 + Math.sin(x * 0.39 + z * 0.31) * 0.22;
+  const along = Math.sin(x * 0.18 - z * 0.14 + time * 0.16) * 0.58 + Math.sin(x * 0.37 + z * 0.29 - time * 0.09) * 0.28;
   const dWarp = d + 0.34 * Math.sqrt(Math.max(0, d));
-  const cycle = fract(dWarp * 0.36 + time * 0.24 + along * 0.08);
+  const cycle = fract(dWarp * 0.36 + time * 0.24 + along * 0.095);
 
-  // Asymmetric wave profile: steep shoreward front around cycle ~0.34, gentle back & trough.
-  const rise = smooth(0.06, 0.34, cycle);
+  // Asymmetric wave profile matching GPU breakerState().
+  const rise = smooth(0.08, 0.34, cycle);
   const fall = 1 - smooth(0.34, 0.78, cycle);
   const bore = rise * fall;
   const trough = smooth(0.68, 0.92, cycle) * (1 - smooth(0.92, 1.0, cycle));
-  const shoalEnv = smooth(0.15, 1.4, d) * (1 - smooth(2.2, 4.8 + 3.0 * state, d));
-  const waveAmp = (0.075 + 0.24 * state * state + 0.07 * u.gust.value * state) * setPulse;
-  const breaker = waveAmp * shoalEnv * (Math.pow(bore, 0.85) * 1.15 - 0.28 * trough);
+  const shoalEnv = smooth(0.20, 1.40, d) * (1 - smooth(2.4, 5.2 + 3.0 * state, d));
+  const waveAmp = (0.075 + 0.29 * state * state + 0.07 * u.gust.value * state) * setPulse;
+  const breaker = waveAmp * shoalEnv * (Math.pow(bore, 0.80) * 1.18 - 0.30 * trough);
 
   // Swash surge & backwash right along the beach edge.
-  const s = fract(time * 0.24 + along * 0.08);
+  const s = fract(time * 0.24 + along * 0.095);
   const run = s < 0.32 ? Math.pow(smooth(0, 0.32, s), 0.72) : 1 - Math.pow(smooth(0.32, 0.88, s), 1.35);
-  const swashReach = run * setPulse * (0.055 + 0.24 * state + 0.05 * u.gust.value * state);
-  const swashZone = 1 - smooth(0.0, 2.8 + 1.2 * state, d);
+  const swashReach = run * setPulse * (0.040 + 0.19 * state + 0.04 * u.gust.value * state);
+  const swashZone = 1 - smooth(0.0, 2.6 + 1.2 * state, d);
   const blend = smooth(0.42, 0.92, state) * (1 - smooth(2.2, 7.2, d));
 
   return breaker + swashReach * swashZone - swell * blend;
@@ -65,7 +65,7 @@ export function createSpray(scene, u, level) {
     }
   }
   if (!sites.length) return null;
-  for (let i = 0; i < 1600; i++) {
+  for (let i = 0; i < 900; i++) {
     const [x, z, nx, nz, d] = sites[Math.floor(Math.random() * sites.length)];
     positions.push(x, level, z);
     seeds.push(nx, nz, d, Math.random());
@@ -91,9 +91,9 @@ export function createSpray(scene, u, level) {
         }
         float along = surfAlong(p.xz, time);
         float dWarp = seed.z + 0.34 * sqrt(max(0.0, seed.z));
-        // Burst right when the crest breaks (~cycle 0.34).
-        float cycle = fract(dWarp * 0.36 + time * 0.24 + along * 0.08 - 0.34);
-        float life = 0.12 + strength * (0.14 + 0.14 * fract(seed.w * 197.3));
+        // Burst right along the peeling breaking crest (~cycle 0.32).
+        float cycle = fract(dWarp * 0.36 + time * 0.24 + along * 0.095 - 0.32);
+        float life = 0.13 + strength * (0.16 + 0.16 * fract(seed.w * 197.3));
         float t = cycle / life;
         if (t >= 1.0) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; opacity = 0.0; return;
@@ -102,13 +102,13 @@ export function createSpray(scene, u, level) {
         float sVal = seaStrength(p.xz, time, seaState);
         float water = wavesAt(p.xz, time).x * sVal * (1.0 - coastalBlend(seed.z, seaState));
         float r = fract(seed.w * 239.7);
-        p.y += water + 0.06 + strength * 0.12 + t * (1.0 - t) * 4.0 * (0.08 + strength * (0.28 + r * 0.42 + gust * 0.22));
-        p.xz += t * (seed.xy * (-0.45 - 0.85 * strength) + vec2(seed.y, -seed.x) * (seed.w - 0.5) * 1.1 + vec2(0.65, -0.2) * gust);
+        p.y += water + 0.08 + strength * 0.14 + t * (1.0 - t) * 4.0 * (0.10 + strength * (0.34 + r * 0.45 + gust * 0.24));
+        p.xz += t * (seed.xy * (-0.52 - 0.92 * strength) + vec2(seed.y, -seed.x) * (seed.w - 0.5) * 1.2 + vec2(0.65, -0.2) * gust);
         float dist = distance(cameraPosition, p);
-        opacity = strength * setPulse * (1.0 - immersed) * (1.0 - smoothstep(18.0, 46.0, dist))
-          * (1.0 - t * t) * smoothstep(0.0, 0.14, t) * 0.34;
+        opacity = strength * setPulse * (1.0 - immersed) * (1.0 - smoothstep(16.0, 42.0, dist))
+          * (1.0 - t * t) * smoothstep(0.0, 0.12, t) * 0.34;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp((20.0 + seed.w * 32.0) / max(dist, 1.2), 1.0, 11.0);
+        gl_PointSize = clamp((18.0 + seed.w * 26.0) / max(dist, 1.2), 1.0, 9.0);
       }
     `,
     fragmentShader: `

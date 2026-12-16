@@ -128,9 +128,14 @@ export const reefNormal = `
   #endif
   normal=normalize(normal-reliefWeight*grad/(1.+length(grad)));
   #if defined(REEF_SAND) && !defined(OCEAN_BED)
-    vec2 shoreSlope=texture2D(shoreNormal,sandPhotoUV).rg*2.-1.;
-    vec3 shoreDetail=mat3(viewMatrix)*vec3(shoreSlope.x,0.,shoreSlope.y);
-    normal=normalize(normal+shoreDetail*beachClose*(1.35-.45*wetSand));
+    vec2 duneSlope=(sandRelief.rg-.5)*2.5+(mat2(.80,-.60,.60,.80)*((sandDetail.rg-.5)*1.9));
+    vec2 grainSlope=(texture2D(shoreNormal,sandPhotoUV*2.4).rg*2.-1.)*.52;
+    vec3 sculptedDetail=mat3(viewMatrix)*vec3(duneSlope.x*1.35,0.,duneSlope.y*1.35);
+    vec3 fineDetail=mat3(viewMatrix)*vec3(grainSlope.x,0.,grainSlope.y);
+    float dryReliefFade=1.-smoothstep(24.,54.,distance(cameraPosition,waterWorld));
+    // Subtract height gradient (-dH/dx, -dH/dz) so sunlit crests & hollows align cleanly;
+    // multiplied by tidalSmooth so dry beach is deeply sculpted while wave-washed sand stays silky smooth!
+    normal=normalize(normal-sculptedDetail*tidalSmooth*dryReliefFade-fineDetail*tidalSmooth*beachClose);
   #endif
 `;
 

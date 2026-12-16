@@ -61,7 +61,7 @@ async function start() {
   const chapel=new Chapel(scene,bonfim.model,collision);
   const weather = new Weather(renderer, lighting);
   const coast = bakeCoastMap(renderer, scene, markers.datum.y);
-  const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast);
+  const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast, renderer.userData.limited);
   const shoreline=new ShoreWetness();
   ocean.shoreline=shoreline;
   ocean.stoneMaps=photos?.rock;
@@ -488,8 +488,9 @@ async function start() {
     if(ocean.uniforms.immersed.value>.34)preview.queue.length=0;
     else if(mode==='menu' || (dt>0 && dt<=.021))preview.draw(activeCamera);
     if (mode === 'play' && ocean.uniforms.immersed.value < 0.98) {
-      shadowFrame = (shadowFrame + 1) & 1;
-      if (!renderer.userData.limited || shadowFrame === 0) {
+      const shadowPeriod = renderer.userData.limited ? 3 : 2;
+      shadowFrame = (shadowFrame + 1) % shadowPeriod;
+      if (shadowFrame === 0) {
         const texel = 54 / lighting.sun.shadow.mapSize.width;
         const sx = Math.round(activeCamera.position.x / texel) * texel;
         const sz = Math.round(activeCamera.position.z / texel) * texel;
