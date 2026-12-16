@@ -8,15 +8,24 @@ import { bedHeight,biomeAt,bankDistance,bankCover,bonfimBounds } from '../src/wo
 import assert from 'node:assert/strict';
 import { DiveHabitats } from '../src/world/dive-habitats.js';
 import { ReefGarden } from '../src/world/reef-garden.js';
+import { diameterPx, detailed as useDetail } from '../src/world/screen-lod.js';
 import { channelAxis } from '../src/world/reef-channel.js';
 
 async function test(){
   const scene=new Scene(),camera=new PerspectiveCamera(75,1.78,.03,500);
+  const probe=new Vector3(0,0,-5);
+  const projected=h=>diameterPx(probe,.2,camera.projectionMatrix,h*camera.projectionMatrix.elements[5]);
+  assert.equal(projected(1080),2*projected(540));
+  assert(!useDetail(94,100,false) && useDetail(94,100,true));
+  assert(!useDetail(89,100,true) && useDetail(100,100,false));
   const sea={seaLevel:0,uniforms:{immersed:{value:1}}};
   const u=new Underwater(scene,sea),bed=new ProceduralSeabed(scene,u);
   await bed.prepare();
   for(const name of ['Prata','Agulha','Azul','Cobre','Costal','Listrada','Dourada']){
     const model=bed.templates.get('Fauna_'+name);
+    assert(model.small.index.count<model.geometry.index.count);
+    assert(model.small.attributes.photoCoord.array.every(Number.isFinite));
+    assert.deepEqual(model.small.groups.map(g=>g.materialIndex),[0,1]);
     assert(model.geometry.attributes.photoCoord.array.every(Number.isFinite));
     assert(model.geometry.attributes.position.array.every(Number.isFinite));
     assert(model.material[1].transparent);
@@ -70,15 +79,37 @@ async function test(){
   garden.update(camera,0);
   assert(garden.group.visible);
   assert(garden.beds.every(({mesh,roots})=>mesh.count<roots.length));
-  // Turning away and back must repopulate both batches, including fades.
-  const snapshot=()=>garden.beds.flatMap(({mesh,distant})=>[mesh,distant].map(batch=>[
-    batch.count,batch.instanceMatrix.array.slice(0,batch.count*16),
-    batch.instanceColor.array.slice(0,batch.count*3)
-  ]));
+  // Hysteresis may keep a different tier, but every colour and transform
+  // (including fades) must return exactly once after a camera turn.
+  const snapshot=()=>garden.beds.map(({mesh,distant})=>[mesh,distant].flatMap(batch=>
+    Array.from({length:batch.count},(_,i)=>[
+      ...batch.instanceMatrix.array.subarray(i*16,i*16+16),
+      ...batch.instanceColor.array.subarray(i*3,i*3+3)
+    ].join(','))
+  ).sort());
   const initialBeds=snapshot();
   const rotation=camera.quaternion.clone();
   camera.rotateY(Math.PI);
   garden.update(camera,0);
+  camera.quaternion.copy(rotation);
+  garden.update(camera,0);
+  assert.deepEqual(snapshot(),initialBeds);
+  // The index may reorder instances but must never skip a visible root.
+  for(const angle of [0,.37,1.5,Math.PI,-.7]){
+    camera.quaternion.copy(rotation);
+    camera.rotateY(angle);
+    garden.update(camera,0);
+    for(const bed of garden.beds){
+      const ids=bed.sectors.query(garden.eye,bed.range,garden.frustum);
+      const selected=new Set(ids);
+      assert.equal(selected.size,ids.length);
+      const point=new Vector3();
+      bed.roots.forEach(([matrix],id)=>{
+        if(point.setFromMatrixPosition(matrix).distanceToSquared(garden.eye)>=bed.range**2)return;
+        if(garden.frustum.intersectsSphere(bed.spheres[id]))assert(selected.has(id));
+      });
+    }
+  }
   camera.quaternion.copy(rotation);
   garden.update(camera,0);
   assert.deepEqual(snapshot(),initialBeds);
@@ -107,6 +138,25 @@ async function test(){
     const bottom=channel.ground(closeup.position,10,25,0);
     assert(bottom!==null && closeup.position.y>bottom+.1);
   }
+  const lodView=camera.clone();
+  const measure=height=>{
+    garden.update(lodView,0,false,height);
+    return garden.group.children.reduce((result,m)=>{
+      result.count+=m.count;
+      result.triangles+=m.count*m.geometry.index.count/3;
+      return result;
+    },{count:0,triangles:0});
+  };
+  const lowView=measure(540),highView=measure(2160);
+  assert.equal(lowView.count,highView.count);
+  assert(lowView.triangles<highView.triangles);
+  for(let j=0;j<garden.schools.length;j++){
+    garden.follow(lodView,0,j);
+    garden.update(lodView,0,false,1080);
+    assert(garden.schools[j].count>0);
+    assert.equal(garden.schools[j].detail.near[0],1);
+  }
+  garden.update(camera,0);
   const initial=garden.response.states.map(school=>school.map(f=>f.pos.clone()));
   assert(garden.schools.some(f=>f.detail.distant.count>0));
   visit(44,-8,-15,5);

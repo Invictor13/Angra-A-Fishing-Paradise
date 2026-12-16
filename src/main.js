@@ -1,4 +1,5 @@
 import { installClock } from './ui/sea-clock.js';
+import { SandTracks } from './world/sand-tracks.js';
 import { chunkSize, exitTunnel } from './world/seabed-field.js';
 import { createView, warmVisible, warmDive, divePreview, shoreVisibility } from './core/view.js';
 import { SeaMirror } from './world/mirror.js';
@@ -44,7 +45,7 @@ const reportBoot = async (percent, stage) => {
 
 async function start() {
   await reportBoot(66, 'Desempacotando ilha do Bonfim e embarcação…');
-  const { scene, camera, renderer, lighting, adjustResolution } = createView(canvas);
+  const { scene, camera, renderer, lighting, adjustResolution, finishFrame } = createView(canvas);
   const [bonfim, gear, school, boatModel, photos] = await Promise.all([
     loadBonfim(scene, renderer.capabilities.getMaxAnisotropy()), loadFishingGear(scene, camera), loadFishSchool(scene), loadBoat(scene),
     loadChapelPhotos(renderer.capabilities.getMaxAnisotropy()).catch(error=>{
@@ -92,6 +93,7 @@ async function start() {
   const particles=new DiveParticles(scene,ocean,underwater.lamp);
   const fishing = new Fishing(markers, collision, gear, school, boat);
   const playerBody = await loadPlayerBody(scene, camera, gear, boat);
+  const tracks = new SandTracks(scene);
   underwater.shadeScene(playerBody.root);
   underwater.shadeScene(playerBody.compass);
   underwater.shadeScene(playerBody.handCamera);
@@ -264,6 +266,7 @@ async function start() {
         chapel.illuminate(weather.uniforms.daylight.value);
         mirror.update(renderer,camera,now);
         renderer.render(scene,camera);
+        finishFrame?.();
       }
       return;
     }
@@ -348,7 +351,10 @@ async function start() {
       if(!fishingLocked && !boat.aboard)interaction=chapel.interaction(camera) ?? interaction;
       if (commands.interact && interaction && interaction.label === offeredInteraction?.label
           && interaction.door === offeredInteraction.door && interaction.port === offeredInteraction.port) {
-        if(interaction.door)interaction.door.open=!interaction.door.open;
+        if(interaction.door){
+          playerBody.reachDoor(interaction.door.door,interaction.hit);
+          interaction.door.open=!interaction.door.open;
+        }
         else boat.interact(player, interaction);
         if (!boat.aboard) fishing.session.cancel();
         interaction = null;
@@ -384,6 +390,7 @@ async function start() {
       boat.pose(dt);
     }
 
+    if(mode==='play')tracks.update(dt,player,ocean);
     playerBody.update(dt, {
       mode,
       player,
@@ -415,14 +422,14 @@ async function start() {
         ? showcase.lamp
         : mode === 'play' && dive.submerged && dive.lamp ? dive.strength : 0;
     underwater.update(activeCamera);
-    const offshore = seabed.update(activeCamera, ocean.uniforms.immersed.value > .34, ocean.time);
+    const offshore = seabed.update(activeCamera, ocean.uniforms.immersed.value > .34, ocean.time, canvas.height);
     granite.update(activeCamera, ocean.time, false);
 
     const swimming = mode === 'play' && player.swimming && !boat.aboard;
     if(mode!=='menu')adjustResolution(dt,photograph);
     particles.update(activeCamera, swimming, dive.exhale, canvas.height);
     const visited = habitats.update(activeCamera, ocean.time, ocean.uniforms.rain.value, ocean.uniforms.daylight.value) ?? offshore;
-    garden.update(activeCamera, ocean.time, swimming);
+    garden.update(activeCamera, ocean.time, swimming, canvas.height);
     if(!diveReady && !preparingDive && ocean.uniforms.immersed.value>.42 && !photograph){
       // Let parallel shader compilation finish before the first submerged
       // draw. Keep the browser responsive and freeze breath and movement.
@@ -487,6 +494,7 @@ async function start() {
     if(bonfim.model.visible && !renderer.shadowMap.needsUpdate && ocean.uniforms.immersed.value>.99)
       coastView.cull(activeCamera);
     renderer.render(scene, activeCamera);
+    finishFrame?.();
     coastView.restore();
     bonfim.model.visible=islandVisible;
     if(!backgroundWarmup && !diveReady){

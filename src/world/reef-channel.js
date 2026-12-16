@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { bedHeight, randomAt } from './seabed-field.js';
 
 const {sin,cos}=Math;
@@ -77,8 +77,15 @@ export function reefChannel(originX,originZ,atlas){
   const mesh=new Mesh(geo,new MeshStandardMaterial({name:'Rocha_Recife',vertexColors:true,roughness:.87}));
   mesh.name='Colisao_Recife_Canal';
   const scene=new Group();
-  // Draw the opaque reef before the seabed it hides.
-  scene.renderOrder=-2;
-  scene.add(mesh);
+  // Depth first, then opaque colonies, then the exposed rock. Reuse the
+  // same position buffer and transform so the depth pass has no seams.
+  mesh.material.userData.bonfimReef=true;
+  scene.renderOrder=-1;
+  const depth=new Mesh(geo,new MeshBasicMaterial({colorWrite:false}));
+  depth.name='Profundidade_Recife';
+  const prepass=new Group();
+  prepass.renderOrder=-3;
+  prepass.add(depth);
+  scene.add(mesh,prepass);
   return scene;
 }

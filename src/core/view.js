@@ -1,3 +1,4 @@
+import { createSmaa } from './smaa.js';
 import {
   Box3, ACESFilmicToneMapping, Color, DirectionalLight, FogExp2, HemisphereLight, Frustum, Matrix4,
   Group, PerspectiveCamera, Scene, Vector4, WebGLRenderer,
@@ -153,15 +154,18 @@ export function shoreVisibility(model){
 }
 
 export function renderProfile(search,hardware){
-  const light=new URLSearchParams(search).get('modo')==='leve';
-  const limited=light||hardware.deviceMemory<=4||hardware.hardwareConcurrency<=4;
-  return {limited,light,budget:light?960*540:limited?1280*720:2560*1440,
+  const mode=new URLSearchParams(search).get('modo');
+  const light=mode==='leve',fullHD=mode==='1080p';
+  const limited=!fullHD&&(light||hardware.deviceMemory<=4||hardware.hardwareConcurrency<=4);
+  return {limited,light,fullHD,budget:fullHD?1920*1080:light?960*540:limited?1280*720:2560*1440,
     textureLimit:light?1024:limited?1536:Infinity};
 }
 
 export function createView(canvas) {
-  const {limited,light,budget,textureLimit}=renderProfile(location.search,navigator);
-  const renderer = new WebGLRenderer({ canvas, antialias: !limited, powerPreference: 'high-performance' });
+  const {limited,light,fullHD,budget,textureLimit}=renderProfile(location.search,navigator);
+  const smaa=new URLSearchParams(location.search).get('aa')==='smaa';
+  const renderer = new WebGLRenderer({ canvas, antialias: !limited && !smaa, powerPreference: 'high-performance' });
+  const finishFrame=smaa?createSmaa(renderer):null;
   renderer.userData={limited,light,textureLimit:Math.min(renderer.capabilities.maxTextureSize,textureLimit)};
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -194,14 +198,14 @@ export function createView(canvas) {
   const resolution=diveResolution([1,.9,.8,.7,.6]);
   let scale=1;
   function adjustResolution(dt,photograph=false){
-    const target=photograph?1:resolution(true,dt);
+    const target=fullHD||photograph?1:resolution(true,dt);
     if(scale===target)return;
     scale=target;
     resize();
   }
   function resize() {
     const width=canvas.clientWidth||1,height=canvas.clientHeight||1;
-    const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(budget/(width*height)));
+    const ratio=fullHD?Math.min(1920/width,1080/height):Math.min(devicePixelRatio||1,1.5,Math.sqrt(budget/(width*height)));
     renderer.setDrawingBufferSize(width,height,ratio*scale);
     camera.aspect = width/height;
     camera.updateProjectionMatrix();
@@ -209,5 +213,5 @@ export function createView(canvas) {
 
   window.addEventListener('resize', resize);
   resize();
-  return { renderer, scene, camera, adjustResolution, lighting: { sun, ambient } };
+  return { renderer, scene, camera, adjustResolution, finishFrame, lighting: { sun, ambient } };
 }

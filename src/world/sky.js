@@ -501,7 +501,7 @@ export function createSky(far, uniforms) {
         vec3 dir = normalize(direction);
         vec3 waterFog = openWater(dir, diveDepth, shaftAxis(sun), daylight, rain);
         if (immersed > 0.001) waterFog += shallowRays(dir, shaftAxis(sun), diveDepth, 14.0, time,
-          daylight * smoothstep(0.01, 0.32, sun.y) * (1.0 - rain * 0.48 - cover * 0.43));
+          daylight * smoothstep(0.01, 0.32, sun.y) * (1.0 - rain * 0.48 - cover * 0.43), -1.0);
         vec3 sky = immersed > 0.997 ? waterFog : paintSky(dir);
         gl_FragColor = vec4(mix(sky, waterFog, wetPixel(waterClip, immersed, time)), 1.0);
         #include <tonemapping_fragment>

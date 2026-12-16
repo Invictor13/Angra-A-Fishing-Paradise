@@ -360,7 +360,33 @@ Publique os arquivos de `play/` juntos. O carregador usa uma versão por conteú
 
 Para computadores com dificuldade de renderização, acrescente `?modo=leve` ao endereço do jogo. Esse modo também busca 60 FPS durante o jogo, limita a cena a cerca de 0,52 megapixel, preserva a resolução da interface e limita as texturas do recife a 1024 pixels. Sem o parâmetro, o jogo usa um perfil conservador quando o navegador informa até 4 GB de memória ou até quatro processadores lógicos. Nos dois perfis econômicos, o menu mostra a superfície e o mergulho continua disponível no jogo e no tour.
 
+## Alpha 7.7 — Plataformas e primeira pessoa
+
+Em **Visualizar biomas**, selecione **Mar aberto · Da lagoa ao recife**. A câmera percorre 78 m na primeira das cinco plataformas, passando pelo [fundo arenoso](docs/alpha-7/77-lagoon.png), pela [pradaria](docs/alpha-7/77-meadow.png) e pela [borda do recife](docs/alpha-7/77-rim.png). As plataformas usam as mesmas coordenadas para relevo, vegetação, fauna e identificação do habitat.
+
+Em primeira pessoa, use **1** para a [vara](docs/alpha-7/77-finalbody1.png), **2** para a [bússola](docs/alpha-7/77-finalbody2.png) e **3** para a [câmera](docs/alpha-7/77-finalbody3.png). Com as mãos livres, o braço acompanha o ponto de interação nas portas da capela.
+
 ## Recife de referência
+
+### Alpha 7.6 — teste em 1080p
+
+Abra `index.html?modo=1080p` e escolha **Visualizar biomas → Recife de corais**. O perfil usa antisserrilhamento e texturas completas, desliga a resolução dinâmica e ajusta a imagem ao limite de 1920 × 1080 sem distorcer a proporção da janela. Em tela cheia 16∶9, confira **1920×1080** no painel. O número indica a resolução interna do jogo. Em uma tela menor, o navegador ainda redimensiona a imagem para exibição.
+
+Para comparar versões, use o mesmo hardware, navegador e percurso. Registre a pausa da primeira entrada separadamente. Depois de estabilizar, compare FPS, p95 e tempo de GPU. A meta de 60 FPS exige aproximadamente 16,7 ms por quadro.
+
+O jardim usa setores de 4 × 4 m para selecionar as colônias próximas antes de testar cada organismo. As posições e os abrigos continuam definidos no espaço local do recife. Essa etapa reduz o trabalho de seleção. A geração e a liberação de setores sob demanda ficam para a Alpha 7.7.
+
+### Alpha 7.6.3 — detalhe por tamanho na tela
+
+O recife estima o diâmetro de cada organismo em pixels usando a projeção da câmera e a altura do quadro renderizado. Corais e peixes do jardim a menos de 1,5 m usam a malha completa. Fora dessa faixa, uma margem de 10% entre os limites de troca evita oscilações. Os peixes distantes de cada espécie compartilham a malha escolhida pelo maior exemplar visível do lote, mantendo as texturas fotográficas e as nadadeiras translúcidas.
+
+O teste `tools/testar-recife.mjs` confere a distribuição e a cor das colônias depois de girar a câmera, a quantidade de organismos em duas resoluções e o detalhe máximo das sete espécies vistas de perto.
+
+### Alpha 7.6.4 — iluminação e antisserrilhamento
+
+Compare `index.html?modo=1080p` (MSAA, conforme suporte do navegador) e `index.html?modo=1080p&aa=smaa` (SMAA 1× Medium). O SMAA atua sobre as cores finais na resolução do jogo, antes da interface HTML. As três passagens entram na medição de GPU do tour. Confira o contorno das gorgônias e das nadadeiras durante o movimento.
+
+Os coeficientes de absorção e dispersão que dependem da câmera e do clima são compartilhados pelos materiais subaquáticos. O teste `tools/testar-luz-submersa.mjs` compara a nova expressão com a equação original em diferentes profundidades, regiões e condições de visibilidade.
 
 Em **Visualizar biomas → Recife de corais**, use **Antes** e **Depois** para comparar o mesmo enquadramento e horário. **Antes** mostra as formas originais sem o mapa de luz. **Depois** mostra a nova modelagem, a iluminação recalculada e o jardim da Alpha 3. **Esc** volta ao menu e restaura o clima da partida.
 

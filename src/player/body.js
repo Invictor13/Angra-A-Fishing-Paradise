@@ -4,6 +4,7 @@ import {
   LoopRepeat,
   MathUtils,
   Matrix4,
+  Mesh, MeshBasicMaterial, SphereGeometry,
   Quaternion,
   Vector3,
 } from 'three';
@@ -44,10 +45,19 @@ const _elbowW = new Vector3();
 const _wristW = new Vector3();
 const _upperDir = new Vector3();
 const _foreDir = new Vector3();
+const _bendAxis = new Vector3(), _oldPalm = new Vector3();
 const _upperZ = new Vector3();
 const _foreZ = new Vector3();
 
 const _rodX = new Vector3();
+const _orbit = new Vector3();
+const _pinchX = new Vector3(), _pinchZ = new Vector3();
+const digits = ['Index','Middle','Ring','Pinky'];
+const fingerWeights = {
+  rodL:[.92,1,1.03,1.04], rodR:[1.01,.97,.82,.75],
+  cameraL:[.82,.94,1,1.05], cameraR:[.56,1.03,1.08,1.09],
+  compassR:[.72,.94,1.1,1.22], tillerR:[.9,1,1.04,1.06]
+};
 const _rodY = new Vector3();
 const _rodZ = new Vector3();
 const _camRight = new Vector3();
@@ -148,6 +158,8 @@ export class PlayerBody {
     this.handCamera = handCamera;
     this.handCamera.position.set(0, 0, 0);
     this.handCamera.rotation.set(0, 0, 0);
+    this.handCamera.scale.multiplyScalar(1.27);
+    this.handCamera.getObjectByName('Camera_Chassi').scale.multiply(new Vector3(1.63,1.94,1.94));
     this.handCamera.visible = false;
     this.handCamera.traverse(part => {
       if (part.isMesh) {
@@ -178,6 +190,22 @@ export class PlayerBody {
         }
       }
     });
+
+    // The first-person asset stops at the collar. Complete its silhouette
+    // in the shadow pass without occluding the eye camera or writing depth.
+    const shadowOnly = new MeshBasicMaterial({colorWrite:false,depthWrite:false});
+    const oval = new SphereGeometry(1,16,12);
+    const chest = this.bones.get('Chest');
+    for(const [name,y,xRadius,yRadius,zRadius] of [
+      ['Neck',.30,.068,.112,.068],['Head',.457,.104,.139,.115]
+    ]){
+      const part = new Mesh(oval,shadowOnly);
+      part.name=name;
+      part.scale.set(xRadius,yRadius,zRadius);
+      part.position.set(0,y,0);
+      part.castShadow=true;
+      chest.add(part);
+    }
 
     this.armLengths = {
       L: {
@@ -214,9 +242,25 @@ export class PlayerBody {
     this.seatSwivel = 0;
     this.seatForwardShift = 0;
     this.initializedYaw = false;
+    this.tool = '';
+    this.equip = 1;
+    this.gait = 0;
+    this.strafe = 0;
+    this.doorReach = null;
+    // Three skips writing unchanged animation tracks. Restore the clean
+    // mixer pose before each tick so IK never feeds back into the next one.
+    this.poseBones = [...this.bones.values()].map(bone=>({
+      bone, base:bone.quaternion.clone(), from:bone.quaternion.clone(),
+      arm:/^(Clavicle|UpperArm|Forearm|Hand|Thumb|Index|Middle|Ring|Pinky)/.test(bone.name)
+    }));
   }
 
-  blendAnimations(dt, { aboard, swimming, pace, sprinting }) {
+  reachDoor(door,hit){
+    if(!hit || this.tool)return;
+    this.doorReach={door,local:door.worldToLocal(hit.clone()),elapsed:0};
+  }
+
+  blendAnimations(dt, { aboard, swimming, pace, sprinting, backwards }) {
     const targets = {
       Idle_Stand: 0,
       Walk: 0,
@@ -240,10 +284,16 @@ export class PlayerBody {
       targets.Idle_Stand = 1 - walkT;
       targets.Walk = walkT * (1 - runT);
       targets.Run = walkT * runT;
-      const walkAct = this.actions.get('Walk');
-      if (walkAct) walkAct.setEffectiveTimeScale(MathUtils.clamp(pace / 2.35, 0.60, 1.40));
-      const runAct = this.actions.get('Run');
-      if (runAct) runAct.setEffectiveTimeScale(MathUtils.clamp(pace / 4.25, 0.75, 1.35));
+      // Lock walk and run to one distance-driven foot cycle, including
+      // the crossfade. Reverse the cycle when backing up.
+      const stride=MathUtils.lerp(1.62,2.5,runT);
+      this.gait+=dt*pace*(backwards?-1:1)/stride;
+      for(const name of ['Walk','Run']){
+        const action=this.actions.get(name);
+        if(!action)continue;
+        action.time=(this.gait-Math.floor(this.gait))*action.getClip().duration;
+        action.setEffectiveTimeScale(0);
+      }
     }
 
     const rate = dt > 0 ? 11 : 1000;
@@ -267,31 +317,49 @@ export class PlayerBody {
 
   curlFingers(side, curlRad, splayRad = 0, pinchThumb = 0) {
     const s = side === 'R' ? 1 : -1;
-    const names = ['Index', 'Middle', 'Ring', 'Pinky'];
+    const weights = fingerWeights[this.tool+side];
+    const rod = this.tool==='rod';
+    const release = rod && side==='L' ? this.fingerRelease : 0;
     for (let idx = 0; idx < 4; idx++) {
-      const sp = (1.5 - idx) * splayRad * s;
-      const stagger = idx * 0.035;
-      for (const [seg, mult] of [['1', 0.85], ['2', 1.05], ['3', 0.82]]) {
-        const bone = this.bones.get(`${names[idx]}${seg}_${side}`);
+      const curl = (weights ? curlRad*weights[idx] : curlRad+idx*.035)
+        + (rod ? this.gripForce : 0) - (idx===0 ? .85*release : 0);
+      const sp = (1.5 - idx) * (splayRad + .034*Math.max(0,1-curl)) * s;
+      const middle = Math.min(1.62,curl*1.16);
+      for (let seg=1;seg<=3;seg++) {
+        const bone = this.bones.get(`${digits[idx]}${seg}_${side}`);
         if (!bone) continue;
-        _deltaEuler.set(-(curlRad + stagger) * mult, 0, seg === '1' ? sp : 0, 'XYZ');
+        const bend = seg===1 ? curl*(.78+.026*idx) : seg===2 ? middle : middle*.64;
+        _deltaEuler.set(-bend, 0, seg===1 ? sp : 0, 'XYZ');
         _deltaQuat.setFromEuler(_deltaEuler);
         bone.quaternion.copy(bone.userData.restQuat).multiply(_deltaQuat);
         bone.updateMatrixWorld(false);
       }
     }
-    const thumbCurl = curlRad + pinchThumb;
+    const thumbCurl = curlRad + pinchThumb - .12*release;
     for (const [seg, mult] of [['1', 0.48], ['2', 0.72], ['3', 0.65]]) {
       const bone = this.bones.get(`Thumb${seg}_${side}`);
       if (!bone) continue;
-      _deltaEuler.set(-thumbCurl * mult * 0.68, 0, s * thumbCurl * mult * 0.46, 'XYZ');
+      const base = seg==='1';
+      const opposition = rod && s===1 ? .64 : weights ? .46 : .18;
+      _deltaEuler.set(-thumbCurl*mult*.69, base ? -s*opposition*thumbCurl : 0,
+        s*thumbCurl*(base ? -.54 : -.11), 'YXZ');
+      if(this.tool==='compass' && s===1){
+        if(base)_deltaEuler.set(-.42,-.68,.18,'YXZ');
+        else _deltaEuler.set(-.53,0,-.19,'XYZ');
+      }
+      if(rod && s===1){
+        // Oppose the index and middle fingers on the near side of the knob.
+        if(base)_deltaEuler.set(-.38,.48,-.17,'YXZ');
+        else if(seg==='2')_deltaEuler.set(-.51-this.gripForce,0,-1.33,'YXZ');
+        else _deltaEuler.set(-.49,0,-.46,'YXZ');
+      }
       _deltaQuat.setFromEuler(_deltaEuler);
       bone.quaternion.copy(bone.userData.restQuat).multiply(_deltaQuat);
       bone.updateMatrixWorld(false);
     }
   }
 
-  solveArmIK(side, wristTargetWorld, poleWorld, handDirWorld, dorsumZWorld, curlRad, splayRad = 0, pinchThumb = 0) {
+  solveArmIK(side, wristTargetWorld, poleWorld, handDirWorld, dorsumZWorld, curlRad, splayRad = 0, pinchThumb = 0, pass=0) {
     const upperBone = this.bones.get(`UpperArm_${side}`);
     const foreBone = this.bones.get(`Forearm_${side}`);
     const handBone = this.bones.get(`Hand_${side}`);
@@ -323,6 +391,26 @@ export class PlayerBody {
 
     _upperDir.subVectors(_elbowW, _shoulderW).normalize();
     _foreDir.subVectors(_wristW, _elbowW).normalize();
+
+    // Pivot around the grip and solve the elbow again after limiting wrist flexion.
+    const rod=this.tool==='rod';
+    if((rod || this.tool==='compass' || this.tool==='camera') && pass<3){
+      const excess=handDirWorld.angleTo(_foreDir)-(rod ? .24 : .45);
+      if(excess>.005 || (rod && side==='R')){
+        _bendAxis.crossVectors(handDirWorld,_foreDir).normalize();
+        _oldPalm.copy(handDirWorld);
+        if(excess>0)handDirWorld.applyAxisAngle(_bendAxis,excess);
+        if(rod && side==='R'){
+          // Keep the knob in the same palm-space socket as the wrist rolls.
+          _pinchX.crossVectors(handDirWorld,dorsumZWorld).normalize();
+          _pinchZ.crossVectors(_pinchX,handDirWorld);
+          wristTargetWorld.copy(_gripWorldR).addScaledVector(_pinchX,.017)
+            .addScaledVector(handDirWorld,-.085).addScaledVector(_pinchZ,.028);
+        }else wristTargetWorld.addScaledVector(_oldPalm.sub(handDirWorld),rod ? .078 : .056);
+        return this.solveArmIK(side,wristTargetWorld,poleWorld,handDirWorld,dorsumZWorld,
+          curlRad,splayRad,pinchThumb,pass+1);
+      }
+    }
 
     // Distribute 65% of hand pronation/supination onto the forearm for twist-free wrists
     _upperZ.copy(_pole).multiplyScalar(0.45).addScaledVector(_worldUp, 0.55).normalize();
@@ -367,6 +455,7 @@ export class PlayerBody {
     _camEuler.setFromQuaternion(this.camera.quaternion, 'YXZ');
     const camYaw = _camEuler.y;
     const camPitch = _camEuler.x;
+    const lookingDown = MathUtils.smoothstep(-camPitch,.52,1.48);
 
     if (!this.initializedYaw) {
       this.bodyYaw = camYaw;
@@ -376,20 +465,42 @@ export class PlayerBody {
     const activeBoat = boat ?? this.boat;
     const aboard = Boolean(activeBoat?.aboard || player.aboard);
     const swimming = Boolean(player.swimming && !aboard);
-    const holdingRod = Boolean(gear?.rod?.visible && (slot === 1 || fishing?.session?.controlsRod));
+    const holdingRod = Boolean(gear?.rod?.visible && (slot === 1 || fishing?.session?.controlsRod || gear.draw>0));
     const holdingCompass = Boolean(!holdingRod && slot === 2);
-    const holdingCamera = Boolean(!holdingRod && slot === 3 && !takingPhoto);
+    const holdingCamera = Boolean(!holdingRod && slot === 3);
     const holdingTool = holdingRod || holdingCompass || holdingCamera;
+    const tool=holdingRod?'rod':holdingCompass?'compass':holdingCamera?'camera':aboard?'tiller':'';
+    if(tool!==this.tool){
+      this.tool=tool;
+      this.equip=0;
+      this.doorReach=null;
+      for(const p of this.poseBones)if(p.arm)p.from.copy(p.bone.quaternion);
+    }
+    this.equip=dt>0?Math.min(1,this.equip+dt/.23):1;
+    const grip=MathUtils.smoothstep(this.equip,0,1);
+    const motion=player.view?.reducedMotion?.matches?0:1;
+    const velocity=player.velocity;
+    const forward=velocity?-velocity.x*Math.sin(camYaw)-velocity.z*Math.cos(camYaw):0;
+    const side=velocity?velocity.x*Math.cos(camYaw)-velocity.z*Math.sin(camYaw):0;
+    this.strafe=MathUtils.damp(this.strafe,MathUtils.clamp(side/3,-1,1),10,dt);
+    const step=2*Math.PI*this.gait;
+    const sway=motion*Math.min(1,(player.pace??0)/2.55);
+    const lift=(1-grip)*.23;
+    const bob=motion*.004*Math.sin(oceanTime*2.2)+sway*.006*Math.cos(2*step);
+    const drift=sway*.008*Math.sin(step)-.012*this.strafe;
 
     for (const fin of this.finsMeshes) fin.visible = swimming;
 
     // 1. Advance Blender skeletal animations
+    for(const p of this.poseBones)p.bone.quaternion.copy(p.base);
     this.blendAnimations(dt, {
       aboard,
       swimming,
       pace: player.pace ?? 0,
       sprinting: Boolean(player.sprinting),
+      backwards:forward<-.15,
     });
+    for(const p of this.poseBones)p.base.copy(p.bone.quaternion);
 
     // 2. Position & orient armature root + torso posture by state
     if (aboard && activeBoat?.model) {
@@ -418,7 +529,7 @@ export class PlayerBody {
       const faceYaw = this.bodyYaw + remainingYaw;
       _boatRight.set(Math.cos(faceYaw), 0, -Math.sin(faceYaw));
       // Negative pitch around rightAxis leans torso forward toward Piloto_Olhos / downward pitch
-      const toolPitch = holdingTool ? MathUtils.clamp(-0.18 + camPitch * 0.30, -0.42, 0.25) : 0;
+      const toolPitch = holdingTool ? MathUtils.clamp(-0.18 + camPitch * 0.30, -0.42, 0.25)*(1-lookingDown) : 0;
       this.rotateBoneWorld('Spine', _boatRight, toolPitch * 0.45, remainingYaw * 0.42);
       this.rotateBoneWorld('Chest', _boatRight, toolPitch * 0.55, remainingYaw * 0.58);
     } else if (swimming) {
@@ -452,10 +563,12 @@ export class PlayerBody {
       if (Math.abs(yawDiff) > maxLag) this.bodyYaw = camYaw - Math.sign(yawDiff) * maxLag;
       this.bodyYaw = dt > 0 ? dampAngle(this.bodyYaw, camYaw, 10, dt) : camYaw;
 
-      const activeYaw = (holdingTool ? camYaw : this.bodyYaw) + (holdingRod ? -0.24 : 0);
+      const activeYaw = (holdingTool ? camYaw : this.bodyYaw) - (holdingRod ? .24*grip : 0)
+        - (holdingTool?0:this.strafe*.38);
       const forwardX = -Math.sin(activeYaw);
       const forwardZ = -Math.cos(activeYaw);
-      const backOffset = holdingRod ? 0.025 : holdingTool ? 0.045 : 0.09;
+      // Keep the collar behind the sightline even while switching tools.
+      const backOffset = MathUtils.lerp(holdingRod ? .025 : holdingTool ? .045 : .09,.215,lookingDown);
 
       this.root.position.set(
         camPos.x - forwardX * backOffset,
@@ -467,7 +580,7 @@ export class PlayerBody {
 
       if (holdingTool) {
         _camRight.set(Math.cos(activeYaw), 0, -Math.sin(activeYaw));
-        const chestFollow = MathUtils.clamp(camPitch * 0.34, -0.38, 0.34);
+        const chestFollow = MathUtils.clamp(camPitch * 0.34, -0.38, 0.34)*(1-lookingDown);
         this.rotateBoneWorld('Spine', _camRight, chestFollow * 0.38, 0);
         this.rotateBoneWorld('Chest', _camRight, chestFollow * 0.62, 0);
       }
@@ -475,7 +588,7 @@ export class PlayerBody {
 
     if (holdingRod) {
       // Protract left clavicle slightly forward in world space when reaching across chest
-      this.rotateBoneWorld('Clavicle_L', _worldUp, 0, 0.22);
+      this.rotateBoneWorld('Clavicle_L', _worldUp, 0, .22+.08*gear.castFollow-.055*gear.castLoad);
     }
 
     this.root.updateMatrixWorld(true);
@@ -487,53 +600,63 @@ export class PlayerBody {
     _poleR.copy(_camRight).multiplyScalar(0.75).addScaledVector(_camUp, -0.65).addScaledVector(_camFwd, -0.25).normalize();
 
     this.compass.visible = holdingCompass;
-    this.handCamera.visible = holdingCamera;
+    // Hide the rig only for the captured frame without restarting the draw.
+    this.handCamera.visible = holdingCamera && !takingPhoto;
+    if(takingPhoto)this.root.visible=false;
 
     // 3. Post-mixer 2-bone skinned arm IK for interactive tools & boat tiller
     if (holdingRod && gear?.rod) {
+      this.fingerRelease=gear.releaseFinger;
+      this.gripForce=.06*gear.castLoad+.055*gear.load+.025*gear.winding;
       gear.rod.updateWorldMatrix(true, true);
       _rodBasis.extractRotation(gear.rod.matrixWorld);
       _rodBasis.extractBasis(_rodX, _rodY, _rodZ);
 
       // Left hand wraps around cork foregrip (`Empunhadura_dianteira` at rod-local Y = 0.125)
       _gripWorldL.set(0.0, 0.125, 0.004).applyMatrix4(gear.rod.matrixWorld);
-      _handDirL.copy(_rodX).multiplyScalar(0.56)
-        .addScaledVector(_rodY, 0.76)
-        .addScaledVector(_rodZ, -0.14)
+      _handDirL.copy(_rodX).multiplyScalar(.81)
+        .addScaledVector(_rodY, .24+.09*gear.castLoad)
+        .addScaledVector(_rodZ, .08)
         .normalize();
       _dorsumL.copy(_rodX).multiplyScalar(-0.46)
         .addScaledVector(_rodZ, -0.88)
         .normalize();
       _wristTargetL.copy(_gripWorldL)
-        .addScaledVector(_handDirL, -0.056)
-        .addScaledVector(_dorsumL, 0.022);
+        .addScaledVector(_handDirL, -.078)
+        .addScaledVector(_dorsumL, .027);
 
       // Right hand pinches & orbits directly with spinning reel crank knob (`Pega_da_manivela`)
       const knobNode = gear.crankKnob ?? gear.crank;
       knobNode.updateWorldMatrix(true, false);
       knobNode.getWorldPosition(_gripWorldR);
-      _handDirR.copy(_rodX).multiplyScalar(-0.30)
-        .addScaledVector(_rodY, 0.80)
-        .addScaledVector(_rodZ, 0.46)
+      gear.crank.getWorldPosition(_orbit);
+      _orbit.subVectors(_gripWorldR,_orbit).addScaledVector(_rodX,-_orbit.dot(_rodX)).normalize();
+      const forward=_orbit.dot(_rodY), height=_orbit.dot(_rodZ);
+      const roll = forward*(.12+.09*gear.winding)-.07*height;
+      _poleR.addScaledVector(_orbit,.09+.08*gear.winding);
+      _handDirR.copy(_rodX).multiplyScalar(-.45)
+        .addScaledVector(_rodY, .78+.12*forward)
+        .addScaledVector(_rodZ, .68+.13*height)
         .normalize();
       _dorsumR.copy(_rodX).multiplyScalar(0.84)
-        .addScaledVector(_rodZ, 0.50)
+        .addScaledVector(_rodZ, .32)
+        .applyAxisAngle(_handDirR,roll)
         .normalize();
       _wristTargetR.copy(_gripWorldR)
-        .addScaledVector(_handDirR, -0.066)
-        .addScaledVector(_dorsumR, 0.018);
+        .addScaledVector(_handDirR, -.078)
+        .addScaledVector(_dorsumR, .022)
+        .addScaledVector(_rodX,.012);
 
       this.solveArmIK('L', _wristTargetL, _poleL, _handDirL, _dorsumL, 1.28, 0.01, 0.15);
       this.solveArmIK('R', _wristTargetR, _poleR, _handDirR, _dorsumR, 1.18, 0.0, 0.28);
     } else if (holdingCamera) {
-      const bob = Math.sin(oceanTime * 2.0) * 0.004;
-      this.handCamera.position.set(0.0, -0.23 + bob, -0.34).applyMatrix4(this.camera.matrixWorld);
+      this.handCamera.position.set(drift, -.116 + bob - lift + .102*lookingDown, -.355).applyMatrix4(this.camera.matrixWorld);
       this.handCamera.quaternion.copy(this.camera.quaternion);
       this.handCamera.rotateX(0.14);
       this.handCamera.updateMatrixWorld(true);
 
-      _gripWorldL.set(-0.072, -0.010, 0.010).applyMatrix4(this.handCamera.matrixWorld);
-      _gripWorldR.set(0.072, -0.010, 0.010).applyMatrix4(this.handCamera.matrixWorld);
+      _gripWorldL.set(-.069, -.011, .005).applyMatrix4(this.handCamera.matrixWorld);
+      _gripWorldR.set(.070, .001, .005).applyMatrix4(this.handCamera.matrixWorld);
 
       _handDirL.copy(_camFwd).multiplyScalar(0.85).addScaledVector(_camUp, 0.45).addScaledVector(_camRight, 0.22).normalize();
       _dorsumL.copy(_camRight).multiplyScalar(-0.92).addScaledVector(_camUp, 0.25).normalize();
@@ -546,10 +669,9 @@ export class PlayerBody {
       this.solveArmIK('L', _wristTargetL, _poleL, _handDirL, _dorsumL, 0.92, 0.01, 0.18);
       this.solveArmIK('R', _wristTargetR, _poleR, _handDirR, _dorsumR, 0.92, 0.01, 0.18);
     } else if (holdingCompass) {
-      const bob = Math.sin(oceanTime * 2.2) * 0.005;
-      this.compass.position.set(0.17, -0.19 + bob, -0.34).applyMatrix4(this.camera.matrixWorld);
+      this.compass.position.set(.142+drift, -.107 + bob - lift + .115*lookingDown, -.345).applyMatrix4(this.camera.matrixWorld);
       this.compass.quaternion.copy(this.camera.quaternion);
-      this.compass.rotateX(0.68);
+      this.compass.rotateX(1.01-.6*(1-grip));
       this.compass.rotateZ(-0.14);
       this.compass.updateMatrixWorld(true);
 
@@ -561,7 +683,8 @@ export class PlayerBody {
 
       // Right palm cradles underside of brass compass casing so dial stays unobstructed
       _gripWorldR.set(0.006, -0.012, 0.008).applyMatrix4(this.compass.matrixWorld);
-      _handDirR.copy(_camFwd).multiplyScalar(0.82).addScaledVector(_camRight, -0.45).addScaledVector(_camUp, 0.26).normalize();
+      _poleR.addScaledVector(_camFwd,-.92*lookingDown);
+      _handDirR.copy(_camFwd).multiplyScalar(.82-.32*lookingDown).addScaledVector(_camRight, -.45-.19*lookingDown).addScaledVector(_camUp, .26+.29*lookingDown).normalize();
       _dorsumR.copy(_camUp).multiplyScalar(-0.82).addScaledVector(_camRight, 0.52).normalize();
       _wristTargetR.copy(_gripWorldR).addScaledVector(_handDirR, -0.056).addScaledVector(_dorsumR, 0.018);
 
@@ -591,6 +714,20 @@ export class PlayerBody {
       _poleR.copy(_boatRight).multiplyScalar(0.82).addScaledVector(_boatUp, -0.45).addScaledVector(_boatFwd, -0.30).normalize();
 
       this.solveArmIK('R', _wristTargetR, _poleR, _handDirR, _dorsumR, 1.05, 0.0, 0.22);
+    } else if(this.doorReach && !swimming){
+      const reach=this.doorReach;
+      reach.elapsed+=dt;
+      const t=reach.elapsed;
+      const weight=MathUtils.smoothstep(t,0,.15)*(1-MathUtils.smoothstep(t,.26,.53));
+      reach.door.localToWorld(_gripWorldR.copy(reach.local));
+      _handDirR.subVectors(_gripWorldR,camPos).normalize();
+      _wristTargetR.copy(_gripWorldR).addScaledVector(_handDirR,-.15);
+      this.solveArmIK('R',_wristTargetR,_poleR,_handDirR,_camUp,.22,.045,.1);
+      for(const p of this.poseBones)if(p.arm && p.bone.name.endsWith('_R'))
+        p.bone.quaternion.slerp(p.base,1-weight);
+      if(t>=.53)this.doorReach=null;
     }
+    if(grip<1)for(const p of this.poseBones)if(p.arm)p.bone.quaternion.slerp(p.from,1-grip);
+    this.root.updateMatrixWorld(true);
   }
 }

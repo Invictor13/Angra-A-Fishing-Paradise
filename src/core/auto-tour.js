@@ -523,6 +523,17 @@ export const tourStations = [
       cam.lookAt(u+4,y-clearance*.68,v+3);
     },
   })),
+  {
+    id:'travessia-plataforma',name:'Mar aberto · Da lagoa ao recife',kind:'Bioma',
+    climate:'Brisa',hour:11.4,sea:-1,water:.86,ms:64000,
+    pose(cam,t,seaLevel){
+      const along=-18+78*(.5-.5*Math.cos(t*Math.PI/64));
+      const x=365-.6*along,z=-125+.8*along;
+      const y=seaLevel+bedHeight(x,z)+2.7;
+      cam.position.set(x,y,z);
+      cam.lookAt(x-3,y-1.55,z+4);
+    }
+  },
 ];
 
 // Strictly alternate Igrejinha <-> Mergulho em Bioma in the main menu showcase too (no turtle).
@@ -872,7 +883,7 @@ export class AutoTour {
       : '—';
     const timing = stats ? `${stats.fps.toFixed(1)} FPS · p95 ${stats.p95.toFixed(1)} ms` : 'Aquecendo…';
     if (this.statsEl) {
-      this.statsEl.textContent = `${timing} · GPU ${gpu} · ${render.calls} draws · ${render.triangles.toLocaleString('pt-BR')} tri`;
+      this.statsEl.textContent = `${timing} · ${this.renderer.domElement.width}×${this.renderer.domElement.height} · GPU ${gpu} · ${render.calls} draws · ${render.triangles.toLocaleString('pt-BR')} tri`;
     }
   }
 }

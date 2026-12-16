@@ -33,6 +33,20 @@ async function test(){
   const sea={seaLevel:0,uniforms:{immersed:{value:1}}};
   const bed=new ProceduralSeabed(scene,new Underwater(scene,sea));
   await bed.prepare();
+  const crossing=tourStations.find(s=>s.id==='travessia-plataforma');
+  const regions=new Set();
+  for(let i=0;i<=256;i++){
+    crossing.pose(camera,i/4,0);
+    const {x,y,z}=camera.position;
+    assert(y<-.5 && y>bedHeight(x,z)+2);
+    regions.add(oceanHabitat(x,z).kind);
+    if(i%8===0){
+      for(let n=0;n<9;n++)bed.update(camera,true,i/4);
+      assert(bed.chunks.size<=9);
+      assert(Math.abs(bed.relief.groundAt(x,z)-bedHeight(x,z))<1e-5);
+    }
+  }
+  for(const region of ['sand','meadow','reef'])assert(regions.has(region),region);
   const tour=tourStations.find(s=>s.id==='oceano-integrado');
   const kinds=new Set();
   let hits=0;

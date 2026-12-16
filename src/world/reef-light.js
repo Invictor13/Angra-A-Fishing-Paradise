@@ -30,16 +30,20 @@ export const reefLibrary = `
     vec2 edge=abs(uv-.5);
     return reefStrength*(1.-smoothstep(.405,.5,max(edge.x,edge.y)));
   }
+  float shadowTap(vec3 start,vec3 stepRay,float t) {
+    vec3 q=start+t*stepRay;
+    float top=textureLod(reefAtlas,clamp(q.xy,.003,.997),.45+t*.78).g*12.-16.;
+    return smoothstep(.015,.245,top-q.z)*(1.-.32*t);
+  }
   float reliefShadow(vec3 p,vec3 axis) {
-    float shade=0.;
-    for(int i=0;i<6;i++){
-      float t=.08+.062*float(i*i);
-      vec3 q=p+t*axis;
-      vec2 uv=reefUV(q.xz);
-      float top=textureLod(reefAtlas,clamp(uv,.003,.997),.45+t*.78).g*12.-16.;
-      shade=max(shade,smoothstep(.015,.245,top-q.y)*(1.-.32*t));
-    }
-    return shade;
+    vec3 start=vec3(reefUV(p.xz),p.y),stepRay=vec3(.05*axis.xz,axis.y);
+    // The three remaining taps have strictly decreasing maximum influence.
+    // Keep the original six distances (.08 + .062*i*i) and mip levels.
+    float shade=max(shadowTap(start,stepRay,.08),shadowTap(start,stepRay,.142));
+    shade=max(shade,shadowTap(start,stepRay,.328));
+    if(shade>=1.-.32*.638)return shade;
+    float farShade=max(shadowTap(start,stepRay,.638),shadowTap(start,stepRay,1.072));
+    return max(shade,max(farShade,shadowTap(start,stepRay,1.63)));
   }
 `;
 
@@ -73,6 +77,7 @@ export const reefPigment = `
       vec3 ochre=mix(vec3(.28,.36,.16),vec3(1.06,.83,.65),smoothstep(-.22,.18,grain));
       diffuseColor.rgb*=mix(vec3(1.),ochre*(.77+.23*pore),inReef);
       reefBump=.049*grain+.002*pore;
+      #ifndef BONFIM_REEF
       float ledge=1.-smoothstep(16.,36.,length(waterWorld.xz-vec2(144.,16.)));
       float gorge=1.-smoothstep(16.,30.,length(waterWorld.xz-vec2(-144.,16.)));
       ledge=max(max(ledge,gorge),smoothstep(126.,180.,length(waterWorld.xz))*.84);
@@ -98,6 +103,7 @@ export const reefPigment = `
         diffuseColor.rgb=mix(diffuseColor.rgb,rockTint,ledge*.93);
         reefBump=mix(reefBump,.017*mineral+.004*crust+.006*grain,ledge);
       }
+      #endif
     #elif defined(REEF_POLYP)
       vec3 pigment=diffuseColor.rgb;
       pigment=mix(vec3(dot(pigment,vec3(.21,.72,.07))),pigment,1.16);
@@ -116,14 +122,23 @@ export const reefNormal = `
   vec3 ry=cross(normal,mat3(viewMatrix)*dpX);
   float determinantReef=dot(mat3(viewMatrix)*dpX,rx);
   vec3 grad=sign(determinantReef)*(dh.x*rx+dh.y*ry)/max(1e-8,abs(determinantReef));
-  normal=normalize(normal-inReef*grad/(1.+length(grad)));
+  float reliefWeight=inReef;
+  #ifdef REEF_SAND
+    reliefWeight=max(reliefWeight,beachClose);
+  #endif
+  normal=normalize(normal-reliefWeight*grad/(1.+length(grad)));
+  #if defined(REEF_SAND) && !defined(OCEAN_BED)
+    vec2 shoreSlope=texture2D(shoreNormal,sandPhotoUV).rg*2.-1.;
+    vec3 shoreDetail=mat3(viewMatrix)*vec3(shoreSlope.x,0.,shoreSlope.y);
+    normal=normalize(normal+shoreDetail*beachClose*(1.35-.45*wetSand));
+  #endif
 `;
 
 export const reefLight = `
   if(inReef>.001){
     vec3 p=vec3(waterWorld.x,waterWorld.y-seaLevel,waterWorld.z);
     float shade=0.;
-    if(localAtlas>.001) shade=localAtlas*reliefShadow(p,axis);
+    if(dayBeam>0. && localAtlas>.001) shade=localAtlas*reliefShadow(p,axis);
     float direct=dayBeam*exp(-subDepth*.054);
     vec3 grazing=albedo*vec3(1.,.91,.72)*face*direct*.46;
     float secondary=1.;
@@ -132,7 +147,7 @@ export const reefLight = `
       lit+=localAtlas*albedo*vec3(.65,.92,.78)*dayBeam*(.54+caustic)*face;
     #endif
     float focus=0.;
-    if(secondary*direct>.001)focus=secondary*lightNet(projection*1.31+vec2(4.,8.),waterTime*.77,footprint*1.31);
+    if(face>0. && secondary*direct>.001)focus=secondary*lightNet(projection*1.31+vec2(4.,8.),waterTime*.77,footprint*1.31);
     grazing+=vec3(.28,.40,.32)*focus*direct*face;
     float directional=.67+.34*face;
     vec3 contrast=lit*directional*(1.-.51*shade*dayBeam)+grazing*(1.-shade);

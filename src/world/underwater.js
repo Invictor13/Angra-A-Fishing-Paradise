@@ -1,3 +1,4 @@
+import { DiveOptics, cameraWater } from './dive-optics.js';
 import { kelpPigment } from './kelp.js';
 import { cloudField } from './sky.js';
 import { tissueLibrary, headLibrary, octopusSkin, jellySkin, turtleSkin, raySkin } from './meadow-skin.js';
@@ -59,6 +60,7 @@ const bankPigment = `
     +nearGrain*(.58*(grains-.5)+.36*(pores-.5)+.75*shell));
   diffuseColor.rgb=mix(diffuseColor.rgb,quartz,sandWeight);
   reefBump=mix(reefBump,.047*dune*ridgeFade+.0014*(grains+shell)*nearGrain,sandWeight);
+  reefBump=mix(reefBump,.0022*photoGrain+.0011*grains+.0007*pores,beachClose);
   vec2 toOct=qBed-octPose.xy;
   if(dot(toOct,toOct)<.49){
     vec2 qOct=vec2(dot(toOct,vec2(octPose.w,-octPose.z)),dot(toOct,octPose.zw));
@@ -100,19 +102,25 @@ const groundPigment = `
     float beachBand=smoothstep(-.95,-.08,waterWorld.y-seaLevel);
     float highWater=.085+.22*waterSea+.065*sin(waterTime*.24+bedUV.y*.32)+.075*(mottling-.5);
     float wetSand=1.-smoothstep(highWater-.055,highWater+.075,waterWorld.y-seaLevel);
-    vec2 sandPhotoUV=waterWorld.xz*.62;
-    float sPhotoA=texture2D(siltPhoto,sandPhotoUV).g;
+    vec2 sandPhotoUV=waterWorld.xz*.83;
+    vec3 sandRGB=texture2D(siltPhoto,sandPhotoUV).rgb;
+    float sPhotoA=sandRGB.g;
     float sPhotoB=texture2D(siltPhoto,mat2(.24,.31,-.31,.24)*sandPhotoUV).g;
-    float photoGrain=.72+.56*(sPhotoA*.65+sPhotoB*.35);
-    vec3 sandTone=mix(vec3(.88,.72,.49),vec3(.46,.31,.17),wetSand);
+    float beachClose=beachBand*(1.-smoothstep(2.,10.,distance(cameraPosition,waterWorld)));
+    float photoGrain=clamp(.92+1.48*(sPhotoA-.30)+.65*(sPhotoB-.30),.4,1.55);
+    vec3 sandTone=mix(vec3(.78,.62,.40),vec3(.38,.245,.13),wetSand);
     float shellFlecks=smoothstep(.83,.97,pores)*.23;
     diffuseColor.rgb=mix(diffuseColor.rgb,sandTone*photoGrain*(.62+.34*mottling+.24*grains+.032*sandWave+shellFlecks),beachBand);
+    vec3 quartzColor=max(vec3(.035),sandRGB*vec3(1.65,1.86,2.05));
+    diffuseColor.rgb=mix(diffuseColor.rgb,quartzColor*(.68+.58*mottling+.55*(sPhotoB-.3)+.34*(grains-.5))
+      *mix(vec3(1.),vec3(.51,.43,.35),wetSand),.84*beachClose);
   #endif
 `;
 
 export class Underwater {
   constructor(scene, ocean) {
     this.ocean = ocean;
+    this.optics=new DiveOptics();
     this.reef = reefLighting();
     this.slopeShade={value:null};
     this.walker = new Vector3(0,1000,0);
@@ -147,6 +155,7 @@ export class Underwater {
   }
 
   shade(material) {
+    const localReef=material.userData.bonfimReef===true;
     const chapel=material.userData.chapel;
     const marine=material.userData.marine;
     const wreck=material.name==='Madeira_Sal';
@@ -350,6 +359,7 @@ export class Underwater {
         shader.uniforms.rootShade=this.rootShade;
         shader.uniforms.slopeShade=this.slopeShade;
         shader.uniforms.siltPhoto={value:this.reefMaps?.sand ?? null};
+        shader.uniforms.shoreNormal={value:this.reefMaps?.sandNormal ?? null};
       }
       if(reef==='STONE')shader.uniforms.slopeRock={value:this.reefMaps?.albedo ?? null};
       if(hasRockTex)shader.uniforms.bonfimRockAlbedo={value:this.reefMaps.albedo};
@@ -376,6 +386,7 @@ export class Underwater {
       shader.uniforms.waterRain = this.ocean.uniforms.rain;
       shader.uniforms.waterSea = this.ocean.uniforms.seaState;
       shader.uniforms.opticalDensity = this.ocean.uniforms.opticalDensity;
+      Object.assign(shader.uniforms,this.optics.uniforms);
       shader.uniforms.waterSun = this.ocean.uniforms.sun;
       if (animation === 'grass') {
         shader.uniforms.walker = { value: this.walker };
@@ -524,13 +535,14 @@ export class Underwater {
         ${hasRockTex?'uniform sampler2D bonfimRockAlbedo;':''}
         ${bonfim==='shore'?'uniform sampler2D bonfimRockAlbedo, shoreRelief, shoreArm, highWaterMap;':''}
         uniform vec4 wreckSite,caveRoof,kelpSite,rayPose,octPose,glowSite,glowWake;
-        ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto;':''}
+        ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto,shoreNormal;':''}
         uniform float seaLevel, waterTime, waterDay, waterRain, waterSea, waterImmersion, diveLamp, waterCover;
         uniform vec3 waterSun;
         ${landWet?'uniform sampler2D turbulence; uniform float cloudDrift,cover,rain;\n'+cloudField:''}
         ${chapel==='plaster'?'#define CHAPEL_CAL\nuniform sampler2D porchAO;':''}
         ${chapel==='wood'?'#define CHAPEL_WOOD':''}
-        ${dry?'':waterColumn}
+        ${localReef?'#define BONFIM_REEF':''}
+        ${dry?'':cameraWater+'\n#define CAMERA_WATER\n'+waterColumn}
         ${reef ? '#define REEF_'+reef+'\n'+reefLibrary : ''}
         ${sediments ? groundTexture : granite ? graniteLibrary : ''}
         ${bonfim ? bonfimLibrary : ''}
@@ -574,11 +586,12 @@ export class Underwater {
           }
         `);
     };
-    material.customProgramCacheKey = () => `water-${chapel}-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school!==undefined}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
+    material.customProgramCacheKey = () => `water-${localReef}-${chapel}-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school!==undefined}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
   }
 
   update(camera) {
     const depth = this.ocean.seaLevel - camera.position.y;
+    this.optics.update(camera.position,Math.max(0,depth),this.ocean.uniforms);
     const {x,z}=camera.position;
     const site=depth>0 && diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
     const roof=this.cave.value;

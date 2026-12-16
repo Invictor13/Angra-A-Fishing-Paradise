@@ -161,6 +161,35 @@ export function slopeCover(x,z){
   return 1-smooth(16,36,Math.hypot(x-slopeSite.x,z-slopeSite.z));
 }
 
+// Submerged shelves. Coordinates are in metres, relative to Bonfim.
+// Each has a sheltered lagoon, a sandy passage and an exposed reef rim.
+// Use world-space fields so a colony never depends on the loaded tile set.
+const shelves=[
+  [365,-125,165,90,.8,.6],
+  [-392,-121,153,78,.6,-.8],
+  [27,416,189,102,.96,-.28],
+  [-490,160,130,74,.8,-.6],
+  [102,-436,164,86,.96,.28]
+];
+
+export function outerShelf(x,z){
+  for(const [cx,cz,length,width,c,s] of shelves){
+    const dx=x-cx,dz=z-cz;
+    if(Math.abs(dx)>length+width || Math.abs(dz)>length+width)continue;
+    const u=(dx*c+dz*s)/length;
+    const v=(dz*c-dx*s)/width+.16*Math.sin(u*5)+.12*(noise(x/35,z/35,261)-.5);
+    const r=Math.hypot(u,v);
+    if(r>=1)continue;
+    const blend=1-smooth(.67,1,r);
+    const inlet=1-smooth(.065,.19,Math.abs(v+.12*Math.sin(8*u)));
+    const rim=smooth(.36,.65,r)*(1-inlet);
+    const grass=(1-rim)*(1-inlet)*smooth(-.21,.15,v);
+    const depth=4.9+3.8*rim+1.4*inlet+1.2*noise(x/26,z/26,262);
+    return {blend,inlet,rim,grass,depth};
+  }
+  return null;
+}
+
 function originalBed(x,z) {
   const region=biomeValue(x,z);
   const reef=smooth(.32,.46,region);
@@ -177,7 +206,11 @@ function originalBed(x,z) {
     const ridge=noise(x/94,z/94,941)*.83+.17*noise(x/39,z/39,942);
     const rise=smooth(.47,.76,ridge)*smooth(175,256,distance)*(1-smooth(550,750,distance));
     const summit=-3.7-4.3*noise(x/38,z/38,943)+.13*Math.sin(x*.54+z*.37);
-    return open+rise*(summit-open);
+    const floor=open+rise*(summit-open);
+    const shelf=outerShelf(x,z);
+    if(!shelf)return floor;
+    const top=-shelf.depth+relief*(.07+.62*shelf.rim)+.09*Math.sin(x*.72+z*.36);
+    return floor+shelf.blend*(top-floor);
   }
   const gorge=gorgeCover(x,z);
   if(gorge){
@@ -259,12 +292,14 @@ export function seabedLandform(x,z,site=diveSite(Math.floor(x/chunkSize),Math.fl
   const bend=19*(noise(u/54,v/42,1801)-.5);
   const across=v+bend;
   const fault=Math.abs(noise(u/81,across/26,1802)-.5);
-  const channel=strength*(1-smooth(.035,.136,fault));
-  const stone=strength*smooth(.42,.73,noise(x/62,z/62,1803))*(1-channel);
+  const shelf=outerShelf(x,z);
+  const mix=shelf?.blend??0;
+  const channel=strength*((1-mix)*(1-smooth(.035,.136,fault))+mix*(shelf?.inlet??0));
+  const stone=strength*((1-mix)*smooth(.42,.73,noise(x/62,z/62,1803))+mix*(shelf?.rim??0))*(1-channel);
   const crest=stone*(1-smooth(.035,.28,Math.abs(noise(u/36,across/10,1804)-.51)));
   const step=smooth(.36,.68,noise(u/33,across/18,1805));
   const relief=2.75*crest+stone*1.45*(step-.5)-channel*(1.4+.24*Math.sin(across*1.34+.2*u));
-  return {channel,stone,crest,relief};
+  return {channel,stone,crest,relief,shelf};
 }
 // The same vertices are sampled by terrain, fish, collision probes and normals.
 // A bounded direct-mapped cache holds four by four tiles without string keys.
@@ -358,9 +393,12 @@ export function oceanHabitat(x,z,depth,slope){
   const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
   const form=seabedLandform(x,z,site);
   const channel=form?.channel??0;
-  const stone=smooth(.31,.62,biomeValue(x,z)+.09*coast+.28*(form?.stone??0));
+  const shelf=form?.shelf;
+  const mix=shelf?.blend??0;
+  const stone=(1-mix)*smooth(.31,.62,biomeValue(x,z)+.09*coast+.28*(form?.stone??0))
+    +mix*(shelf?.rim??0);
   const steep=smooth(.29,1.03,slope);
-  const flow=noise(x/23,z/23,944);
+  const flow=(1-mix)*noise(x/23,z/23,944)+mix*(.21+.61*(shelf?.grass??0)+.55*(shelf?.rim??0));
   // Taper before the tile boundary so the neighbouring tile samples the same bed.
   const distance=site?Math.hypot(x-site.x,z-site.z):Infinity;
   const canyon=site?.kind==='canion' ? 1-smooth(5,13,distance):0;

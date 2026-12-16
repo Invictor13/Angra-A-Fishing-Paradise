@@ -7,7 +7,7 @@ import { installPhotoFish } from './reef-fish.js';
 import { sedimentColor } from './beach.js';
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh,
-  MeshStandardMaterial, Object3D, Vector3,
+  MeshStandardMaterial, Object3D, Vector3, Matrix4, Frustum, Sphere,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import asset from '../../modelos/Ambientes/recife-referencia/pecas-procedurais.glb';
@@ -50,6 +50,10 @@ export class ProceduralSeabed {
     this.material.name = 'Sedimento oceânico';
     this.transform = new Object3D();
     this.viewDirection=new Vector3();
+    this.viewUp=new Vector3();
+    this.clip=new Matrix4();
+    this.frustum=new Frustum();
+    this.placement=new Sphere();
     this.tint = new Color();
     this.normal = new Vector3();
   }
@@ -111,7 +115,7 @@ export class ProceduralSeabed {
     return this.loading;
   }
 
-  update(camera, immersed, time = 0) {
+  update(camera, immersed, time = 0, height=1080) {
     if(!immersed)this.encounters?.update(camera,time,this.underwater.ocean.seaLevel,false);
     if (!immersed && (!this.templates || camera.position.y > this.underwater.ocean.seaLevel + 1.35)) {
       this.group.visible = false;
@@ -143,21 +147,19 @@ export class ProceduralSeabed {
     }
     if (this.pending.length) this.build(...this.pending.shift());
     if (!immersed) return null;
-      const direction=this.viewDirection;
-      let cone=-1;
-      if(camera.isPerspectiveCamera){
-        camera.getWorldDirection(direction);
-        const p=camera.projectionMatrix.elements;
-        cone=1/Math.sqrt(1+1/(p[0]*p[0])+1/(p[5]*p[5]));
-      }else direction.set(0,0,0);
-      for(const group of this.chunks.values()){
-        trimInstances(group,camera.position,direction,cone);
+    if(camera.isPerspectiveCamera){
+      camera.getWorldDirection(this.viewDirection);
+      this.viewUp.setFromMatrixColumn(camera.matrixWorld,1).normalize();
+      this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
+    for(const group of this.chunks.values()){
+      trimInstances(group,camera,this);
       group.userData.updateDrift?.(time);
     }
     const site = offshoreSite(camera.position.x,camera.position.z);
     this.meadow.update(camera);
     const {daylight,twilight}=this.underwater.ocean.uniforms;
-    this.life.update(camera,time,this.underwater.ocean.seaLevel,this.wildlife,daylight?.value,twilight?.value);
+    this.life.update(camera,time,this.underwater.ocean.seaLevel,this.wildlife,daylight?.value,twilight?.value,height);
     this.encounters.update(camera,time,this.underwater.ocean.seaLevel);
     const landmark=diveSite(cx,cz);
     if(landmark && Math.hypot(camera.position.x-landmark.x,camera.position.z-landmark.z,
@@ -506,15 +508,21 @@ export class ProceduralSeabed {
   }
 }
 
-// Repack only after a metre of travel. The last metre is already faded into
-// open water. Keep the full tile bounds so turns never need to rebuild it.
-function trimInstances(group,eye,direction,cone) {
+// Keep the immutable tile bounds for streaming. Test individual placements
+// against all six camera planes with extra padding between repacks.
+function trimInstances(group,camera,{viewDirection,viewUp,placement,frustum}) {
+  const eye=camera.position;
   const local=group.userData;
-  if(local.last && local.last.distanceToSquared(eye)<1 && local.cone===cone &&
-    local.direction.distanceToSquared(direction)<.01)return;
-  local.cone=cone;
-  local.direction??=new Vector3();
-  local.direction.copy(direction);
+  const perspective=!!camera.isPerspectiveCamera;
+  if(local.last && local.last.distanceToSquared(eye)<.25 && local.perspective===perspective &&
+    (!perspective || (local.projection.equals(camera.projectionMatrix) &&
+    local.direction.distanceToSquared(viewDirection)<.0016 && local.up.distanceToSquared(viewUp)<.0016)))return;
+  local.perspective=perspective;
+  if(perspective){
+    (local.direction??=new Vector3()).copy(viewDirection);
+    (local.up??=new Vector3()).copy(viewUp);
+    (local.projection??=new Matrix4()).copy(camera.projectionMatrix);
+  }
   local.last ??= eye.clone();
   local.last.copy(eye);
   const x=eye.x-group.position.x,y=eye.y-group.position.y,z=eye.z-group.position.z;
@@ -541,9 +549,11 @@ function trimInstances(group,eye,direction,cone) {
       const dx=matrices[j+12]-x,dy=matrices[j+13]-y,dz=matrices[j+14]-z;
       const d2=dx*dx+dy*dy+dz*dz;
       if(d2>range2 || (batch.userData.near && d2>near2) || (batch.userData.far && d2<=near2))continue;
-      // Pad for cached translation, rotation and objects crossing the screen edge.
-      if(cone>0 && dx*direction.x+dy*direction.y+dz*direction.z <
-        (cone-.1)*Math.sqrt(d2)-2*margins[j/16])continue;
+      if(perspective){
+        placement.center.set(dx+eye.x,dy+eye.y,dz+eye.z);
+        placement.radius=margins[j/16]+.06*Math.sqrt(d2);
+        if(!frustum.intersectsSphere(placement))continue;
+      }
       const off=count*16;
       if(target[off+12]!==matrices[j+12]||target[off+13]!==matrices[j+13]||target[off+14]!==matrices[j+14]){
         for(let k=0;k<16;k++)target[off+k]=matrices[j+k];

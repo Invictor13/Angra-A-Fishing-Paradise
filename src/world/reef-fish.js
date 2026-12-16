@@ -71,7 +71,8 @@ export function reefFish(species,lite=false){
   }
   const white=new Color(0xffffff);
   const curve=t=>Math.pow(Math.max(0,sin(PI*t)),.64)*(1.29-.78*t);
-  const rings=lite?20:64,segments=lite?12:32;
+  const small=lite==='small';
+  const rings=small?12:lite?18:64,segments=small?8:lite?12:32;
   grid(rings,segments,(t,s)=>{
     const a=s*2*PI;
     if(spec){
@@ -113,12 +114,12 @@ export function reefFish(species,lite=false){
   }
   const finStart=indices.length;
   // Swept fork with a narrow peduncle and widening caudal rays.
-  grid(lite?2:6,lite?10:24,(t,s)=>{
+  grid(small?1:lite?2:6,small?6:lite?10:24,(t,s)=>{
     const f=2*s-1;
     vertex(.004*sin(4*s)*t,f*(.01+t*depth*(species===1?1.28:.8)),-.139-t*(species===6? .1-.024*f*f:.074+.058*f*f),2+t,s,fin);
   });
   for(const side of [-1,1]){
-    grid(lite?2:4,lite?10:20,(t,s)=>{
+    grid(small?1:lite?2:4,small?6:lite?10:20,(t,s)=>{
       if(spec){
         const {u,top,bottom,mid}=section(spec,species===7? .73+.2*s:.29+.58*s);
         const y=(mid-(side>0?top:bottom))*depth/(species===7?35:98);
@@ -147,7 +148,7 @@ export function reefFish(species,lite=false){
       const rise=side>0? .022+.015*s:.029*s;
       vertex(0,y*.93+side*t*rise*sin(PI*s),.158-.315*f-.029*t,2+t,s,fin);
     });
-    grid(lite?2:5,lite?6:14,(t,s)=>{
+    grid(small?1:lite?2:5,small?4:lite?6:14,(t,s)=>{
       vertex(side*width*(.84+t*1.03),depth*(-.13+t*(s-.72)*.56),
         .064-t*(.072+.03*sin(PI*s)),4+t,s,fin);
     });
@@ -155,7 +156,7 @@ export function reefFish(species,lite=false){
   const eyeStart=indices.length;
   for(const side of [-1,1]){
     // A raised iris and pupil on each side, with a small corneal highlight.
-    grid(lite?3:6,lite?8:16,(t,s)=>{
+    grid(small?2:lite?3:6,small?5:lite?8:16,(t,s)=>{
       const angle=2*PI*s,r=.0115*t;
       const color=new Color(t<.59?0x070d10:t<.9?(species===0?0x86968b:0xc6a861):0x262526);
       if(t>.18 && t<.44 && s>.11 && s<.25)color.setRGB(1.45,1.5,1.5);
@@ -308,6 +309,10 @@ export function installPhotoFish(underwater,templates){
     const model=photoFish(underwater,j,'Fauna_'+j,true);
     if(j===7)model.geometry.scale(.8,.8,1.24);
     if(name==='garoupa')model.geometry.scale(1.7,1.7,1.7);
+    if(name.startsWith('Fauna_')){
+      model.small=reefFish(j,'small');
+      if(j===7)model.small.scale(.8,.8,1.24);
+    }
     templates.set(name,model);
   }
 }

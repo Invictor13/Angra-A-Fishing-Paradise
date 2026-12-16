@@ -1,7 +1,9 @@
+import { diameterPx, detailed, uploadInstances } from './screen-lod.js';
+import { GrowthSectors } from './growth-sectors.js';
 import { photoFish, reefFish } from './reef-fish.js';
 import { ReefResponse } from './reef-response.js';
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Frustum, Matrix4, Sphere,
+  BufferGeometry, Color, DoubleSide, FrontSide, Float32BufferAttribute, Group, InstancedMesh, Frustum, Matrix4, Sphere,
   LatheGeometry, MeshStandardMaterial, Object3D, SphereGeometry, Vector2, Vector3
 } from 'three';
 import { channelAxis } from './reef-channel.js';
@@ -18,7 +20,7 @@ export function seaFan(form=0,far=false){
   function branch(x,y,z,angle,length,width,depth,seed){
     const first=xyz.length/3;
     const sides=far?2:depth>=3?5:2;
-    const steps=far?(depth<=1?1:2):depth>=3?4:3;
+    const steps=far?(depth<=2?1:2):depth>=3?4:3;
     for(let j=0;j<=steps;j++){
       const t=j/steps, radius=width*(1-.42*t)*(.96+.1*cos(seed+j));
       const a=angle+.32*sin(seed+t*5);
@@ -131,6 +133,7 @@ export class ReefGarden {
     const group=this.group=new Group();
     reference.add(group);
     group.name='Jardim da Bonfim';
+    group.renderOrder=-2;
     const pose=this.pose=new Object3D();
     this.target=new Vector3();
     const beds=[
@@ -206,10 +209,11 @@ export class ReefGarden {
     this.previousClip=new Matrix4();
     this.bounds=new Sphere();
     this.beds=[];
-    const reduced=[seaFan(0,true),mound(11),sponge(7),frondTuft(false,true),
-      frondTuft(true,true),mound(7),seaFan(1,true),seaFan(2,true)];
+    const reduced=[seaFan(0,true),mound(11),sponge(7),frondTuft(false,true,true),
+      frondTuft(true,true,true),mound(7),seaFan(1,true),seaFan(2,true)];
     for(const [i,{name,geo,roots}] of beds.entries()){
-      const mat=new MeshStandardMaterial({name,vertexColors:!!geo.attributes.color,side:DoubleSide,roughness:.79});
+      const mat=new MeshStandardMaterial({name,vertexColors:!!geo.attributes.color,side:i===1||i===5?FrontSide:DoubleSide,roughness:.79});
+      mat.userData.bonfimReef=true;
       underwater.shade(mat);
       const mesh=new InstancedMesh(geo,mat,roots.length);
       mesh.name=name;
@@ -224,8 +228,13 @@ export class ReefGarden {
       mesh.setColorAt(0,roots[0][1]);
       distant.setColorAt(0,roots[0][1]);
       geo.computeBoundingSphere();
-      this.beds.push({mesh,roots,spheres:growthBounds(roots,mesh,distant),range:limited?range*.82:range,distant,near2:limited?6.25:16});
+      const spheres=growthBounds(roots,mesh,distant);
+      const sectors=new GrowthSectors(roots,spheres);
+      const threshold=[585,235,135,270,210,99,585,585][i];
+      const lod={threshold,high:new Uint8Array(roots.length)};
+      this.beds.push({mesh,roots,spheres,sectors,lod,range:limited?range*.82:range,distant,near2:limited?6.25:16});
       group.add(mesh,distant);
+      mesh.renderOrder=-1;
     }
     this.schools=['Fauna_Listrada','Fauna_Dourada','Fauna_Azul','Fauna_Xareu','Fauna_Corcoroca','Fauna_Caranha','Fauna_GaroupaPintada'].map((name,j)=>{
       const {geometry,material}=photoFish(underwater,j,name);
@@ -242,7 +251,7 @@ export class ReefGarden {
       distant.frustumCulled=false;
       distant.setColorAt(0,new Color());
       geometry.computeBoundingSphere();
-      fish.detail={distant,colors:fish.instanceColor.array.slice(),near:new Uint8Array(fish.count)};
+      fish.detail={distant,medium:distant.geometry,small:reefFish(j,'small'),colors:fish.instanceColor.array.slice(),near:new Uint8Array(fish.count)};
       group.add(distant);
       fish.frustumCulled=false;
       group.add(fish);
@@ -281,7 +290,7 @@ export class ReefGarden {
     camera.lookAt(camera.position.x+4,-8.65,this.group.parent.position.z);
   }
 
-  update(camera,time,diving=false){
+  update(camera,time,diving=false,height=1080){
     const group=this.group;
     group.visible=group.parent.visible && Math.hypot(camera.position.x-44,camera.position.z+15)<29;
     if(!group.visible){this.response.active=false;this.response.lastTime=null;return;}
@@ -293,15 +302,18 @@ export class ReefGarden {
     camera.updateMatrixWorld();
     this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.parent.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.clip);
+    const pixels=height*camera.projectionMatrix.elements[5];
     // Only repack static colonies when the camera actually moves.
-    if(!this.previousClip.equals(this.clip)||!this.previousEye.equals(eye)){
+    if(this.previousPixels!==pixels||!this.previousClip.equals(this.clip)||!this.previousEye.equals(eye)){
+      this.previousPixels=pixels;
       this.previousClip.copy(this.clip);
       this.previousEye.copy(eye);
-      for(const bed of this.beds)trimGrowth(bed,eye,this.direction,cone,this.frustum,this.bounds);
+      for(const bed of this.beds)trimGrowth(bed,eye,this.direction,cone,this.frustum,this.bounds,this.clip,pixels);
     }
     this.response.begin(time,eye,diving);
     this.schools.forEach((school,j)=>{
-      const {distant,colors,near}=school.detail;
+      const {distant,colors,near,medium,small}=school.detail;
+      let largest=0;
       school.count=distant.count=0;
       for(let i=0;i<near.length;i++){
         this.fishPose(i,j,time);
@@ -310,17 +322,23 @@ export class ReefGarden {
         this.bounds.copy(school.geometry.boundingSphere).applyMatrix4(pose.matrix);
         this.bounds.radius+=.14;
         if(!this.frustum.intersectsSphere(this.bounds))continue;
-        const d2=pose.position.distanceToSquared(eye);
-        if(d2>(this.limited?6.25:16))near[i]=0;
-        else if(d2<(this.limited?4:12.25))near[i]=1;
+        const size=diameterPx(this.bounds.center,this.bounds.radius-.14,this.clip,pixels);
+        near[i]=pose.position.distanceToSquared(eye)<2.25 || detailed(size,205,near[i])?1:0;
+        if(!near[i])largest=Math.max(largest,size);
         const batch=near[i]?school:distant;
         const n=batch.count++;
         batch.setMatrixAt(n,pose.matrix);
         for(let k=0;k<3;k++)batch.instanceColor.array[n*3+k]=colors[i*3+k];
       }
+      // A common mesh for the whole distant batch preserves two draws
+      // (body and fins). The largest visible member determines its tier.
+      distant.geometry=detailed(largest,72,distant.geometry===medium)?medium:small;
       for(const batch of [school,distant]){
         batch.visible=batch.count>0;
-        if(batch.visible)batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true;
+        if(batch.visible){
+          uploadInstances(batch.instanceMatrix,batch.count);
+          uploadInstances(batch.instanceColor,batch.count);
+        }
       }
     });
   }

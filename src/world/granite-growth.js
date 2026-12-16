@@ -1,12 +1,14 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
+import { diameterPx, detailed, uploadInstances } from './screen-lod.js';
 import { randomAt } from './seabed-field.js';
 
 // Tapered ribbons with a raised midrib, alternating side shoots and curled edges.
-export function frondTuft(red,far=false) {
+export function frondTuft(red,far=false,flat=false) {
   const xyz=[],uv=[],colors=[],indices=[];
   const {sin,cos,PI}=Math;
   const ribbon=(root,angle,height,lean,width,phase,steps)=>{
     if(far)steps=Math.max(1,Math.round(steps*.36));
+    const stride=flat?2:3;
     const first=xyz.length/3;
     for(let j=0;j<=steps;j++){
       const u=j/steps;
@@ -15,17 +17,17 @@ export function frondTuft(red,far=false) {
       const x=root.x+cos(angle)*radius, z=root.z+sin(angle)*radius;
       const spread=width*(.035+Math.pow(sin(PI*u),.72))*(1+.24*sin(19*u+phase));
       const twist=angle+1.24*sin(u*3.6+phase);
-      for(let side=-1;side<=1;side++){
+      for(let side=-1;side<=1;side+=flat?2:1){
         const curl=side===0 ? spread*.3 : spread*.28*sin(14*u+side+phase);
         xyz.push(x-side*spread*sin(twist),y+curl,z+side*spread*cos(twist));
         uv.push(side,u);
-        const light=(.21+.79*u)*(side===0?1.14:.83);
+        const light=(.21+.79*u)*(flat?.985:side===0?1.14:.83);
         colors.push(light,light,light*.78);
       }
       if(j===steps)continue;
-      for(let k=0;k<2;k++){
-        const a=first+j*3+k;
-        indices.push(a,a+3,a+1,a+1,a+3,a+4);
+      for(let k=0;k<stride-1;k++){
+        const a=first+j*stride+k;
+        indices.push(a,a+stride,a+1,a+1,a+stride,a+stride+1);
       }
     }
   };
@@ -60,10 +62,13 @@ export function growthBounds(roots,mesh,distant){
   });
 }
 
-export function trimGrowth({mesh,roots,range,distant,near2=16,spheres},eye,direction,cone,frustum,bounds){
+export function trimGrowth({mesh,roots,range,distant,near2=16,spheres,sectors,lod},eye,direction,cone,frustum,bounds,clip,pixels){
   let nearCount=0,farCount=0;
   let nearDirty=false,farDirty=false;
-  for(let id=0;id<roots.length;id++){
+  const ids=frustum && sectors?.query(eye,range,frustum);
+  const n=ids?ids.length:roots.length;
+  for(let i=0;i<n;i++){
+    const id=ids?ids[i]:i;
     const matrix=roots[id][0];
     const m=matrix.elements;
     const x=m[12]-eye.x,y=m[13]-eye.y,z=m[14]-eye.z;
@@ -76,7 +81,14 @@ export function trimGrowth({mesh,roots,range,distant,near2=16,spheres},eye,direc
       }
       if(!frustum.intersectsSphere(spheres?spheres[id]:bounds))continue;
     }else if(x*direction.x+y*direction.y+z*direction.z<cone*Math.sqrt(d2)-.8)continue;
-    const far=distant && d2>near2;
+    let far=distant && d2>near2;
+    if(lod && pixels){
+      const sphere=spheres[id];
+      const size=diameterPx(sphere.center,sphere.radius-.2,clip,pixels);
+      const high=d2<2.25 || detailed(size,lod.threshold,lod.high[id]);
+      lod.high[id]=high?1:0;
+      far=!high;
+    }
     const batch=far?distant:mesh;
     const count=far?farCount++:nearCount++;
     const fading=d2>(range-1.5)**2;
@@ -104,8 +116,6 @@ function publish(mesh,count,dirty){
   mesh.visible=count>0;
   if(!dirty)return;
   for(const attribute of [mesh.instanceColor,mesh.instanceMatrix]){
-    attribute.clearUpdateRanges();
-    attribute.addUpdateRange(0,count*attribute.itemSize);
-    attribute.needsUpdate=true;
+    uploadInstances(attribute,count);
   }
 }

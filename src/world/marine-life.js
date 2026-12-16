@@ -1,4 +1,5 @@
 import { Group, InstancedMesh, Object3D, Frustum, Matrix4, Sphere } from 'three';
+import { diameterPx, detailed, uploadInstances } from './screen-lod.js';
 import { biomes,habitatAtRoll, oceanBiomes, schoolDensity } from './seabed-field.js';
 import { kelpAxis, diveSite, chunkSize, islandScale, bedHeight, oceanHabitat, biomeAt, outsideAuthored, randomAt, bankCover, graniteRange, gorgeSite, gorgeCover, slopeCover } from './seabed-field.js';
 
@@ -66,6 +67,7 @@ export class MarineLife {
       fish.count = 0;
       fish.boundingSphere=new Sphere();
       model.geometry.computeBoundingSphere();
+      if(model.small)fish.lod={medium:model.geometry,small:model.small,largest:0};
       fish.userData.reach=2*model.geometry.boundingSphere.radius+.3;
       this.batches.set(name, fish);
       this.group.add(fish);
@@ -121,7 +123,7 @@ export class MarineLife {
     return schools;
   }
 
-  update(camera, time, seaLevel, wildlife,daylight=1,twilight=0) {
+  update(camera, time, seaLevel, wildlife,daylight=1,twilight=0,height=1080) {
     const cx = Math.floor(camera.position.x / sector), cz = Math.floor(camera.position.z / sector);
     const key = cx + ',' + cz;
     if (key !== this.cell) {
@@ -133,6 +135,7 @@ export class MarineLife {
     for (const batch of this.batches.values()){
       batch.count = 0;
       batch.boundingSphere.makeEmpty();
+      if(batch.lod)batch.lod.largest=0;
     }
     let total = 0;
     const next = new Map();
@@ -153,6 +156,7 @@ export class MarineLife {
       camera.updateWorldMatrix(true,false);
       this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     }
+    const pixels=camera.isPerspectiveCamera?height*camera.projectionMatrix.elements[5]:0;
     const hunter=wildlife?.update(camera,time,seaLevel,visible,daylight,twilight);
     for (const school of visible) {
       const {d,motion}=school;
@@ -264,6 +268,11 @@ export class MarineLife {
           this.bound.center.copy(this.pose.position);
           this.bound.radius=batch.userData.reach;
           if(!this.view.intersectsSphere(this.bound))continue;
+          if(batch.lod){
+            const radius=batch.lod.medium.boundingSphere.radius*this.pose.scale.x;
+            const size=diameterPx(this.pose.position,radius,this.clip,pixels);
+            batch.lod.largest=Math.max(batch.lod.largest,size);
+          }
         }
         this.pose.updateMatrix();
         batch.setMatrixAt(batch.count++, this.pose.matrix);
@@ -274,7 +283,12 @@ export class MarineLife {
     for (const batch of this.batches.values()) {
       batch.visible = batch.count > 0;
       if(batch.visible)batch.boundingSphere.radius+=batch.userData.reach;
-      if (batch.visible) batch.instanceMatrix.needsUpdate = true;
+      if(!batch.visible)continue;
+      if(batch.lod){
+        const {medium,small,largest}=batch.lod;
+        batch.geometry=!pixels || detailed(largest,72,batch.geometry===medium)?medium:small;
+      }
+      uploadInstances(batch.instanceMatrix,batch.count);
     }
     this.last = next;
     return total;

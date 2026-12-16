@@ -324,7 +324,7 @@ export const oceanFragment = `
       glass+=sunEnergy*vec3(1.12,1.18,.91)*glints*(.76+flicker+windowEdge);
       vec3 rays = vec3(.17,.53,.60)*sunEnergy*bands*(.24+pow(max(0.,dot(dir,axis)),2.));
       below = mix(deepTint,glass,exp(-range*.093*opticalDensity)) + rays*exp(-range*.075*opticalDensity);
-      below+=shallowRays(dir,axis,diveDepth,range,time,sunEnergy);
+      below+=shallowRays(dir,axis,diveDepth,range,time,sunEnergy,bands);
     }
     float alpha=1.;
     if(shoreDistance < 6.0 && immersed < 0.5){

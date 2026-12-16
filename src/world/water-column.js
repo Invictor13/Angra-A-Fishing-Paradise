@@ -10,6 +10,24 @@ export const waterline = `
   }
 `;
 
+// Bake only the phase differences. The moving centres and the footprint
+// filter stay analytic, including at grazing angles and close to the camera.
+// Opposite neighbours share the same midpoint and opposite displacement.
+const causticCells=Array.from({length:4},(_,k)=>{
+  const x=k%3-1,y=Math.floor(k/3)-1;
+  const a=13.17*x+5.72*y,b=4.38*x+9.91*y;
+  const pair=(f)=>'vec2('+[a,b].map(v=>(.36*f(v)).toFixed(10)).join(',')+')';
+  return `{
+    vec2 mid=base+s*${pair(Math.cos)};
+    vec2 offset=vec2(${x}.0,${y}.0)+c*${pair(Math.sin)};
+    vec2 a=mid+offset,b=mid-offset;
+    float ra=dot(a,a),rb=dot(b,b);
+    float nearest=min(ra,rb);
+    second=min(second,min(max(first,nearest),max(ra,rb)));
+    first=min(first,nearest);
+  }`;
+}).join('\n');
+
 // Shared optical model. All paths use linear light before tone mapping.
 // At the streaming boundary, solid surfaces fade into exactly the dome colour.
 export const waterColumn = `
@@ -30,10 +48,12 @@ export const waterColumn = `
     blue += vec3(.012,.28,.265)*up*up + vec3(.08,.39,.34)*zenith*day;
     blue=mix(blue,vec3(.127,.24,.118)*(.65+up),smoothstep(1.,3.,opticalDensity)*.8);
     blue.b*=1.+.37*(1.-smoothstep(.8,1.,opticalDensity));
+    #ifndef BONFIM_REEF
     blue=mix(blue,vec3(.003,.035,.17)+vec3(.006,.39,.68)*pow(up,2.1),gorgeWater());
-    float reefWater=1.-smoothstep(8.,18.,length(cameraPosition.xz-vec2(44.,-15.)));
     float slope=smoothstep(16.,31.,depth)*(1.-smoothstep(16.,36.,length(cameraPosition.xz-vec2(144.,16.))));
     blue=mix(blue,vec3(.015,.194,.68)*(.11+2.25*pow(up,1.72)),slope);
+    #endif
+    float reefWater=1.-smoothstep(8.,18.,length(cameraPosition.xz-vec2(44.,-15.)));
     return vec3(.001,.006,.021) + reefWater*day*(1.-storm)*vec3(.002,.101,.061) + blue*transmission*(.22+.78*day)*(1.-.4*storm);
   }
   // Project a moving caustic field along the underwater solar direction.
@@ -46,15 +66,9 @@ export const waterColumn = `
     // The nine neighbours differ only by a constant phase offset.
     vec2 phase=vec2(dot(cell,vec2(13.17,5.72)),dot(cell,vec2(4.38,9.91)))+t*vec2(.83,-.67);
     vec2 s=sin(phase),c=cos(phase);
-    float first=5.,second=5.;
-    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-      vec2 n=vec2(float(i),float(j));
-      vec2 delta=vec2(dot(n,vec2(13.17,5.72)),dot(n,vec2(4.38,9.91)));
-      vec2 d=n+.5+.36*(s*cos(delta)+c*sin(delta))-f;
-      float r=dot(d,d);
-      second=min(second,max(first,r));
-      first=min(first,r);
-    }
+    vec2 base=.5-f,center=base+.36*s;
+    float first=dot(center,center),second=5.;
+    ${causticCells}
     float edge=sqrt(second)-sqrt(first);
     // Bright junctions taper into broken, softly focused arcs.
     float energy=smoothstep(-1.2,1.22,swell.x+.68*swell.y+.74*sin(4.2*flow.y+2.3*swell.x-t*.8));
@@ -67,6 +81,7 @@ export const waterColumn = `
   float sunBands(vec3 dir, vec3 axis, vec3 origin, float t) {
     // Rays radiate from the refracted solar disc. Vary angular width rather
     // than phase along the ray, so the shafts never curl into horizontal bands.
+    if(dot(dir,axis)<=-.06)return 0.;
     vec2 crossRay = dir.xz - axis.xz*(dir.y/axis.y);
     vec2 az = crossRay/max(.015,length(crossRay));
     float drift=dot(origin.xz,vec2(.032,.021))+t*.13;
@@ -76,26 +91,41 @@ export const waterColumn = `
     return shafts*shafts*(.85+.32*sin(a*3.2+b+sin(t*.46)))*smoothstep(-.06,.68,dot(dir,axis));
   }
   // Integrate a warped light field between the eye and the first visible surface.
-  vec3 shallowRays(vec3 dir,vec3 axis,float depth,float travel,float t,float energy) {
+  vec3 shallowRays(vec3 dir,vec3 axis,float depth,float travel,float t,float energy,float bands) {
+    if(energy<=0.)return vec3(0.);
     float forwardLight=pow(max(0.,dot(dir,axis)),3.);
+    #ifdef CAMERA_WATER
+    float amount=energy*fogDepth.y*forwardLight*smoothstep(-.14,.26,dir.y);
+    #else
     float amount=energy*(1.-smoothstep(4.,15.,depth*opticalDensity))*forwardLight*smoothstep(-.14,.26,dir.y);
+    #endif
+    #ifdef BONFIM_REEF
+    const float meadow=0.,gorge=0.;
+    #else
     float meadow=1.-smoothstep(10.,23.,length(cameraPosition.xz-vec2(-36.,54.)));
+    #ifdef CAMERA_WATER
+    amount+=fogDepth.z*energy*smoothstep(-.38,.55,dir.y)*(.21+.44*forwardLight);
+    #else
     amount+=meadow*energy*exp(-depth*.21)*smoothstep(-.38,.55,dir.y)*(.21+.44*forwardLight);
+    #endif
     float gorge=gorgeWater()*energy*exp(-depth*.069);
     amount+=gorge*smoothstep(-.46,.55,dir.y)*(.24+.76*smoothstep(-.3,.65,-dir.x));
     amount*=1.-gorgeWater()*(.29+.64*smoothstep(-.48,.35,dir.x));
+    #endif
     if(amount<.001)return vec3(0.);
     vec2 origin=cameraPosition.xz+axis.xz*(depth/axis.y);
     vec2 drift=dir.xz-axis.xz*(dir.y/axis.y);
     float lengthRay=min(14.,travel);
+    vec2 phase0=vec2(dot(origin,vec2(1.6,2.8))+t*.62,origin.x*2.5-t*.3);
+    vec2 phaseSpan=lengthRay*vec2(dot(drift,vec2(1.6,2.8)),drift.x*2.5);
     float sum=0.;
     for(int i=0;i<6;i++){
       float s=(float(i)+.5)/6.;
-      vec2 p=origin+drift*s*lengthRay;
-      float focus=sin(dot(p,vec2(1.6,2.8))+t*.62+.83*sin(p.x*2.5-t*.3));
+      vec2 samplePhase=phase0+s*phaseSpan;
+      float focus=sin(samplePhase.x+.83*sin(samplePhase.y));
       sum+=smoothstep(.32,1.,focus)*(1.-.65*s);
     }
-    float beams=sunBands(dir,axis,cameraPosition,t);
+    float beams=bands<0.?sunBands(dir,axis,cameraPosition,t):bands;
     float ribbons=pow(max(0.,sin(3.7*dir.x+1.6*dir.y+7.*beams+.08*t)),4.);
     if(gorge>.001){
       float slit=(dir.x+.41*dir.y)/max(.49,.93+dir.y*.37);
@@ -115,26 +145,38 @@ export const submergedLight = `
     vec3 pathToScene=waterWorld-cameraPosition;
     float travel=max(.001,length(pathToScene));
     vec3 dir=pathToScene/travel;
-    float eyeDepth=max(.0,seaLevel-cameraPosition.y);
-    vec3 axis=shaftAxis(waterSun);
-    vec3 haze=openWater(dir,eyeDepth,axis,waterDay,waterRain);
-    float gardenLight=1.-smoothstep(8.,18.,length(cameraPosition.xz-vec2(44.,-15.)));
-
-    float dayBeam=waterDay*(1.-waterRain*.48-waterCover*.43)*smoothstep(.01,.32,waterSun.y);
+    float eyeDepth=fogDepth.x;
+    vec3 axis=diveAxis.xyz;
+    float sunDot=max(0.,dot(dir,axis));
+    vec3 haze=cameraWater(dir,sunDot);
+    float gardenLight=fogRegion.z;
+    float dayBeam=diveAxis.w;
+    #ifdef BONFIM_REEF
+    const float twilight=0.;
+    #else
     float twilight=smoothstep(16.,32.,subDepth)*(1.-smoothstep(16.,36.,length(waterWorld.xz-vec2(144.,16.))));
     twilight=max(twilight,smoothstep(145.,200.,length(waterWorld.xz))*smoothstep(22.,36.,subDepth));
+    #endif
     dayBeam*=1.-.94*twilight;
     float localDay=exp(-subDepth*.092)*(.13+.87*waterDay)*(1.-.34*waterCover);
     float face=max(0.,dot(normal,mat3(viewMatrix)*axis));
     float skyFill=.45+.55*max(.0,dot(normal,viewMatrix[1].xyz));
     vec2 projection=waterWorld.xz+subDepth*axis.xz/axis.y;
     float footprint=length(fwidth(projection));
+    // Derivatives above must run even where the material vanishes in haze.
+    float layer=smoothstep(3.,31.,.5*(eyeDepth+subDepth));
+    float visibility=min(31.,mix(24.,31.,layer)/opticalDensity);
+    float distanceFade=smoothstep(visibility*mix(.3333,.613,layer),visibility,travel*(1.+1.25*waterRain));
+    float rayBands=dayBeam>0.?sunBands(dir,axis,cameraPosition,waterTime):0.;
+    vec3 subColor=haze;
+    if(distanceFade<1.){
     float caustic=0.;
     if(dayBeam>.001 && travel<31.)caustic=lightNet(projection,waterTime,footprint)*dayBeam*exp(-subDepth*.105*opticalDensity);
     vec3 albedo=diffuseColor.rgb;
     // Local bounce and a broad neutrally coloured dive light, especially at night.
-    float cone=smoothstep(.57,.985,-normalize((viewMatrix*vec4(dir,0.)).xyz).z);
-    float beam=smoothstep(.893,.985,-dir.x*viewMatrix[0].z-dir.y*viewMatrix[1].z-dir.z*viewMatrix[2].z);
+    float facing=-dot(dir,vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z));
+    float cone=smoothstep(.57,.985,facing);
+    float beam=smoothstep(.893,.985,facing);
     beam=mix(beam,.62*cone*cone+.22*beam,twilight);
     float lamp=(.033+.043*cone+3.4*diveLamp*beam)*exp(-travel*.143)*(.68+.66*(1.-localDay));
     vec3 bounced=albedo*(vec3(.62,.94,1.04)*localDay*skyFill+vec3(1.,.97,.9)*lamp);
@@ -171,17 +213,22 @@ export const submergedLight = `
     #endif
     /* REEF_LIGHT */
     lit+=albedo*vec3(.045,.11,.23)*twilight*waterDay;
-    float channel=gorgeWater();
+    #ifdef BONFIM_REEF
+    const float channel=0.,recess=0.;
+    #else
+    float channel=fogDepth.w;
     float recess=smoothstep(4.,6.5,waterWorld.x+144.)*(1.-smoothstep(1.,3.,abs(waterWorld.z-19.3)))
       *(1.-smoothstep(1.1,2.55,abs(subDepth-9.2)));
     lit*=1.-channel*(.96*recess+.72*smoothstep(12.,24.,subDepth)*(1.-recess))*(1.-diveLamp*beam);
     lit+=channel*albedo*dayBeam*vec3(.51,.54,.56)*smoothstep(1.8,3.6,waterWorld.x+144.)*(1.-recess)*exp(-subDepth*.094);
-    float glow=pow(max(.0,dot(dir,axis)),3.);
-    float shafts=1.55*sunBands(dir,axis,cameraPosition,waterTime)*dayBeam*exp(-eyeDepth*.095);
+    #endif
+    float alignment=sunDot;
+    float glow=alignment*alignment*alignment;
+    float shafts=1.55*rayBands*dayBeam*fogRegion.w;
     vec3 scattered=haze+vec3(.15,.22,.24)*beam*diveLamp*exp(-travel*.14)+vec3(.071,.23,.24)*shafts*(.24+glow);
     // Integrate colour loss along the sightline. Downward views cross
     // darker layers while the surface remains a luminous reference above.
-    float layer=smoothstep(3.,31.,.5*(eyeDepth+subDepth));
+
     float below=smoothstep(.02,.92,-dir.y);
     vec3 extinction=mix(vec3(.138,.061,.068),vec3(.167,.078,.045),layer);
     vec3 attenuation=extinction*max(.0,travel*opticalDensity-1.7)*(1.+waterRain*.28);
@@ -189,6 +236,9 @@ export const submergedLight = `
     scattered*=1.-below*fade*(.23+.31*layer);
     scattered+=vec3(.045,.21,.26)*shafts*fade*smoothstep(.0,.86,dir.y);
     lit*=mix(vec3(1.),vec3(.72,.91,1.04),layer*(1.-cone*exp(-travel*.22)));
+    #ifdef BONFIM_REEF
+    const float deckLight=0.,caveBeam=0.;
+    #else
     float deckLight=0.;
     // The broken side decks cast shade except at the hatch and missing bays.
     if(abs(wreckSite.w)>.001){
@@ -248,13 +298,16 @@ export const submergedLight = `
       #endif
       scattered*=1.-.77*shelter;
     }
+    #endif
     attenuation+=gardenLight*vec3(.059,.044,.05)*max(0.,travel-3.);
     // Shallow suspended matter near the grass bed. Keep the foreground clear.
+    #ifndef BONFIM_REEF
     float shelfMist=(1.-smoothstep(10.,23.,length(cameraPosition.xz-vec2(-36.,54.))))
       *smoothstep(1.8,9.,travel)*(1.-smoothstep(5.,12.,eyeDepth));
-    float forwardScatter=pow(max(0.,dot(dir,axis)),4.);
+    float forwardScatter=glow*alignment;
     attenuation+=vec3(.08,.038,.029)*shelfMist*min(travel,18.);
     scattered+=vec3(.064,.154,.125)*shelfMist*dayBeam*(.38+.94*forwardScatter);
+    #endif
     attenuation+=twilight*vec3(.19,.102,.063)*max(0.,travel-2.3);
     scattered+=twilight*vec3(.001,.018,.059)*smoothstep(2.,13.,travel)*(1.-smoothstep(13.,24.,travel))*waterDay;
     attenuation+=channel*vec3(.106,.055,.039)*max(0.,travel-3.);
@@ -262,7 +315,8 @@ export const submergedLight = `
     scattered*=1.-channel*.71*below;
     scattered+=channel*vec3(.0,.068,.094)*dayBeam*smoothstep(2.,13.,travel)*(1.-below);
     scattered*=1.-channel*.78*recess*(1.-smoothstep(4.,11.,travel));
-    vec3 subColor=lit*trans+scattered*(1.-trans)+vec3(.015,.045,.042)*deckLight+vec3(.024,.092,.087)*caveBeam;
+    subColor=lit*trans+scattered*(1.-trans)+vec3(.015,.045,.042)*deckLight+vec3(.024,.092,.087)*caveBeam;
+    #ifndef BONFIM_REEF
     if(glowSite.w>0.){
       vec3 rel=waterWorld-glowSite.xyz;
       float band=abs(rel.z-.84*sin(rel.x*.48));
@@ -298,10 +352,9 @@ export const submergedLight = `
       }
       subColor+=vec3(.094,.20,.13)*light*dayBeam*abs(kelpSite.w);
     }
-    // Fade before the 32 m streaming boundary, including in clear water.
-    float visibility=min(31.,mix(24.,31.,layer)/opticalDensity);
-    float distanceFade=smoothstep(visibility*mix(.3333,.613,layer),visibility,travel*(1.+1.25*waterRain));
-    vec3 volume=shallowRays(dir,axis,eyeDepth,travel,waterTime,dayBeam);
+    #endif
+    }
+    vec3 volume=shallowRays(dir,axis,eyeDepth,travel,waterTime,dayBeam,rayBands);
     // Streamed tiles appear partway through the crossing. Never expose their
     // unattenuated far edge while the camera is straddling the surface.
     float opticalBlend=mix(waterImmersion,1.,distanceFade*smoothstep(.05,.34,waterImmersion));

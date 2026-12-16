@@ -15,6 +15,10 @@ async function test(){
   assert(light.light&&light.limited);
   assert.equal(light.budget,960*540);
   assert.equal(light.textureLimit,1024);
+  const native=renderProfile('?modo=1080p',{hardwareConcurrency:4,deviceMemory:4});
+  assert(native.fullHD && !native.limited);
+  assert.equal(native.budget,1920*1080);
+  assert.equal(native.textureLimit,Infinity);
   const adaptive=diveResolution([1,.9,.8,.7,.6]);
   for(let i=0;i<300;i++)adaptive(true,.05);
   assert.equal(adaptive(true,0),.6);

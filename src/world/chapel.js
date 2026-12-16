@@ -51,7 +51,7 @@ class HingedDoor {
     this.hit.setFromCamera({x:0,y:0},camera);
     const hit=this.hit.intersectObject(this.door,true)[0];
     if(!hit || this.collision.islands[0].tree.rayIntersect(this.hit.ray)?.distance<hit.distance-.04)return null;
-    return {door:this,label:this.open?'para fechar a porta':'para abrir a porta'};
+    return {door:this,hit:hit.point,label:this.open?'para fechar a porta':'para abrir a porta'};
   }
 }
 
