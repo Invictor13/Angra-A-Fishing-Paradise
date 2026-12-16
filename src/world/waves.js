@@ -8,6 +8,8 @@ const waves = [
   [0.031, -0.26, 0.36, 0.71, 0.38],
 ];
 
+const waveNumbers=waves.map(([,dx,dz])=>Math.hypot(dx,dz));
+
 function waveEnvelope(x, z, time, state, gust) {
   const set = 0.74 + 0.26 * Math.sin(0.029 * x + 0.021 * z - time * 0.21)
     * Math.cos(-0.017 * x + 0.026 * z - time * 0.13);
@@ -20,8 +22,9 @@ export function waveHeight(x, z, time, state = 0.4, gust = 0) {
   // One-step Gerstner horizontal shift so CPU crest timing matches rendered GPU crests.
   let shiftX = 0;
   let shiftZ = 0;
-  for (const [amplitude, dx, dz, speed, steep] of waves) {
-    const k = Math.hypot(dx, dz);
+  for(let i=0;i<waves.length;i++){
+    const [amplitude,dx,dz,speed,steep]=waves[i];
+    const k=waveNumbers[i];
     const phase = dx * x + dz * z - time * speed;
     const amp = amplitude * (speed > 1.3 ? 0.34 + 1.58 * state : 1) * scale;
     const q = (steep * (0.35 + 0.65 * state)) / (k * Math.max(0.08, amp * waves.length * 0.5));

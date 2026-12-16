@@ -70,9 +70,22 @@ async function test(){
   garden.update(camera,0);
   assert(garden.group.visible);
   assert(garden.beds.every(({mesh,roots})=>mesh.count<roots.length));
+  // Turning away and back must repopulate both batches, including fades.
+  const snapshot=()=>garden.beds.flatMap(({mesh,distant})=>[mesh,distant].map(batch=>[
+    batch.count,batch.instanceMatrix.array.slice(0,batch.count*16),
+    batch.instanceColor.array.slice(0,batch.count*3)
+  ]));
+  const initialBeds=snapshot();
+  const rotation=camera.quaternion.clone();
+  camera.rotateY(Math.PI);
+  garden.update(camera,0);
+  camera.quaternion.copy(rotation);
+  garden.update(camera,0);
+  assert.deepEqual(snapshot(),initialBeds);
   for(const mesh of garden.group.children){
     console.log(mesh.name,mesh.count);
-    assert(mesh.count>0 && mesh.instanceMatrix.array.every(Number.isFinite));
+    assert.equal(mesh.visible,mesh.count>0);
+    assert(mesh.count<=mesh.instanceMatrix.count && mesh.instanceMatrix.array.every(Number.isFinite));
     const geo=mesh.geometry;
     for(const attr of Object.values(geo.attributes)){
       assert.equal(attr.count,geo.attributes.position.count);
@@ -94,9 +107,13 @@ async function test(){
     const bottom=channel.ground(closeup.position,10,25,0);
     assert(bottom!==null && closeup.position.y>bottom+.1);
   }
-  const initial=garden.schools.map(mesh=>mesh.instanceMatrix.array.slice());
+  const initial=garden.response.states.map(school=>school.map(f=>f.pos.clone()));
+  assert(garden.schools.some(f=>f.detail.distant.count>0));
   visit(44,-8,-15,5);
-  garden.schools.forEach((mesh,i)=>assert.notDeepEqual(mesh.instanceMatrix.array,initial[i]));
+  garden.schools.forEach((mesh,i)=>{
+    assert(mesh.count+mesh.detail.distant.count<=initial[i].length);
+    assert.notDeepEqual(garden.response.states[i].map(f=>f.pos),initial[i]);
+  });
   const response=garden.response;
   const agents=response.states.flat();
   console.log('Refuges',response.shelters.length);

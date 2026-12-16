@@ -19,6 +19,12 @@ export async function loadBoat(scene) {
   const boat = model.getObjectByName('Barco_Bonfim');
   const seat = model.getObjectByName('Piloto_Olhos');
   if (!boat || !seat) throw new Error('O barco ou o banco do piloto está ausente.');
+  boat.traverse(part => {
+    if (part.isMesh) {
+      part.castShadow = true;
+      part.receiveShadow = true;
+    }
+  });
   scene.add(model);
   boat.rotation.order = 'YXZ';
   return { boat, seat };

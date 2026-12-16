@@ -29,8 +29,45 @@ async function download(file,advance) {
   return URL.createObjectURL(new Blob(chunks,{type:'application/javascript'}));
 }
 
+// Self-contained so the web build can decode the island off the UI thread.
+async function inflate(data) {
+  let bytes;
+  if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(data);
+  else {
+    const decoded=atob(data);
+    bytes=new Uint8Array(decoded.length);
+    for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
+  }
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function unpackIsland(url){
+  const source=`
+    self.__angraPacks={};
+    importScripts(${JSON.stringify(url)});
+    const [[id,data]]=self.__angraPacks.island;
+    (${inflate.toString()})(data).then(bytes=>self.postMessage({id,bytes},[bytes.buffer]))
+      .catch(()=>self.postMessage(null));
+  `;
+  const script=URL.createObjectURL(new Blob([source],{type:'application/javascript'}));
+  let worker;
+  try {
+    worker=new Worker(script);
+    return await new Promise(resolve=>{
+      worker.onmessage=e=>resolve(e.data);
+      worker.onerror=e=>{e.preventDefault();resolve(null);};
+    });
+  }catch{
+    return null;
+  }finally{
+    worker?.terminate();
+    URL.revokeObjectURL(script);
+  }
+}
+
 async function loadMainBundle(onProgress,onFallback) {
-  const files=ANGRA_FILES;
+  const files=ANGRA_FILES.filter(file=>file.name!=='textures'||location.protocol==='file:');
   const total=files.reduce((sum,file)=>sum+file.bytes,0);
   let loaded=0;
   const advance=bytes=>onProgress(loaded+=bytes,total);
@@ -40,7 +77,16 @@ async function loadMainBundle(onProgress,onFallback) {
   const game=files.find(file=>file.name==='game');
   async function load(file){
     const url=await download(file,advance);
-    try { await runScript(url); }
+    try {
+      if(file.name==='island' && url.startsWith('blob:') && typeof Worker!=='undefined'){
+        const result=await unpackIsland(url);
+        if(result){
+          globalThis.__angraAssets[result.id]=result.bytes;
+          return;
+        }
+      }
+      await runScript(url);
+    }
     finally { if(url.startsWith('blob:'))URL.revokeObjectURL(url); }
     if(file===game)return;
     const entries=globalThis.__angraPacks[file.name];
@@ -50,14 +96,13 @@ async function loadMainBundle(onProgress,onFallback) {
         globalThis.__angraAssets[id]=data;
         continue;
       }
-      const bytes=Uint8Array.fromBase64 ? Uint8Array.fromBase64(data) :
-        Uint8Array.from(atob(data),ch=>ch.charCodeAt(0));
-      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      globalThis.__angraAssets[id]=new Uint8Array(await new Response(stream).arrayBuffer());
+      globalThis.__angraAssets[id]=await inflate(data);
     }
   }
   try {
-    await Promise.all(files.filter(file=>file!==game).map(load));
+    await Promise.all(files.filter(file=>file!==game&&file.name!=='textures').map(load));
+    const localPhotos=files.find(file=>file.name==='textures');
+    if(localPhotos)await load(localPhotos);
     await load(game);
   } finally {
     delete globalThis.__angraPacks;

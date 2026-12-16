@@ -349,6 +349,18 @@ button:disabled { cursor: wait; opacity: .65; }
 .tour-info strong { font-size: 14px; color: #f4fbf7; }
 .tour-info small { font-size: 11px; color: #b7ddd4; }
 .tour-stats { color: var(--accent) !important; font-variant-numeric: tabular-nums; }
+#dive-preparation {
+  position: fixed;
+  z-index: 100;
+  bottom: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border-radius: 24px;
+  background: #092831e8;
+  color: #ecfff5;
+  pointer-events: none;
+}
 .tour-top-actions { display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto; }
 .tour-top-actions button {
   padding: 8px 14px;

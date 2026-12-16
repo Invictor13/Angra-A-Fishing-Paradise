@@ -2,10 +2,11 @@ import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { randomAt } from './seabed-field.js';
 
 // Tapered ribbons with a raised midrib, alternating side shoots and curled edges.
-export function frondTuft(red) {
+export function frondTuft(red,far=false) {
   const xyz=[],uv=[],colors=[],indices=[];
   const {sin,cos,PI}=Math;
   const ribbon=(root,angle,height,lean,width,phase,steps)=>{
+    if(far)steps=Math.max(1,Math.round(steps*.36));
     const first=xyz.length/3;
     for(let j=0;j<=steps;j++){
       const u=j/steps;
@@ -47,23 +48,64 @@ export function frondTuft(red) {
   return geo;
 }
 
-export function trimGrowth({mesh,roots,range},eye,direction,cone){
-  let count=0;
-  for(const [matrix,color] of roots){
+// Reef roots never move. Cache both LOD bounds in reef coordinates once.
+export function growthBounds(roots,mesh,distant){
+  const full=mesh.geometry.boundingSphere;
+  distant.geometry.computeBoundingSphere();
+  const sphere=full.clone().union(distant.geometry.boundingSphere);
+  return roots.map(([matrix])=>{
+    const bound=sphere.clone().applyMatrix4(matrix);
+    bound.radius+=.2;
+    return bound;
+  });
+}
+
+export function trimGrowth({mesh,roots,range,distant,near2=16,spheres},eye,direction,cone,frustum,bounds){
+  let nearCount=0,farCount=0;
+  let nearDirty=false,farDirty=false;
+  for(let id=0;id<roots.length;id++){
+    const matrix=roots[id][0];
     const m=matrix.elements;
     const x=m[12]-eye.x,y=m[13]-eye.y,z=m[14]-eye.z;
     const d2=x*x+y*y+z*z;
-    if(d2>=range*range || x*direction.x+y*direction.y+z*direction.z<cone*Math.sqrt(d2)-.8)continue;
-    mesh.setMatrixAt(count,matrix);
-    mesh.setColorAt(count,color);
-    if(d2>(range-1.5)**2){
+    if(d2>=range*range)continue;
+    if(frustum){
+      if(!spheres){
+        bounds.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix);
+        bounds.radius+=.2;
+      }
+      if(!frustum.intersectsSphere(spheres?spheres[id]:bounds))continue;
+    }else if(x*direction.x+y*direction.y+z*direction.z<cone*Math.sqrt(d2)-.8)continue;
+    const far=distant && d2>near2;
+    const batch=far?distant:mesh;
+    const count=far?farCount++:nearCount++;
+    const fading=d2>(range-1.5)**2;
+    if(spheres){
+      const slots=batch.growthSlots??=new Uint32Array(roots.length);
+      if(!fading && count<batch.count && slots[count]===id+1)continue;
+      slots[count]=fading?0:id+1;
+    }
+    if(far)farDirty=true;
+    else nearDirty=true;
+    batch.setMatrixAt(count,matrix);
+    batch.setColorAt(count,roots[id][1]);
+    if(fading){
       const scale=(range-Math.sqrt(d2))/1.5;
-      const out=mesh.instanceMatrix.array;
+      const out=batch.instanceMatrix.array;
       for(let k=0;k<12;k++)out[16*count+k]*=scale;
     }
-    count++;
   }
+  publish(mesh,nearCount,nearDirty);
+  if(distant)publish(distant,farCount,farDirty);
+}
+
+function publish(mesh,count,dirty){
   mesh.count=count;
   mesh.visible=count>0;
-  if(count)mesh.instanceColor.needsUpdate=mesh.instanceMatrix.needsUpdate=true;
+  if(!dirty)return;
+  for(const attribute of [mesh.instanceColor,mesh.instanceMatrix]){
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0,count*attribute.itemSize);
+    attribute.needsUpdate=true;
+  }
 }

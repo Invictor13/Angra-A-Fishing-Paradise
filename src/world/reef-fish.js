@@ -223,18 +223,12 @@ export const fishSkin=`
     vec3 flank=silver*(1.+fade*(.18*rim-.07));
     float lip=h-.022+.64*u;
     flank*=1.-.72*(1.-smoothstep(.032,.078,u))*exp(-1800.*lip*lip);
-    #if SCHOOL == 1
-      flank*=vec3(.76,.79,.67);
-    #elif SCHOOL == 2
-      flank*=vec3(.57,.84,1.08);
-    #elif SCHOOL >= 3
-        flank*=vec3(1.47,1.13,1.12);
-    #endif
+    if(schoolIndex==1)flank*=vec3(.76,.79,.67);
+    else if(schoolIndex==2)flank*=vec3(.57,.84,1.08);
+    else if(schoolIndex>=3)flank*=vec3(1.47,1.13,1.12);
     diffuseColor.rgb*=flank;
   }else if(u>1.5){
-    #if SCHOOL == 0
-      diffuseColor.rgb=mix(vec3(.12,.155,.14),vec3(.38,.42,.38),fract(u));
-    #endif
+    if(schoolIndex==0)diffuseColor.rgb=mix(vec3(.12,.155,.14),vec3(.38,.42,.38),fract(u));
     float rays=.5+.5*cos(h*119.+2.6*sin(h*13.)+.54*u+sin(53.*h));
     float span=clamp(u-(u>3.?4.:2.),0.,1.);
     float margin=smoothstep(.74,.99,span);
@@ -262,7 +256,8 @@ export function applyFishSkinShader(shader,school,texture,schoolTint=school,incl
     '#include <begin_vertex>','#include <begin_vertex>\nskinUV=photoCoord;');
   shader.fragmentShader='uniform sampler2D reefSkin; varying vec2 skinUV;\n'+shader.fragmentShader;
   shader.vertexShader='varying vec2 fishUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nfishUV=uv;');
-  let frag='#define SCHOOL '+schoolTint+'\nvarying vec2 fishUV;\n'+shader.fragmentShader.replace(
+  shader.uniforms.schoolIndex={value:schoolTint};
+  let frag='#define SCHOOL\nuniform int schoolIndex;\nvarying vec2 fishUV;\n'+shader.fragmentShader.replace(
     '#include <color_fragment>','#include <color_fragment>\n'+fishSkin);
   if(includeRoughness){
     frag=frag.replace('#include <roughnessmap_fragment>',

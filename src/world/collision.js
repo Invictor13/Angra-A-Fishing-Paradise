@@ -1,6 +1,6 @@
 import { Box3, Ray, Vector3 } from 'three';
 import { Capsule } from 'three/addons/math/Capsule.js';
-import { Octree } from 'three/addons/math/Octree.js';
+import {CollisionTree} from './collision-tree.js';
 
 const collisionLayer = 1;
 const down = new Vector3(0, -1, 0);
@@ -16,7 +16,7 @@ export class IslandCollision {
       }
       object.layers.enable(collisionLayer);
     });
-    this.tree = new Octree();
+    this.tree = new CollisionTree();
     this.tree.layers.set(collisionLayer);
     this.tree.fromGraphNode(model);
     this.bounds = new Box3().setFromObject(model);

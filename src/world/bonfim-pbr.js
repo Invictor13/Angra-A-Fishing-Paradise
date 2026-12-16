@@ -704,7 +704,8 @@ function createGrassTuftGeometry() {
     const nz = Math.cos(b.rot) * 0.25;
     const nLen = Math.hypot(nx, 1.0, nz);
     for (let i = 0; i < pos.count; i++) {
-      const yNorm = (pos.getY(i) + b.h * 0.5) / b.h;
+      // Float32 rounding can put the root just below zero before pow().
+      const yNorm = THREE.MathUtils.clamp((pos.getY(i) + b.h * 0.5) / b.h,0,1);
       const taper = 1 - Math.pow(yNorm, 1.3) * 0.88;
       pos.setX(i, pos.getX(i) * taper);
       pos.setY(i, yNorm * b.h);
@@ -1729,4 +1730,31 @@ export function populateBonfimNature(model, ocean, underwater) {
   }
 
   underwater?.shadeScene?.(natureGroup);
+  const details=[];
+  for(const mesh of natureGroup.children){
+    const range=mesh.name==='Bonfim_Coastal_Oysters'?14:mesh.name==='Bonfim_Patio_Grass'?19:0;
+    if(!range)continue;
+    mesh.computeBoundingSphere();
+    details.push({mesh,range,poses:mesh.instanceMatrix.array.slice(),colors:mesh.instanceColor.array.slice()});
+  }
+  const previous=new THREE.Vector3(Infinity,Infinity,Infinity);
+  return eye=>{
+    if(previous.distanceToSquared(eye)<.04)return;
+    previous.copy(eye);
+    for(const {mesh,range,poses,colors} of details){
+      const dst=mesh.instanceMatrix.array,tints=mesh.instanceColor.array;
+      let n=0;
+      for(let i=0;i<poses.length;i+=16){
+        const d2=(poses[i+12]-eye.x)**2+(poses[i+13]-eye.y)**2+(poses[i+14]-eye.z)**2;
+        if(d2>=range*range)continue;
+        const fade=Math.min(1,(range-Math.sqrt(d2))*.25);
+        for(let j=0;j<16;j++)dst[n*16+j]=poses[i+j]*(j<12?fade:1);
+        for(let j=0;j<3;j++)tints[n*3+j]=colors[i/16*3+j];
+        n++;
+      }
+      mesh.count=n;
+      mesh.visible=n>0;
+      if(n)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+    }
+  };
 }

@@ -32,13 +32,43 @@ export async function loadReefMaps(underwater,renderer){
   const loader=new TextureLoader();
   const maps={};
   const portraits={dolphin,shark,whaleShark,star,urchin,siri,crab,goia,puffer,anemone};
-  await Promise.all(Object.entries({...portraits,kelp,octopus,sand,turtle,ray,albedo,normal,arm,skin,chromis,yellowtail,jack,grunt,snapper,grouper,needle,coral}).map(async ([key,url])=>{
+  const queue=Object.entries({...portraits,kelp,octopus,sand,turtle,ray,albedo,normal,arm,skin,chromis,yellowtail,jack,grunt,snapper,grouper,needle,coral});
+  const limit=renderer.userData?.textureLimit??renderer.capabilities.maxTextureSize;
+  async function loadMap([key,url]){
     const texture=await loader.loadAsync(url);
+    const {width,height}=texture.image;
+    const scale=limit/Math.max(width,height);
+    if(scale<1){
+      const resizeWidth=Math.round(width*scale),resizeHeight=Math.round(height*scale);
+      // ImageBitmap uploads ignore UNPACK_FLIP_Y. Match the original GLTF UVs.
+      const imageOrientation=key==='octopus'||key==='turtle'?'from-image':'flipY';
+      let bitmap;
+      if(typeof createImageBitmap==='function'){
+        try{
+          bitmap=await createImageBitmap(texture.image,{resizeWidth,resizeHeight,
+            imageOrientation,resizeQuality:'high',premultiplyAlpha:'none'});
+        }catch{/* Older browsers may not support resizing during decode. */}
+      }
+      if(bitmap)texture.image=bitmap;
+      else{
+        const canvas=document.createElement('canvas');
+        canvas.width=resizeWidth;
+        canvas.height=resizeHeight;
+        const ctx=canvas.getContext('2d');
+        ctx.imageSmoothingQuality='high';
+        ctx.drawImage(texture.image,0,0,resizeWidth,resizeHeight);
+        texture.image=canvas;
+      }
+    }
     if(key==='octopus'||key==='turtle')texture.flipY=false;
     if(key!=='arm' && key!=='normal')texture.colorSpace=SRGBColorSpace;
     if(['sand','albedo','normal','arm','coral'].includes(key))texture.wrapS=texture.wrapT=key==='coral'?MirroredRepeatWrapping:RepeatWrapping;
     texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     maps[key]=texture;
-  }));
+  }
+  async function next(){
+    while(queue.length)await loadMap(queue.shift());
+  }
+  await Promise.all([next(),next(),next()]);
   underwater.reefMaps=maps;
 }

@@ -243,11 +243,50 @@ export function installCoast(grid){coastGrid=grid;}
 export function modeledCell(x,z){
   return !!coastGrid && x>=-20 && x<20 && z>=-40 && z<32;
 }
+// Long erosion lines cross chunk boundaries. Keep the authored island,
+// slope, gorge and landmark footprints on their original bathymetry.
+export function seabedLandform(x,z,site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize))){
+  const r=Math.hypot(x,z);
+  if(r<=115)return null;
+  let strength=smooth(115,158,r)*(1-gorgeCover(x,z))*(1-slopeCover(x,z));
+  // Preserve the authored sand -> meadow -> reef -> granite transect.
+  if(x< -215 && x> -344 && z>52 && z<116){
+    strength*=smooth(12,31,Math.hypot(Math.max(0,Math.abs(x+279.5)-32.5),z-84));
+  }
+  if(site)strength*=smooth(11,15.8,Math.max(Math.abs(x-site.x),Math.abs(z-site.z)));
+  if(!strength)return null;
+  const u=.8*x+.6*z,v=.8*z-.6*x;
+  const bend=19*(noise(u/54,v/42,1801)-.5);
+  const across=v+bend;
+  const fault=Math.abs(noise(u/81,across/26,1802)-.5);
+  const channel=strength*(1-smooth(.035,.136,fault));
+  const stone=strength*smooth(.42,.73,noise(x/62,z/62,1803))*(1-channel);
+  const crest=stone*(1-smooth(.035,.28,Math.abs(noise(u/36,across/10,1804)-.51)));
+  const step=smooth(.36,.68,noise(u/33,across/18,1805));
+  const relief=2.75*crest+stone*1.45*(step-.5)-channel*(1.4+.24*Math.sin(across*1.34+.2*u));
+  return {channel,stone,crest,relief};
+}
+// The same vertices are sampled by terrain, fish, collision probes and normals.
+// A bounded direct-mapped cache holds four by four tiles without string keys.
+const gridCache=new Float64Array(128*128*3).fill(NaN);
 export function bedVertex(x,z){
   if(coastGrid && x>=-20 && x<=20 && z>=-40 && z<=32 && Number.isInteger(x) && Number.isInteger(z))
     return coastGrid[(z+40)*41+x+20];
-  const h=originalBed(x,z);
+  if(!Number.isInteger(x)||!Number.isInteger(z))return sampleFloor(x,z);
+  const i=3*((x&127)+128*(z&127));
+  if(gridCache[i]===x && gridCache[i+1]===z)return gridCache[i+2];
+  const h=sampleFloor(x,z);
+  gridCache[i]=x;
+  gridCache[i+1]=z;
+  gridCache[i+2]=h;
+  return h;
+}
+
+function sampleFloor(x,z){
   const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
+  const base=originalBed(x,z);
+  const form=seabedLandform(x,z,site);
+  const h=form?base+form.relief*smooth(3,10,-base):base;
   if(site?.kind==='jardim-luminoso'){
     const dx=x-site.x,dz=z-site.z;
     const blend=1-smooth(9,15.9,Math.max(Math.abs(dx),Math.abs(dz)));
@@ -316,18 +355,20 @@ export function oceanHabitat(x,z,depth,slope){
   slope??=Math.hypot(bedHeight(x+1,z)-bedHeight(x-1,z),bedHeight(x,z+1)-bedHeight(x,z-1))*.5;
   const light=Math.exp(-.076*Math.max(0,depth));
   const coast=1-smooth(95,240,radius);
-  const stone=smooth(.31,.62,biomeValue(x,z)+.09*coast);
+  const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
+  const form=seabedLandform(x,z,site);
+  const channel=form?.channel??0;
+  const stone=smooth(.31,.62,biomeValue(x,z)+.09*coast+.28*(form?.stone??0));
   const steep=smooth(.29,1.03,slope);
   const flow=noise(x/23,z/23,944);
-  const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
   // Taper before the tile boundary so the neighbouring tile samples the same bed.
   const distance=site?Math.hypot(x-site.x,z-site.z):Infinity;
   const canyon=site?.kind==='canion' ? 1-smooth(5,13,distance):0;
   const shelter=site?(1-smooth(5,15.8,distance))*(site.solid?.85:site.kind==='kelp-gigante'?.55:.23):0;
-  const hard=1-(1-stone)*(1-steep)*(1-shelter);
+  const hard=(1-(1-stone)*(1-steep)*(1-shelter))*(1-channel);
   const rockFace=steep+(1-steep)*shelter;
   const deep=smooth(23,37,depth);
-  const grass=smooth(.36,.61,light)*smooth(.36,.66,flow)*(1-smooth(.13,.5,slope));
+  const grass=smooth(.36,.61,light)*smooth(.36,.66,flow)*(1-smooth(.13,.5,slope))*(1-channel);
   const reef=smooth(.13,.39,light)*(1-steep)*smooth(.2,.58,flow+.16*coast);
   const weights={
     sand:(1-hard)*(1-grass)*(1-deep),
@@ -343,7 +384,7 @@ export function oceanHabitat(x,z,depth,slope){
   }
   weights.gorge=canyon;
   if(canyon>weights[kind])kind='gorge';
-  return {blend,depth,slope,light,flow,shelter,weights,kind,biome:oceanBiomes[kind]};
+  return {blend,depth,slope,light,flow,shelter,weights,kind,biome:oceanBiomes[kind],form};
 }
 
 export function offshoreSite(x,z) {

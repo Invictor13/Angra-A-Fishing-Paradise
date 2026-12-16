@@ -1,6 +1,6 @@
 import {BufferGeometry,Float32BufferAttribute,MeshStandardMaterial,Mesh,Group,
   IcosahedronGeometry,InstancedMesh,Object3D,DoubleSide,Color,Vector3,Raycaster} from 'three';
-import {Octree} from 'three/addons/math/Octree.js';
+import {CollisionTree} from './collision-tree.js';
 import {noise,randomAt,gorgeSite} from './seabed-field.js';
 import {seaFan,sponge} from './reef-garden.js';
 
@@ -63,7 +63,7 @@ export function buildGorge(underwater){
   underwater.shade(rock);
   const wall=new Mesh(granite(),rock);
   group.add(wall);
-  const tree=new Octree().fromGraphNode(wall);
+  const tree=new CollisionTree().fromGraphNode(wall);
   const probe=new Raycaster(),pose=new Object3D();
   for(const fan of [true,false]){
     const name=fan?'Gorgonia_Bonfim':'Coral_Esponja';

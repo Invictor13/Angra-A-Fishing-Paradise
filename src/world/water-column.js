@@ -43,11 +43,14 @@ export const waterColumn = `
     vec2 w=flow*vec2(1.09,.89)+.31*swell.yx
       +.114*sin(flow.yx*3.4+swell*1.9+t*.57)+.028*cos(flow*8.2-t*.84);
     vec2 cell=floor(w), f=fract(w);
+    // The nine neighbours differ only by a constant phase offset.
+    vec2 phase=vec2(dot(cell,vec2(13.17,5.72)),dot(cell,vec2(4.38,9.91)))+t*vec2(.83,-.67);
+    vec2 s=sin(phase),c=cos(phase);
     float first=5.,second=5.;
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-      vec2 n=vec2(float(i),float(j)), uv=cell+n;
-      vec2 phase=vec2(dot(uv,vec2(13.17,5.72)),dot(uv,vec2(4.38,9.91)));
-      vec2 d=n+.5+.36*sin(phase+t*vec2(.83,-.67))-f;
+      vec2 n=vec2(float(i),float(j));
+      vec2 delta=vec2(dot(n,vec2(13.17,5.72)),dot(n,vec2(4.38,9.91)));
+      vec2 d=n+.5+.36*(s*cos(delta)+c*sin(delta))-f;
       float r=dot(d,d);
       second=min(second,max(first,r));
       first=min(first,r);
@@ -181,7 +184,7 @@ export const submergedLight = `
     float layer=smoothstep(3.,31.,.5*(eyeDepth+subDepth));
     float below=smoothstep(.02,.92,-dir.y);
     vec3 extinction=mix(vec3(.138,.061,.068),vec3(.167,.078,.045),layer);
-    vec3 trans=exp(-extinction*max(.0,travel*opticalDensity-1.7)*(1.+waterRain*.28));
+    vec3 attenuation=extinction*max(.0,travel*opticalDensity-1.7)*(1.+waterRain*.28);
     float fade=1.-smoothstep(18.,31.,travel);
     scattered*=1.-below*fade*(.23+.31*layer);
     scattered+=vec3(.045,.21,.26)*shafts*fade*smoothstep(.0,.86,dir.y);
@@ -245,16 +248,17 @@ export const submergedLight = `
       #endif
       scattered*=1.-.77*shelter;
     }
-    trans*=exp(-gardenLight*vec3(.059,.044,.05)*max(0.,travel-3.));
+    attenuation+=gardenLight*vec3(.059,.044,.05)*max(0.,travel-3.);
     // Shallow suspended matter near the grass bed. Keep the foreground clear.
     float shelfMist=(1.-smoothstep(10.,23.,length(cameraPosition.xz-vec2(-36.,54.))))
       *smoothstep(1.8,9.,travel)*(1.-smoothstep(5.,12.,eyeDepth));
     float forwardScatter=pow(max(0.,dot(dir,axis)),4.);
-    trans*=exp(-vec3(.08,.038,.029)*shelfMist*min(travel,18.));
+    attenuation+=vec3(.08,.038,.029)*shelfMist*min(travel,18.);
     scattered+=vec3(.064,.154,.125)*shelfMist*dayBeam*(.38+.94*forwardScatter);
-    trans*=exp(-twilight*vec3(.19,.102,.063)*max(0.,travel-2.3));
+    attenuation+=twilight*vec3(.19,.102,.063)*max(0.,travel-2.3);
     scattered+=twilight*vec3(.001,.018,.059)*smoothstep(2.,13.,travel)*(1.-smoothstep(13.,24.,travel))*waterDay;
-    trans*=exp(-channel*vec3(.106,.055,.039)*max(0.,travel-3.));
+    attenuation+=channel*vec3(.106,.055,.039)*max(0.,travel-3.);
+    vec3 trans=exp(-attenuation);
     scattered*=1.-channel*.71*below;
     scattered+=channel*vec3(.0,.068,.094)*dayBeam*smoothstep(2.,13.,travel)*(1.-below);
     scattered*=1.-channel*.78*recess*(1.-smoothstep(4.,11.,travel));

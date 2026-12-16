@@ -77,6 +77,8 @@ export function reefChannel(originX,originZ,atlas){
   const mesh=new Mesh(geo,new MeshStandardMaterial({name:'Rocha_Recife',vertexColors:true,roughness:.87}));
   mesh.name='Colisao_Recife_Canal';
   const scene=new Group();
+  // Draw the opaque reef before the seabed it hides.
+  scene.renderOrder=-2;
   scene.add(mesh);
   return scene;
 }

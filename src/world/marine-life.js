@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Object3D, Sphere } from 'three';
+import { Group, InstancedMesh, Object3D, Frustum, Matrix4, Sphere } from 'three';
 import { biomes,habitatAtRoll, oceanBiomes, schoolDensity } from './seabed-field.js';
 import { kelpAxis, diveSite, chunkSize, islandScale, bedHeight, oceanHabitat, biomeAt, outsideAuthored, randomAt, bankCover, graniteRange, gorgeSite, gorgeCover, slopeCover } from './seabed-field.js';
 
@@ -54,6 +54,9 @@ export class MarineLife {
     this.group = new Group();
     parent.add(this.group);
     this.batches = new Map();
+    this.view=new Frustum();
+    this.clip=new Matrix4();
+    this.bound=new Sphere();
     this.pose = new Object3D();
     this.last = new Map();
     this.visible=[];
@@ -146,6 +149,10 @@ export class MarineLife {
     visible.sort((a,b)=>a.d-b.d);
     if(visible.length>7)visible.length=7;
     for(const s of visible)s.motion=centerAt(s,time,daylight);
+    if(camera.isPerspectiveCamera){
+      camera.updateWorldMatrix(true,false);
+      this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     const hunter=wildlife?.update(camera,time,seaLevel,visible,daylight,twilight);
     for (const school of visible) {
       const {d,motion}=school;
@@ -253,6 +260,11 @@ export class MarineLife {
         this.pose.rotation.set(pitch+.38*feed*(1-alarm)*(1-peck),yaw,bank+.035*Math.sin(t+time*2),'YXZ');
         next.set(id,{x:px,y:py,z:pz,time,yaw,pitch,bank});
         this.pose.scale.setScalar((school.wreck||school.cave ? .62 : 1)*(.94+.70*randomAt(i,Math.floor(school.phase*10),97))*Math.min(1,(range-d)/4)*(i<sparse?1:density));
+        if(camera.isPerspectiveCamera){
+          this.bound.center.copy(this.pose.position);
+          this.bound.radius=batch.userData.reach;
+          if(!this.view.intersectsSphere(this.bound))continue;
+        }
         this.pose.updateMatrix();
         batch.setMatrixAt(batch.count++, this.pose.matrix);
         batch.boundingSphere.expandByPoint(this.pose.position);

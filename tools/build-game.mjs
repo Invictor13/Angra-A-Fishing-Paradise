@@ -25,7 +25,11 @@ const resources={name:'angra-resources',setup(builder){
     const data=jpeg?'data:image/jpeg;base64,'+raw.toString('base64'):
       gzipSync(raw,{level:9}).toString('base64');
     packs.get(pack).set(id,data);
-    return {contents:'export default globalThis.__angraAssets['+JSON.stringify(id)+'];',loader:'js'};
+    // On Pages the original JPEG is already a cacheable, compressed file.
+    const hash=createHash('sha256').update(raw).digest('hex').slice(0,16);
+    const url='./'+id.split('/').map(encodeURIComponent).join('/')+'?v='+hash;
+    const source=jpeg?'location.protocol!=="file:" ? '+JSON.stringify(url)+' : ':'';
+    return {contents:'export default '+source+'globalThis.__angraAssets['+JSON.stringify(id)+'];',loader:'js'};
   });
 }};
 const game=await build({...options,entryPoints:['src/main.js'],plugins:[resources]});

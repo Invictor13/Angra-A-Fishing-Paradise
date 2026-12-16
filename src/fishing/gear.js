@@ -29,6 +29,7 @@ export async function loadFishingGear(scene, camera) {
   const bobber = models.getObjectByName('Boia_Bonfim');
   const tip = models.getObjectByName('Ponta_Linha');
   const crank = models.getObjectByName('Manivela_Molinete');
+  const crankKnob = models.getObjectByName('Pega_da_manivela') ?? crank;
   const fishModels = new Map([
     ['DouradoMar', fish.getObjectByName('Fauna_DouradoMar')],
     ['Fantasma', fish.getObjectByName('Fauna_Fantasma')],
@@ -50,19 +51,23 @@ export async function loadFishingGear(scene, camera) {
   if (!rod || !bobber || !tip || !crank || [...fishModels.values()].some(model => !model)) {
     throw new Error('Os equipamentos do Blender estão incompletos.');
   }
+  rod.traverse(part => {
+    if (part.isMesh) part.castShadow = true;
+  });
 
   scene.add(camera, bobber, fish);
   camera.add(rod);
-  return new FishingGear(scene, { rod, tip, bobber, fish, crank, fishModels });
+  return new FishingGear(scene, { rod, tip, bobber, fish, crank, crankKnob, fishModels });
 }
 
 class FishingGear {
-  constructor(scene, { rod, tip, bobber, fish, crank, fishModels }) {
+  constructor(scene, { rod, tip, bobber, fish, crank, crankKnob, fishModels }) {
     this.rod = rod;
     this.tip = tip;
     this.bobber = bobber;
     this.fish = fish;
     this.crank = crank;
+    this.crankKnob = crankKnob ?? crank;
     this.fishModels = fishModels;
     this.guides = rod.children.filter(part => /^(Passador|Suporte|Ponta_Linha)/.test(part.name))
       .map(part => ({ part, rest: part.position.clone() }));
@@ -150,7 +155,7 @@ class FishingGear {
     if (state === 'landed') pitch += 0.08;
 
     this.rod.visible = true;
-    this.rod.position.set(0.33 + stowed * 0.09, -0.29 - stowed * 0.88, -0.53 + stowed * 0.14);
+    this.rod.position.set(0.17 + stowed * 0.09, -0.25 - stowed * 0.88, -0.37 + stowed * 0.14);
     this.rod.rotation.set(pitch - stowed * 0.54 + session.rod.lift * .24,
       -0.09 - session.rod.side * .31, -0.12 + sway - stowed * 0.20 - session.rod.side * .13);
     const flex = MathUtils.damp(this.flex, state === 'hooked' ? tension * (.29 + session.surge * .14) : freeLure ? tension * .34 : 0, 12, dt);

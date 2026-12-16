@@ -503,9 +503,25 @@ export const tourStations = [
     ['base','Muro da praia',9.4,'Brisa',[10,1.55,3],[4,1.52,2.8]],
     ['escada','Escada da praia',9.5,'Brisa',[7.4,1.32,-5.1],[4.4,1,-5.5]],
     ['amendoeira','Copa da amendoeira',9.5,'Brisa',[1.8,3.4,-5.9],[-3.36,5.65,-7.74]],
+    ['aurora','Aurora na baía',6.35,'Brisa',[18,2.7,12],[42,8,3]],
+    ['cumulos','Nuvens da Bonfim',13.2,'Ventania',[33,2.2,35],[0,12,0]],
+    ['ocaso','Entardecer na baía',17.65,'Brisa',[32,3,23],[0,9,10]],
   ].map(([id,title,hour,climate,eye,target])=>({
     id:'bonfim-'+id,name:'Bonfim · '+title,kind:'Igrejinha',hour,climate,sea:-1,water:.8,ms:20000,
     pose(cam){cam.position.set(...eye);cam.lookAt(...target);}
+  })),
+  ...[
+    ['cristas','Cristas de pedra',230,238,3.6],
+    ['canal-areia','Canal de areia',-280,-288,2.4],
+  ].map(([id,title,x,z,clearance])=>({
+    id,name:'Mar aberto · '+title,kind:'Bioma',climate:'Brisa',hour:11.4,sea:-1,water:.86,ms:18000,
+    pose(cam,t,seaLevel){
+      const offset=4*Math.sin(t*.16);
+      const u=x+.8*offset,v=z+.6*offset;
+      const y=seaLevel+bedHeight(u,v)+clearance;
+      cam.position.set(u,y,v);
+      cam.lookAt(u+4,y-clearance*.68,v+3);
+    },
   })),
 ];
 
@@ -529,7 +545,9 @@ function applyAtmosphere(weather, ocean, station) {
 }
 
 export class MenuShowcase {
-  constructor(baseCamera, ocean, weather) {
+  constructor(baseCamera, ocean, weather, surfaceOnly=false) {
+    // Avoid activating the entire dive renderer while waiting at the menu.
+    this.order=surfaceOnly?menuOrder.filter(i=>tourStations[i].id.startsWith('igrejinha-')):menuOrder;
     this.baseCamera = baseCamera;
     this.camera = baseCamera.clone(false);
     this.ocean = ocean;
@@ -543,9 +561,9 @@ export class MenuShowcase {
     if (!this.active) return this.baseCamera;
     this.elapsed += dt;
     const stopDuration = 8.5;
-    const nextIdx = Math.floor(this.elapsed / stopDuration) % menuOrder.length;
+    const nextIdx = Math.floor(this.elapsed / stopDuration) % this.order.length;
     const localT = this.elapsed % stopDuration;
-    const station = tourStations[menuOrder[nextIdx]];
+    const station = tourStations[this.order[nextIdx]];
     if (nextIdx !== this.index) {
       this.index = nextIdx;
       applyAtmosphere(this.weather, this.ocean, station);
@@ -561,7 +579,7 @@ export class MenuShowcase {
 
   get lamp() {
     if (!this.active || this.index < 0) return 0;
-    return tourStations[menuOrder[this.index]].lamp ?? 0;
+    return tourStations[this.order[this.index]].lamp ?? 0;
   }
 }
 

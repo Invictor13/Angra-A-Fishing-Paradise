@@ -193,9 +193,7 @@ export const oceanFragment = `
     if (immersed < 1.) {
       vec3 reflectionRay = reflect(-view, normal);
       vec3 reflection = skyGradient(reflectionRay);
-      vec2 projection = cloudCoordinates(reflectionRay);
-      float reflectedCloud = smoothstep(0.76 - cover * 0.49, 0.89 - cover * 0.38,
-        cloudMass(projection));
+      float reflectedCloud = projectedCloud(world,reflectionRay);
       vec3 cloudReflectCol = mix(vec3(0.84, 0.90, 0.94), vec3(0.075, 0.115, 0.165), rain);
       cloudReflectCol = mix(cloudReflectCol, vec3(1.05, 0.56, 0.30), twilight * (1.0 - rain * 0.85));
       reflection = mix(reflection, cloudReflectCol * (0.12 + 0.88 * max(daylight, twilight * 0.55)),
@@ -212,8 +210,7 @@ export const oceanFragment = `
       vec3 shallow = mix(vec3(0.024, 0.39, 0.31), vec3(0.16, 0.61, 0.47), wind);
       vec3 pigment = mix(deep, shallow, turquoise * 0.94);
       pigment *= (0.28 + 0.72 * daylight) * (1.0 - rain * 0.33);
-      float shade=daylight*smoothstep(.03,.23,sun.y)*smoothstep(.71-cover*.49,.87-cover*.49,
-        cloudMass(cloudCoordinates(sun)+p*.014));
+      float shade=daylight*smoothstep(.03,.23,sun.y)*projectedCloud(world,sun);
       pigment*=1.-.32*shade;
       if(mirrorStrength>0. && range<96.){
         vec4 clip=mirrorVP*vec4(p.x,mirrorLevel,p.y,1.);

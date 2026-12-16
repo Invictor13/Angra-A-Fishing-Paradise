@@ -29,7 +29,8 @@ export class Wildlife {
       mesh.name=name;
       if(model.isSkinnedMesh)mesh.animateRig=installRig(model,this.contact);
       if(name==='agua-viva')mesh.renderOrder=4;
-      mesh.frustumCulled=false;
+      // Refit the batch after movement, including room for swimming animation.
+      model.geometry.computeBoundingSphere();
       mesh.count=0;
       parent.add(mesh);
       return mesh;
@@ -155,6 +156,8 @@ export class Wildlife {
       batch.visible=batch.count>0;
       if(batch.visible){
         batch.animateRig?.(time);
+        batch.computeBoundingSphere();
+        batch.boundingSphere.radius+=.6;
         batch.instanceMatrix.needsUpdate=true;
       }
     }

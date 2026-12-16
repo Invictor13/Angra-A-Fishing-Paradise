@@ -1,7 +1,7 @@
 import { AdditiveBlending,PlaneGeometry,ShaderMaterial,Color, Mesh, Object3D, InstancedMesh } from 'three';
 import {mapKelp} from './kelp.js';
 import {polypColony,combTemplate,driftingLife} from './glow-garden.js';
-import { Octree } from 'three/addons/math/Octree.js';
+import {CollisionTree} from './collision-tree.js';
 import cave from '../../modelos/Ambientes/caverna/caverna.glb';
 import canyon from '../../modelos/Ambientes/canion/canion.glb';
 import wreck from '../../modelos/Ambientes/naufragio/naufragio.glb';
@@ -49,7 +49,7 @@ export class DiveSites {
     mapKelp(this.templates.get('kelp-gigante').geometry);
     for(const key of ['caverna','canion','naufragio']){
       const model=this.templates.get(key);
-      this.trees.set(key,new Octree().fromGraphNode(new Mesh(model.geometry,model.material)));
+      this.trees.set(key,new CollisionTree().fromGraphNode(new Mesh(model.geometry,model.material)));
       if(typeof requestAnimationFrame==='function')await new Promise(resolve=>requestAnimationFrame(resolve));
     }
   }

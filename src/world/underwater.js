@@ -1,4 +1,5 @@
 import { kelpPigment } from './kelp.js';
+import { cloudField } from './sky.js';
 import { tissueLibrary, headLibrary, octopusSkin, jellySkin, turtleSkin, raySkin } from './meadow-skin.js';
 import { fishMotion, applyFishSkinShader, reefSkinKeys } from './reef-fish.js';
 import { graniteAtlas, graniteLibrary, granitePigment } from './granite-material.js';
@@ -483,17 +484,13 @@ export class Underwater {
         `);
       }
       const landWet = kind === 'STATIC' && !reef && !sediments && !granite && !growth && !wreck;
+      if(landWet){
+        for(const key of ['turbulence','cloudDrift','cover','rain'])
+          shader.uniforms[key]=this.ocean.uniforms[key];
+      }
       const needWorldNormal = landWet || !!bonfim;
       if (needWorldNormal) {
-        shader.vertexShader = 'varying vec3 waterWorldNormal;\n' + shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          vec3 bfNLocal = normal;
-          #ifdef USE_INSTANCING
-            bfNLocal = mat3(instanceMatrix) * bfNLocal;
-          #endif
-          waterWorldNormal = normalize((modelMatrix * vec4(bfNLocal, 0.0)).xyz);`,
-        );
+        shader.vertexShader = 'varying vec3 waterWorldNormal;\n' + shader.vertexShader;
       }
       shader.vertexShader = 'varying vec3 waterWorld;\n' + shader.vertexShader.replace(
         '#include <worldpos_vertex>',
@@ -503,9 +500,19 @@ export class Underwater {
             waterLocal = instanceMatrix * waterLocal;
           #endif
           waterWorld = (modelMatrix * waterLocal).xyz;
+          ${needWorldNormal ? `
+            vec3 bfNLocal = objectNormal;
+            #ifdef USE_INSTANCING
+              bfNLocal = mat3(instanceMatrix) * bfNLocal;
+            #endif
+            waterWorldNormal = normalize((modelMatrix * vec4(bfNLocal, 0.0)).xyz);
+          ` : ''}
         `,
       );
-      const lighting = reef ? submergedLight.replace('/* REEF_LIGHT */',reefLight) : submergedLight;
+      // These materials never cross the waterline. Avoid compiling the
+      // underwater scattering, wreck and cave paths for every dry surface.
+      const dry=!!chapel || bonfim==='tile' || bonfim==='foliage' || bonfim==='tuft';
+      const lighting = dry ? '' : reef ? submergedLight.replace('/* REEF_LIGHT */',reefLight) : submergedLight;
       const roughness = {SAND:.88, STONE:.64, POLYP:.56, KELP:.38}[reef];
       shader.fragmentShader = `
         #define DIVE_${kind}
@@ -520,14 +527,22 @@ export class Underwater {
         ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto;':''}
         uniform float seaLevel, waterTime, waterDay, waterRain, waterSea, waterImmersion, diveLamp, waterCover;
         uniform vec3 waterSun;
+        ${landWet?'uniform sampler2D turbulence; uniform float cloudDrift,cover,rain;\n'+cloudField:''}
         ${chapel==='plaster'?'#define CHAPEL_CAL\nuniform sampler2D porchAO;':''}
         ${chapel==='wood'?'#define CHAPEL_WOOD':''}
-        ${waterColumn}
+        ${dry?'':waterColumn}
         ${reef ? '#define REEF_'+reef+'\n'+reefLibrary : ''}
         ${sediments ? groundTexture : granite ? graniteLibrary : ''}
         ${bonfim ? bonfimLibrary : ''}
       ` + shader.fragmentShader
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>'+ (chapel?bounceLight:'')+
+          (landWet ? `
+            if(waterWorld.y>seaLevel-.1 && waterSun.y>.03){
+              float shadowCloud = projectedCloud(waterWorld,waterSun)*smoothstep(.03,.23,waterSun.y);
+              reflectedLight.directDiffuse *= 1.-.41*shadowCloud;
+              reflectedLight.directSpecular *= 1.-.57*shadowCloud;
+            }
+          ` : '')+
           (bonfim==='foliage' ? `
             float sunBehind = max(0.,dot(normalize(waterWorld-cameraPosition),waterSun));
             float leafLight = smoothstep(.06,.8,dot(normalize(waterWorldNormal),waterSun)*.5+.5);
@@ -559,7 +574,7 @@ export class Underwater {
           }
         `);
     };
-    material.customProgramCacheKey = () => `water-${chapel}-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
+    material.customProgramCacheKey = () => `water-${chapel}-${marine}-${offshore}-${reef}-${kind}-${animation}-${sediments}-${granite}-${growth}-${school!==undefined}-${meadow}-${wreck}-${bonfim}-${!!this.reefMaps?.albedo}`;
   }
 
   update(camera) {

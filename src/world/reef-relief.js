@@ -1,5 +1,5 @@
 import { Mesh, Sphere } from 'three';
-import { Octree } from 'three/addons/math/Octree.js';
+import {CollisionTree} from './collision-tree.js';
 import { bedHeight, chunkSize, gridStep } from './seabed-field.js';
 
 // Reuse one local collision tree per Blender silhouette. Its instances disappear
@@ -15,7 +15,7 @@ export class ReefRelief {
     for(const [name,model] of templates) {
       if(!name.endsWith('_LOD')||name.startsWith('Alga_'))continue;
       const geometry=model.geometry;
-      this.trees.set(geometry,new Octree().fromGraphNode(new Mesh(geometry,model.material)));
+      this.trees.set(geometry,new CollisionTree().fromGraphNode(new Mesh(geometry,model.material)));
     }
   }
 

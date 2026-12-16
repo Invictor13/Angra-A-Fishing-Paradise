@@ -1,31 +1,36 @@
-import { photoFish } from './reef-fish.js';
+import { photoFish, reefFish } from './reef-fish.js';
 import { ReefResponse } from './reef-response.js';
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Frustum, Matrix4, Sphere,
   LatheGeometry, MeshStandardMaterial, Object3D, SphereGeometry, Vector2, Vector3
 } from 'three';
 import { channelAxis } from './reef-channel.js';
 import { bedHeight, randomAt } from './seabed-field.js';
-import { frondTuft, trimGrowth } from './granite-growth.js';
+import { frondTuft, growthBounds, trimGrowth } from './granite-growth.js';
 
 const {sin,cos,PI}=Math;
 const up=new Vector3(0,1,0);
 
 // Rounded stems split into fine, swept ribbons at the outer edge of the fan.
-export function seaFan(form=0){
+export function seaFan(form=0,far=false){
   const ends=[];
   const xyz=[],colors=[],index=[];
   function branch(x,y,z,angle,length,width,depth,seed){
     const first=xyz.length/3;
-    const sides=depth>=3?5:2;
-    const steps=depth>=3?4:3;
+    const sides=far?2:depth>=3?5:2;
+    const steps=far?(depth<=1?1:2):depth>=3?4:3;
     for(let j=0;j<=steps;j++){
       const t=j/steps, radius=width*(1-.42*t)*(.96+.1*cos(seed+j));
       const a=angle+.32*sin(seed+t*5);
       if(j){
-        x+=sin(a)*length/steps;
-        y+=cos(a)*length/steps;
-        z+=.14*length*sin(seed+t*3);
+        // Straighten only the finest distant twigs, keeping both endpoints.
+        const n=steps===1?2:1;
+        for(let k=0;k<n;k++){
+          const u=t-k*.5, angleAt=angle+.32*sin(seed+u*5);
+          x+=sin(angleAt)*length/(steps*n);
+          y+=cos(angleAt)*length/(steps*n);
+          z+=.14*length*sin(seed+u*3);
+        }
       }
       for(let m=0;m<sides;m++){
         const theta=2*PI*m/sides;
@@ -52,7 +57,7 @@ export function seaFan(form=0){
     branch(0,0,0,i*(.46+.04*form)+.13*sin(seed),.24+.07*randomAt(seed,7,5),.014,5,seed);
   }
   // Thin links between adjacent tips form the porous web of a sea fan.
-  for(let i=0;i<ends.length;i++){
+  for(let i=0;!far && i<ends.length;i++){
     const p=ends[i];
     let nearest=null,best=.098**2;
     for(let j=i+1;j<ends.length;j++){
@@ -73,7 +78,7 @@ export function seaFan(form=0){
     index.push(k,k+2,k+1,k+1,k+2,k+3,k+2,k+4,k+3,k+3,k+4,k+5);
   }
   // Small side shoots break up the outlines between the major forks.
-  for(let k=0,n=xyz.length;k<n;k+=36){
+  for(let k=0,n=xyz.length;!far && k<n;k+=36){
     if(colors[k]<.82)continue;
     const i=xyz.length/3, x=xyz[k],y=xyz[k+1],z=xyz[k+2];
     const sign=sin(k)>0?1:-1;
@@ -106,9 +111,9 @@ function mound(detail){
   return geo;
 }
 
-export function sponge(){
+export function sponge(segments=14){
   const geo=new LatheGeometry([[.17,-.1],[.21,.35],[.16,.84],[.18,1],[.12,.97],[.1,.5],[0,.4]]
-    .map(([x,y])=>new Vector2(x,y)),14);
+    .map(([x,y])=>new Vector2(x,y)),segments);
   const colors=[],p=geo.attributes.position;
   for(let i=0;i<p.count;i++){
     const v=[.19,.68,.94,1.45,.58,.055,.01][i%7];
@@ -121,7 +126,8 @@ export function sponge(){
 }
 
 export class ReefGarden {
-  constructor(reference,underwater){
+  constructor(reference,underwater,limited=false){
+    this.limited=limited;
     const group=this.group=new Group();
     reference.add(group);
     group.name='Jardim da Bonfim';
@@ -194,8 +200,15 @@ export class ReefGarden {
     });
     this.eye=new Vector3();
     this.direction=new Vector3();
+    this.frustum=new Frustum();
+    this.clip=new Matrix4();
+    this.previousEye=new Vector3(Infinity,Infinity,Infinity);
+    this.previousClip=new Matrix4();
+    this.bounds=new Sphere();
     this.beds=[];
-    for(const {name,geo,roots} of beds){
+    const reduced=[seaFan(0,true),mound(11),sponge(7),frondTuft(false,true),
+      frondTuft(true,true),mound(7),seaFan(1,true),seaFan(2,true)];
+    for(const [i,{name,geo,roots}] of beds.entries()){
       const mat=new MeshStandardMaterial({name,vertexColors:!!geo.attributes.color,side:DoubleSide,roughness:.79});
       underwater.shade(mat);
       const mesh=new InstancedMesh(geo,mat,roots.length);
@@ -203,8 +216,16 @@ export class ReefGarden {
       mesh.frustumCulled=false;
       mesh.visible=false;
       const range=name==='Alga_Bonfim'?8:name==='Coral_Lobado'?7:13;
-      this.beds.push({mesh,roots,range});
-      group.add(mesh);
+      const distant=new InstancedMesh(reduced[i],mat,roots.length);
+      distant.name=name+'_LOD';
+      distant.frustumCulled=false;
+      distant.visible=false;
+      // Set instance colours before background shader compilation.
+      mesh.setColorAt(0,roots[0][1]);
+      distant.setColorAt(0,roots[0][1]);
+      geo.computeBoundingSphere();
+      this.beds.push({mesh,roots,spheres:growthBounds(roots,mesh,distant),range:limited?range*.82:range,distant,near2:limited?6.25:16});
+      group.add(mesh,distant);
     }
     this.schools=['Fauna_Listrada','Fauna_Dourada','Fauna_Azul','Fauna_Xareu','Fauna_Corcoroca','Fauna_Caranha','Fauna_GaroupaPintada'].map((name,j)=>{
       const {geometry,material}=photoFish(underwater,j,name);
@@ -215,6 +236,14 @@ export class ReefGarden {
         fish.setColorAt(i,new Color(tone*(1+warmth),tone*(.88+.16*randomAt(i,j,65)),tone*(1-warmth)));
       }
       fish.name=name;
+      const distant=new InstancedMesh(reefFish(j,true),material,fish.count);
+      distant.name=name+'_LOD';
+      distant.visible=false;
+      distant.frustumCulled=false;
+      distant.setColorAt(0,new Color());
+      geometry.computeBoundingSphere();
+      fish.detail={distant,colors:fish.instanceColor.array.slice(),near:new Uint8Array(fish.count)};
+      group.add(distant);
       fish.frustumCulled=false;
       group.add(fish);
       return fish;
@@ -261,16 +290,38 @@ export class ReefGarden {
     camera.getWorldDirection(this.direction);
     const slope=Math.tan(camera.getEffectiveFOV()*Math.PI/360)*Math.hypot(1,camera.aspect);
     const cone=Math.cos(Math.atan(slope)+.16);
-    for(const bed of this.beds)trimGrowth(bed,eye,this.direction,cone);
+    camera.updateMatrixWorld();
+    this.clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.parent.matrixWorld);
+    this.frustum.setFromProjectionMatrix(this.clip);
+    // Only repack static colonies when the camera actually moves.
+    if(!this.previousClip.equals(this.clip)||!this.previousEye.equals(eye)){
+      this.previousClip.copy(this.clip);
+      this.previousEye.copy(eye);
+      for(const bed of this.beds)trimGrowth(bed,eye,this.direction,cone,this.frustum,this.bounds);
+    }
     this.response.begin(time,eye,diving);
     this.schools.forEach((school,j)=>{
-      for(let i=0;i<school.count;i++){
+      const {distant,colors,near}=school.detail;
+      school.count=distant.count=0;
+      for(let i=0;i<near.length;i++){
         this.fishPose(i,j,time);
         this.response.move(pose,j,i);
         pose.updateMatrix();
-        school.setMatrixAt(i,pose.matrix);
+        this.bounds.copy(school.geometry.boundingSphere).applyMatrix4(pose.matrix);
+        this.bounds.radius+=.14;
+        if(!this.frustum.intersectsSphere(this.bounds))continue;
+        const d2=pose.position.distanceToSquared(eye);
+        if(d2>(this.limited?6.25:16))near[i]=0;
+        else if(d2<(this.limited?4:12.25))near[i]=1;
+        const batch=near[i]?school:distant;
+        const n=batch.count++;
+        batch.setMatrixAt(n,pose.matrix);
+        for(let k=0;k<3;k++)batch.instanceColor.array[n*3+k]=colors[i*3+k];
       }
-      school.instanceMatrix.needsUpdate=true;
+      for(const batch of [school,distant]){
+        batch.visible=batch.count>0;
+        if(batch.visible)batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true;
+      }
     });
   }
 }

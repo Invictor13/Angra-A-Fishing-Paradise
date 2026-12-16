@@ -2,11 +2,33 @@ import assert from 'node:assert/strict';
 import {Scene,PerspectiveCamera} from 'three';
 import {Underwater} from '../src/world/underwater.js';
 import {ProceduralSeabed} from '../src/world/procedural-seabed.js';
-import {oceanHabitat,schoolDensity,habitatAtRoll,bedHeight} from '../src/world/seabed-field.js';
+import {oceanHabitat,schoolDensity,habitatAtRoll,bedHeight,bedVertex,seabedLandform,diveSite} from '../src/world/seabed-field.js';
 import {tourStations} from '../src/core/auto-tour.js';
 import {MarineLife} from '../src/world/marine-life.js';
 
 async function test(){
+  assert.equal(seabedLandform(0,56),null);
+  assert.equal(seabedLandform(-279,84),null);
+  assert(seabedLandform(230,238).crest>.85);
+  assert(seabedLandform(-280,-288).channel>.85);
+  for(let i=-12;i<=12;i++){
+    const site=diveSite(i,6);
+    if(site)assert.equal(seabedLandform(site.x,site.z),null);
+    const x=i*32,z=194;
+    const h=bedVertex(x,z);
+    bedVertex(x+128,z-128);
+    assert.equal(bedVertex(x,z),h);
+    assert(Math.abs(bedHeight(x-.0001,z)-bedHeight(x+.0001,z))<.003);
+  }
+  for(const id of ['cristas','canal-areia']){
+    const station=tourStations.find(s=>s.id===id);
+    const probe=new PerspectiveCamera();
+    for(let i=0;i<180;i++){
+      station.pose(probe,i/10,0);
+      const {x,y,z}=probe.position;
+      assert(y<-.5&&y>bedHeight(x,z)+1.5);
+    }
+  }
   const scene=new Scene(),camera=new PerspectiveCamera();
   const sea={seaLevel:0,uniforms:{immersed:{value:1}}};
   const bed=new ProceduralSeabed(scene,new Underwater(scene,sea));

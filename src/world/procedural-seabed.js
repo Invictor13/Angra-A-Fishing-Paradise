@@ -58,7 +58,16 @@ export class ProceduralSeabed {
     if (!this.loading) {
       const loader = new GLTFLoader();
       const sources = [asset, library, corals, fauna, forest, colonies, ...animals,...discoveries];
-      this.loading = Promise.all(sources.map(bytes => loader.parseAsync(bytes.buffer, ''))).then(async assets => {
+      const parse=async()=>{
+        const assets=[];
+        for(let i=0;i<sources.length;i+=2){
+          const pair=sources.slice(i,i+2);
+          assets.push(...await Promise.all(pair.map(bytes=>loader.parseAsync(bytes.buffer,''))));
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
+        return assets;
+      };
+      this.loading = parse().then(async assets => {
         this.templates = new Map();
         for (const { scene } of assets) {
           scene.traverse(object => { if (object.isMesh) this.templates.set(object.name, object); });
@@ -186,12 +195,13 @@ export class ProceduralSeabed {
       const eco=oceanHabitat(x,z,-heights[sample],Math.hypot(dx,dz)/(2*gridStep));
       if(eco){
         const w=eco.weights;
-        const turf=eco.blend*w.meadow,stone=eco.blend*(w.granite+w.gorge);
+        const crest=eco.form?.crest??0;
+        const turf=eco.blend*w.meadow,stone=eco.blend*Math.max(crest,w.granite+w.gorge);
         blendColor.r*=1-.29*turf-.26*stone;
         blendColor.g*=1-.09*turf-.18*stone;
         blendColor.b*=1-.33*turf-.08*stone;
       }
-      sediments.push(eco?eco.blend*(eco.weights.sand+.49*eco.weights.meadow):0,
+      sediments.push(eco?eco.blend*Math.max(eco.form?.channel??0,eco.weights.sand+.49*eco.weights.meadow):0,
         eco?eco.blend*eco.weights.deep:0,eco?eco.blend*eco.weights.meadow:0);
       if(landmark?.kind==='kelp-gigante'){
         const dx=x-landmark.x,dz=z-landmark.z;
@@ -299,24 +309,28 @@ export class ProceduralSeabed {
         // Choose a whole colony, not each individual, in a transition zone.
         const w=eco.weights;
         const kind=habitatAtRoll(eco,randomAt(sourceX,sourceZ,4710+patch));
-        if(kind==='sand'||kind==='gorge')continue;
+        if(kind==='sand'||kind==='gorge'||eco.form?.channel>.67)continue;
         const rand=n=>randomAt(sourceX,sourceZ,50000+patch*600+n);
         const grass=kind==='meadow',deep=kind==='deep',reef=kind==='reef';
         // Food and shelter vary over several tiles, independently of the seed grid.
         const food=noise(px/37,pz/37,950);
-        if(deep && rand(0)>.065+.21*food)continue;
+        const ridge=eco.form?.crest??0;
+        if(deep && rand(0)>.065+.21*food+.38*ridge)continue;
         const maturity=.61+.39*w[kind];
         if(!grass){
-          const models=reef?gardens:['Rocha_Dobra','Rocha_Camada'];
+          const models=reef?gardens:ridge>.5?['Rocha_Camada']:['Rocha_Dobra','Rocha_Camada'];
           const relief=kind==='granite'?1+w.granite*(.03+.67*noise(px/8,pz/8,170)):1;
-          plant(models[Math.floor(rand(1)*models.length)],px,pz,900+patch,true,maturity*relief);
+          plant(models[Math.floor(rand(1)*models.length)],px,pz,900+patch,true,maturity*relief*(1+.25*ridge));
         }
         const count=grass?Math.round(96+62*w.meadow):deep?2:Math.round(6+13*w.reef);
         const choices=grass?['Alga_Oceano']:deep?abyss:reef?biomes[1].models:wall;
         for(let i=0;i<count;i++){
           const a=2.4*i+rand(3*i+2)*.59;
           const r=grass?2.79*Math.sqrt(rand(3*i+3)):1.1+rand(3*i+3)*1.45;
-          const u=px+r*Math.cos(a),v=pz+r*Math.sin(a);
+          // Stretched colonies follow the strike of the same rock bands.
+          const along=r*Math.cos(a),across=r*Math.sin(a);
+          const u=px+along+ridge*(.42*along-.27*across);
+          const v=pz+across+ridge*(1.06*along-.64*across);
           if(u<baseX||u>=baseX+chunkSize||v<baseZ||v>=baseZ+chunkSize)continue;
           // Fringes borrow low growth from their neighbours within the same budget.
           const fringe=rand(540+i%50);

@@ -19,6 +19,7 @@ const clearSky = new Color('#c6e9ff');
 const rainSky = new Color('#a5bdce');
 const nightGround = new Color('#313d55');
 const dayGround = new Color('#b7ad85');
+const duskHaze = new Color('#dfa18c');
 
 export class Weather {
   constructor(renderer, lighting) {
@@ -37,9 +38,12 @@ export class Weather {
     this.shadowAfter = 0;
     this.direction = new Vector3();
     this.horizon = new Color();
+    this.sampleTime=0;
+    this.frames=0;
     this.uniforms = {
       flash:{value:0}, bearing:{value:0}, gust:{value:0},
       sun: { value: this.direction },
+      skySteps:{value:12},
       daylight: { value: 1 },
       twilight: { value: 0 },
       rain: { value: 0 },
@@ -50,6 +54,18 @@ export class Weather {
 
   // Preview advances the atmosphere only. Lock each bolt in world space at ignition.
   advanceSky(dt,camera,preview=false){
+    // Two-second windows and separate thresholds avoid oscillation near 60 Hz.
+    if(dt>0){
+      this.sampleTime+=dt;
+      this.frames++;
+      if(this.sampleTime>=2){
+        const fps=this.frames/this.sampleTime;
+        const steps=this.uniforms.skySteps;
+        if(fps<46)steps.value=Math.max(8,steps.value-2);
+        else if(fps>57)steps.value=Math.min(16,steps.value+2);
+        this.frames=this.sampleTime=0;
+      }
+    }
     this.stormTime+=dt;
     this.drift+=dt*(.27+this.uniforms.seaState.value*1.95+this.uniforms.gust.value*2.6);
     this.update();
@@ -123,7 +139,7 @@ export class Weather {
       MathUtils.lerp(0.042, 0.42, daylight),
       MathUtils.lerp(0.071, 0.68, daylight),
       MathUtils.lerp(0.15, 0.84, daylight),
-    ).lerp(rainSky, rain * 0.56 * daylight);
+    ).lerp(duskHaze,twilight*.52*(1-rain)).lerp(rainSky, rain * 0.56 * daylight);
 
     const { sun, ambient } = this.lighting;
     const sunlight = MathUtils.smoothstep(elevation, -0.09, 0.43);

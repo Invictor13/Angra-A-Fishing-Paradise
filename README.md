@@ -356,7 +356,9 @@ O exportador prepara as texturas do navegador, o fundo submerso e os marcadores 
 
 Para recompilar, use Node.js e o pacote npm `esbuild@0.25.12` com o executável da mesma versão. O script procura a API JavaScript junto ao executável ou no projeto. Para instalar localmente, execute `npm install --no-save --package-lock=false esbuild@0.25.12` e depois `./tools/build.ps1 -Esbuild './node_modules/@esbuild/win32-x64/esbuild.exe'` no Windows x64. Confira os pacotes com `node tools/testar-pacotes.mjs`.
 
-Publique os arquivos de `play/` juntos. O carregador usa uma versão por conteúdo e descompacta os dados no navegador com `DecompressionStream`. Para jogar localmente, abra `index.html` com as pastas `styles/` e `play/` ao lado. Em HTTP, inclua também `modelos/Ambientes/igreja-bonfim/pbr/` para as texturas da igreja.
+Publique os arquivos de `play/` juntos. O carregador usa uma versão por conteúdo e descompacta os dados no navegador com `DecompressionStream`. Para jogar localmente, abra `index.html` com as pastas `styles/` e `play/` ao lado. Em HTTP, publique também os JPEGs de `modelos/` preservando os caminhos. O navegador carrega as fotos diretamente e usa `play/textures.js` somente na abertura local.
+
+Para computadores com dificuldade de renderização, acrescente `?modo=leve` ao endereço do jogo. Esse modo também busca 60 FPS durante o jogo, limita a cena a cerca de 0,52 megapixel, preserva a resolução da interface e limita as texturas do recife a 1024 pixels. Sem o parâmetro, o jogo usa um perfil conservador quando o navegador informa até 4 GB de memória ou até quatro processadores lógicos. Nos dois perfis econômicos, o menu mostra a superfície e o mergulho continua disponível no jogo e no tour.
 
 ## Recife de referência
 
