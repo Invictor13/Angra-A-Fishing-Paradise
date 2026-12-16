@@ -68,13 +68,26 @@ export function meadowDensity(x,z){
 export function bankDistance(x,z) {
   const dx=Math.abs(x-sandBank.x)-sandBank.halfWidth;
   const dz=Math.abs(z-sandBank.z)-sandBank.halfLength;
-  return Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz));
+  const core=Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz));
+  // An elongated sand tongue runs east from the bank toward the granite ledges.
+  const along=Math.min(1,Math.max(0,(x-15)/36));
+  const tongue=Math.hypot(x-(15+36*along),z-(54-22*along)-2*Math.sin(Math.PI*along))
+    -(12-6*along);
+  return Math.min(core,tongue);
 }
 
 export function bankCover(x,z) {
-  if (z<=32 || z>84 || Math.abs(x)>31) return 0;
+  if (z<=18 || z>84 || x< -31 || x>65) return 0;
   const d=bankDistance(x,z);
-  return smooth(32,35,z)*(1-smooth(2,6.5,d+smooth(2,5,d)*(noise(x/5,z/5,83)-.5)*2));
+  const shoreFade=1-smooth(19,30,x);
+  return smooth(24+8*shoreFade,27+8*shoreFade,z)*(1-smooth(2,6.5,d+smooth(2,5,d)*(noise(x/5,z/5,83)-.5)*2));
+}
+
+function bonfimLedges(x,z){
+  if(x<17 || x>60 || z<=-43 || z>=43)return 0;
+  const axis=39+6*Math.sin((z+13)*.046);
+  const edge=1-smooth(4,15,Math.abs(x-axis));
+  return edge*smooth(-43,-29,z)*(1-smooth(29,43,z))*(1-bankCover(x,z));
 }
 
 // Continuous habitat controls. Fade to the existing ocean in the last 8 metres.
@@ -85,7 +98,7 @@ export function bonfimHabitat(x,z,depth) {
   const sediment=bankCover(x,z);
   const reef=1-smooth(10,23,Math.hypot(x-44,z+15));
   const cliff=1-smooth(8,20,Math.hypot(x-10,z+24));
-  const rock=Math.max(reef,cliff,smooth(.4,.75,biomeValue(x,z)))*(1-sediment);
+  const rock=Math.max(bonfimLedges(x,z),Math.max(reef,cliff,smooth(.4,.75,biomeValue(x,z)))*(1-sediment));
   const current=noise(x/18,z/18,86);
   const light=Math.exp(-depth*.074);
   const fertility=(.45*noise(x/12,z/12,64)+.3*light+.25*current)*(1-sediment);
@@ -100,7 +113,10 @@ export function biomeValue(x,z) {
 
 // Overlap both sides of each biome threshold, retaining coherent patches.
 export function coastalMixture(x,z){
-  const v=biomeValue(x,z);
+  const native=biomeValue(x,z);
+  const ledges=bonfimLedges(x,z);
+  const reef=1-smooth(12,38,Math.hypot(x-44,z+15));
+  const v=native+(.66-.19*reef-native)*ledges;
   const sand=1-smooth(.28,.44,v);
   const granite=smooth(.51,.67,v);
   return {sand,reef:1-sand-granite,granite};
@@ -164,16 +180,43 @@ export function slopeCover(x,z){
 // Submerged shelves. Coordinates are in metres, relative to Bonfim.
 // Each has a sheltered lagoon, a sandy passage and an exposed reef rim.
 // Use world-space fields so a colony never depends on the loaded tile set.
+// Regional preferences reuse the species already supported by each substrate.
+const regions=[
+  {name:'Lajes Douradas', algae:'Alga_Sargaco', sand:'Fauna_Dourada', reef:'Fauna_Cobre', granite:'Fauna_Costal',
+    rock:'Rocha_Camada', shape:[1.24,.62,1.12], strike:-.64, coral:'Coral_Terraço'},
+  {name:'Agulhas Azuis', algae:'Alga_Laminaria', sand:'Fauna_Agulha', reef:'Fauna_Azul', granite:'Fauna_Azul',
+    rock:'Rocha_Dobra', shape:[.73,1.36,.76], strike:.93, coral:'Coral_Crista'},
+  {name:'Jardim Rubro', algae:'Alga_Carmesim', sand:'Fauna_Prata', reef:'Fauna_Listrada', granite:'Fauna_Listrada',
+    rock:'Rocha_Dobra', shape:[1.13,.86,1.05], strike:.28, coral:'Coral_Atol'},
+  {name:'Cristas de Cobre', algae:'Alga_Fita', sand:'Fauna_Dourada', reef:'Fauna_Cobre', granite:'Fauna_Listrada',
+    rock:'Rocha_Camada', shape:[1.35,1.08,.61], strike:.64, coral:'Coral_Crista'},
+  {name:'Terraços do Norte', algae:'Alga_Capim', sand:'Fauna_Prata', reef:'Fauna_Azul', granite:'Fauna_Costal',
+    rock:'Rocha_Camada', shape:[.88,.77,1.32], strike:-.28, coral:'Coral_Terraço'}
+];
 const shelves=[
-  [365,-125,165,90,.8,.6],
-  [-392,-121,153,78,.6,-.8],
-  [27,416,189,102,.96,-.28],
-  [-490,160,130,74,.8,-.6],
-  [102,-436,164,86,.96,.28]
+  // Centre, axes, rotation, signed bay position and drop in metres.
+  [365,-125,201,113,.8,.6,.24,5],
+  [-392,-121,163,96,.6,-.8,-.31,7],
+  [27,416,224,128,.96,-.28,.12,4],
+  [-490,160,139,91,.8,-.6,-.17,6],
+  [102,-436,196,108,.96,.28,.34,8]
 ];
 
+// Terrain, slope and habitat queries reuse the same metre grid.
+const shelfCache=new Array(128*128);
 export function outerShelf(x,z){
-  for(const [cx,cz,length,width,c,s] of shelves){
+  if(!Number.isInteger(x)||!Number.isInteger(z))return sampleShelf(x,z);
+  const index=(x&127)+128*(z&127);
+  const entry=shelfCache[index];
+  if(entry && entry.x===x && entry.z===z)return entry.value;
+  const value=sampleShelf(x,z);
+  shelfCache[index]={x,z,value};
+  return value;
+}
+
+function sampleShelf(x,z){
+  for(let index=0;index<shelves.length;index++){
+    const [cx,cz,length,width,c,s,bayOffset,drop]=shelves[index];
     const dx=x-cx,dz=z-cz;
     if(Math.abs(dx)>length+width || Math.abs(dz)>length+width)continue;
     const u=(dx*c+dz*s)/length;
@@ -181,11 +224,24 @@ export function outerShelf(x,z){
     const r=Math.hypot(u,v);
     if(r>=1)continue;
     const blend=1-smooth(.67,1,r);
-    const inlet=1-smooth(.065,.19,Math.abs(v+.12*Math.sin(8*u)));
+    // Widen the sandy run near the centre and taper it between the ledges.
+    const widening=.038*(1-smooth(.18,.68,Math.abs(u)));
+    const mainChannel=1-smooth(.07+widening,.19+widening,Math.abs(v+.12*Math.sin(8*u)));
+    // A side channel opens into a sheltered bowl cut through the rocky rim.
+    const across=v*Math.sign(bayOffset);
+    const bend=u-bayOffset+.055*Math.sin(12*across+bayOffset*7);
+    const branch=(1-smooth(.019,.07,Math.abs(bend)))*smooth(-.18,.04,across)
+      *(1-smooth(.54,.75,across));
+    const bay=1-smooth(.48,1,Math.hypot(bend/.20,(across-.47)/.25));
+    const clearing=1-smooth(.46,1,Math.hypot((u+bayOffset)/.086,(across+.47)/.105));
+    const inlet=Math.max(mainChannel,branch,bay,clearing);
     const rim=smooth(.36,.65,r)*(1-inlet);
     const grass=(1-rim)*(1-inlet)*smooth(-.21,.15,v);
-    const depth=4.9+3.8*rim+1.4*inlet+1.2*noise(x/26,z/26,262);
-    return {blend,inlet,rim,grass,depth};
+    const scarp=smooth(.56,.56+5/width,r+.036*Math.sin(14*u+bayOffset))
+      *smooth(-.32,.16,across)*(1-inlet);
+    const depth=4.9+3.8*rim+1.4*inlet+1.2*noise(x/26,z/26,262)
+      +drop*scarp+1.7*bay+1.2*branch;
+    return {blend,inlet,rim,grass,depth,region:regions[index]};
   }
   return null;
 }
@@ -227,12 +283,15 @@ function originalBed(x,z) {
   }
   // The reef is rooted directly in this continuous surface.
   const meadow=meadowCover(x,z);
-  if(!meadow && (z<=32 || z>=96 || Math.abs(x)>=32))return open;
+  const extension= x>19 ? bankCover(x,z)*smooth(20,32,x) : 0;
+  const ledges=bonfimLedges(x,z);
+  if(!extension && !ledges && !meadow && (z<=32 || z>=96 || Math.abs(x)>=32))return open;
   // Long offshore slope, short join on the beach side. Keep solid sites intact.
-  const bank=(1-smooth(20,32,Math.abs(x)))*smooth(32,38.5,z)*(1-smooth(73.5,96,z));
+  const bank=Math.max(extension,(1-smooth(20,32,Math.abs(x)))*smooth(32,38.5,z)*(1-smooth(73.5,96,z)));
   const sand=-4.08-.012*(z-56)+.12*Math.sin(.29*x+.19*z)
     +.048*Math.sin(x*1.41+z*.87+noise(x/6,z/6,82)*2);
-  const base=open+(sand-open)*bank;
+  const granite=open+ledges*(.63*Math.sin(x*.48+z*.10)+.4*Math.sin(z*.34));
+  const base=granite+(sand-granite)*bank;
   if(!meadow)return base;
   const shelf=-4.14+.16*Math.sin(x*.42+z*.28)+.07*Math.cos(z*.82-x*.38)+.24*(noise(x*.2,z*.2,317)-.5);
   return base+(shelf-base)*meadow*(1-bank);
@@ -332,7 +391,7 @@ function sampleFloor(x,z){
     const dx=x-site.x,dz=z-site.z;
     const blend=1-smooth(7,15.9,Math.max(Math.abs(dx),Math.abs(dz)));
     const shelf=site.y+.48*Math.sin(dx*.58+dz*.39)+.25*Math.cos(dz*.83)-.1*dz;
-    return h+.9*blend*(shelf-h);
+    return h+.9*blend*(1-bankCover(x,z))*(shelf-h);
   }
   if(!site?.solid)return h;
   const dx=x-site.x,dz=z-site.z;
@@ -422,7 +481,8 @@ export function oceanHabitat(x,z,depth,slope){
   }
   weights.gorge=canyon;
   if(canyon>weights[kind])kind='gorge';
-  return {blend,depth,slope,light,flow,shelter,weights,kind,biome:oceanBiomes[kind],form};
+  return {blend,depth,slope,light,flow,shelter,weights,kind,biome:oceanBiomes[kind],form,
+    region:mix>0?shelf.region:null};
 }
 
 export function offshoreSite(x,z) {
@@ -443,6 +503,7 @@ export function offshoreSite(x,z) {
     for(const key in weights)if(key!==kind && weights[key]>=.3 &&
       (!neighbour||weights[key]>weights[neighbour]))neighbour=key;
     if(neighbour)habitat+=' ↔ '+oceanBiomes[neighbour].name;
+    if(ecology.form?.shelf?.blend>.5)habitat+=' · '+ecology.region.name;
   }
   return {
     id: 'Oceano_'+Math.floor(x/chunkSize)+'_'+Math.floor(z/chunkSize),

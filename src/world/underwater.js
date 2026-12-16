@@ -61,6 +61,7 @@ const bankPigment = `
     +nearGrain*(.58*(grains-.5)+.36*(pores-.5)+.75*shell));
   diffuseColor.rgb=mix(diffuseColor.rgb,quartz,sandWeight);
   reefBump=mix(reefBump,.047*dune*ridgeFade+.0014*(grains+shell)*nearGrain,sandWeight);
+  reefBump+=.012*dryRipple*rippleFade;
   reefBump=mix(reefBump,.0009*photoGrain+.0006*grains,.25*beachClose*(1.-wetSand));
   vec2 toOct=qBed-octPose.xy;
   if(dot(toOct,toOct)<.49){
@@ -126,14 +127,19 @@ const groundPigment = `
     float beachClose=beachBand*(1.-smoothstep(2.,18.,distance(cameraPosition,waterWorld)));
     float photoGrain=clamp(.96+.36*(fineSandGrain-.5)+.26*(sPhotoA-.35),.78,1.24);
 
-    // Dual-scale sculpted dry-sand dunes & footprint hollows with warm cavity contrast (Photos 2 & 3)
+    // Broad asymmetric wind ripples over the photographed grain.
+    float ripplePhase=waterWorld.z*19.+waterWorld.x*3.2
+      +1.65*sin(waterWorld.x*1.9+waterWorld.z*.72)+2.8*mottling;
+    float rippleFade=tidalSmooth*(1.-smoothstep(.65,2.7,fwidth(ripplePhase)));
+    float dryRipple=sin(ripplePhase)-.24*cos(2.*ripplePhase+.48);
     float sandHeight=sandRelief.b*.64+sandDetail.b*.36;
     float hollowShade=mix(1.,.54+.58*(sandHeight*(.35+.65*sandHeight)),tidalSmooth);
+    hollowShade+=rippleFade*(.09*dryRipple+.055*smoothstep(.7,1.04,dryRipple));
 
     // Rich golden beach sand (Photo 2 & 4) -> smooth warm wet amber near waves (Photo 4)
     vec3 drySandCol=vec3(.84,.69,.46);
     vec3 dampSandCol=vec3(.73,.57,.37);
-    vec3 wetSandCol=vec3(.58,.42,.24);
+    vec3 wetSandCol=vec3(.46,.29,.145);
     vec3 baseBeach=mix(mix(drySandCol,dampSandCol,dampHalo*.60),wetSandCol,wetSand);
     float sparkle=smoothstep(.88,.99,fineSandGrain)*tidalSmooth*waterDay*beachClose*.18;
     vec3 finalBeach=baseBeach*photoGrain*hollowShade*(.95+.08*(fineSandGrain-.5))+vec3(.14,.11,.07)*sparkle;

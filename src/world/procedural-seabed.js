@@ -246,7 +246,7 @@ export class ProceduralSeabed {
         blendColor.g*=1-.09*turf-.18*stone;
         blendColor.b*=1-.33*turf-.08*stone;
       }
-      sediments.push(eco?eco.blend*Math.max(eco.form?.channel??0,eco.weights.sand+.49*eco.weights.meadow):0,
+      sediments.push(Math.max(bankCover(x,z),eco?eco.blend*Math.max(eco.form?.channel??0,eco.weights.sand+.49*eco.weights.meadow):0),
         eco?eco.blend*eco.weights.deep:0,eco?eco.blend*eco.weights.meadow:0);
       if(landmark?.kind==='kelp-gigante'){
         const dx=x-landmark.x,dz=z-landmark.z;
@@ -274,7 +274,7 @@ export class ProceduralSeabed {
     const patches=new Map();
     const roots=[];
     const colorAttr=terrain.getAttribute('color');
-    function plant(name,x,z,id,base=false,maturity=1) {
+    function plant(name,x,z,id,base=false,maturity=1,formation=null) {
       // A colony may straddle a tile. Only the tile containing the root emits it.
       if(x<baseX||x>=baseX+chunkSize||z<baseZ||z>=baseZ+chunkSize)return;
       const slopeWeight=Math.max(gorgeCover(x,z),slopeCover(x,z));
@@ -323,7 +323,7 @@ export class ProceduralSeabed {
         && Math.hypot(dx,dz)>.62*gridStep)return;
       if(base) roots.push({x,z,r:id>=1200 ? .66 : 1.13});
       if(!patches.has(name)) patches.set(name,[]);
-      patches.get(name).push([x,z,id,base,y,dx,dz,growth]);
+      patches.get(name).push([x,z,id,base,y,dx,dz,growth,formation]);
       const shade=base ? .43 : name.startsWith('Rocha') ? .62 : .84;
       for(let j=0;j<2;j++)for(let k=0;k<2;k++){
         // Boundary vertices belong to both tiles. Keep their common substrate.
@@ -357,6 +357,7 @@ export class ProceduralSeabed {
         if(kind==='sand'||kind==='gorge'||eco.form?.channel>.67)continue;
         const rand=n=>randomAt(sourceX,sourceZ,50000+patch*600+n);
         const grass=kind==='meadow',deep=kind==='deep',reef=kind==='reef';
+        const region=eco.region && !deep && rand(553)<eco.form.shelf.blend ? eco.region : null;
         // Food and shelter vary over several tiles, independently of the seed grid.
         const food=noise(px/37,pz/37,950);
         const ridge=eco.form?.crest??0;
@@ -365,7 +366,9 @@ export class ProceduralSeabed {
         if(!grass){
           const models=reef?gardens:ridge>.5?['Rocha_Camada']:['Rocha_Dobra','Rocha_Camada'];
           const relief=kind==='granite'?1+w.granite*(.03+.67*noise(px/8,pz/8,170)):1;
-          plant(models[Math.floor(rand(1)*models.length)],px,pz,900+patch,true,maturity*relief*(1+.25*ridge));
+          const formation=region && !reef ? region : null;
+          const model=region && rand(554)<.78 ? (reef?region.coral:region.rock) : models[Math.floor(rand(1)*models.length)];
+          plant(model,px,pz,900+patch,true,maturity*relief*(1+.25*ridge),formation);
         }
         const count=grass?Math.round(96+62*w.meadow):deep?2:Math.round(6+13*w.reef);
         const choices=grass?['Alga_Oceano']:deep?abyss:reef?biomes[1].models:wall;
@@ -389,6 +392,9 @@ export class ProceduralSeabed {
           let name=star?'Gorgonia_Bonfim':reef && i%6===1?'Coral_Esponja':
             pool[Math.floor(rand(3*i+4)*pool.length)];
           if(grass && i%14===0 && fringe<w.reef+w.granite)name='Alga_Sargaco';
+          if(region && depth<14 && (name.startsWith('Alga_') && !grass || i%(grass?12:6)===1)){
+            name=region.algae;
+          }
           plant(name,u,v,4000+patch*180+i,false,maturity);
         }
         continue;
@@ -465,8 +471,9 @@ export class ProceduralSeabed {
       if(!template) continue;
       const batch=new InstancedMesh(template.geometry,template.material,placements.length);
       batch.name=name;
-      placements.forEach(([x,z,i,base,ground,dx,dz,growth],index)=>{
-        const angle=randomAt(cx,cz,13+i*6)*Math.PI*2;
+      placements.forEach(([x,z,i,base,ground,dx,dz,growth,formation],index)=>{
+        const turn=randomAt(cx,cz,13+i*6);
+        const angle=formation ? formation.strike+(turn-.5)*.65 : turn*Math.PI*2;
         const algae=name.startsWith('Alga_');
         const colony=base && gardens.includes(name);
         const variation=randomAt(cx,cz,14+i*6);
@@ -487,10 +494,11 @@ export class ProceduralSeabed {
           this.transform.rotateY(angle);
           top+=Math.sqrt(1-this.normal.y*this.normal.y)*template.geometry.boundingSphere.radius;
         } else this.transform.rotation.set(0,angle,0);
-        const size=Math.min(scale,(-ground-.34)/top);
+        const size=Math.min(scale,(-ground-.34)/(top*(formation?Math.max(...formation.shape):1)));
         this.transform.position.set(x-baseX,ground-(base ? .068*size : .042),z-baseZ);
         const height = name==='Alga_Laminaria' ? Math.min(size*1.16,-ground*.72/template.geometry.boundingBox.max.y) : size;
         if(name==='Alga_Oceano')this.transform.scale.set(1.08*growth,(.78+.54*variation)*growth,1.08*growth);
+        else if(formation)this.transform.scale.fromArray(formation.shape).multiplyScalar(size);
         else this.transform.scale.set(size,height,size);
         this.transform.updateMatrix();
         if(base)this.relief.add(group,this.templates.get(name+'_LOD'),this.transform);

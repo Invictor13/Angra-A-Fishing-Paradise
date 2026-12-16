@@ -4,7 +4,7 @@ import { WorldCollision } from '../src/world/collision.js';
 import { Mesh,Scene,PerspectiveCamera,Matrix4,Vector3,Frustum } from 'three';
 import { Underwater } from '../src/world/underwater.js';
 import { ProceduralSeabed } from '../src/world/procedural-seabed.js';
-import { bedHeight,biomeAt,bankDistance,bankCover,bonfimBounds } from '../src/world/seabed-field.js';
+import { bedHeight,biomeAt,bankCover,bonfimBounds,coastalMixture } from '../src/world/seabed-field.js';
 import assert from 'node:assert/strict';
 import { DiveHabitats } from '../src/world/dive-habitats.js';
 import { ReefGarden } from '../src/world/reef-garden.js';
@@ -262,6 +262,12 @@ async function test(){
     return [...seen].sort();
   }
   const a=point(13,48);
+  for(const [x,z] of [[28,48],[42,40],[51,32]]){
+    assert.equal(bankCover(x,z),1);
+    assert(bedHeight(x,z)>-5,'sand route interrupted by a drop');
+  }
+  assert(coastalMixture(48,21).granite>.8);
+  assert(coastalMixture(43,0).reef>.8);
   assert.equal(bonfimBounds.maxX-bonfimBounds.minX,150);
   assert.equal(bonfimBounds.maxZ-bonfimBounds.minZ,150);
   for(let x=-20;x<=20;x++)for(let z=38.5;z<=73.5;z++){
@@ -273,7 +279,7 @@ async function test(){
     const m=mesh.userData.original?.matrices;
     if(!m)continue;
     for(let i=12;i<m.length;i+=16)
-      assert(bankDistance(chunk.position.x+m[i],chunk.position.z+m[i+2])>2);
+      assert(bankCover(chunk.position.x+m[i],chunk.position.z+m[i+2])<1);
   }
   assert(bed.wildlife.previous.has('bonfim'));
   for(const pair of [[1,60],[80,99],[172,-300],[42,-15],[-50,-33],[238,48],[998,991],[4,-33]])point(...pair);

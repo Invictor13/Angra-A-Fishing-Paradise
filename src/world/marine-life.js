@@ -94,15 +94,19 @@ export class MarineLife {
         const bottom = bedHeight(px,pz);
         const eco=oceanHabitat(px,pz,-bottom);
         const habitat=eco && randomAt(x,z,81)<eco.blend?eco:null;
-        const biome=habitat?oceanBiomes[habitatAtRoll(habitat,randomAt(x,z,82))]:biomeAt(px,pz);
+        const kind=habitat && habitatAtRoll(habitat,randomAt(x,z,82));
+        const biome=habitat?oceanBiomes[kind]:biomeAt(px,pz);
         const variant = Math.floor(randomAt(x,z,93) * biome.fauna.length);
+        const preferred=habitat?.region?.[kind];
+        const model=preferred && randomAt(x,z,185)<.58*habitat.form.shelf.blend
+          ? preferred : biome.fauna[variant];
         const phase = randomAt(x,z,94) * Math.PI * 2;
         // A stable foraging patch shared with the unloaded fishing simulation.
         const w=habitat?.weights;
         const food=w?Math.min(1,1.3*w.meadow+1.15*w.reef+.41*w.granite+.15*w.sand):
           (bottom< -18 ? 0 : biome===biomes[1]?.85:biome===biomes[0]?.18:.51);
         schools.push({ x: px, z: pz, bottom,food,y: Math.min(-.61, bottom + .85 + 1.75 * randomAt(x,z,95)),
-          count: (habitat?schoolDensity(habitat.weights):13) + Math.floor(randomAt(x,z,96) * (habitat?6:11)), model: biome.fauna[variant], phase });
+          count: (habitat?schoolDensity(habitat.weights):13) + Math.floor(randomAt(x,z,96) * (habitat?6:11)), model, phase });
         // Open-water schools bridge the sunlit surface and the canyon floor.
         for(let layer=1;layer*17 < -bottom-5;layer++) {
           const channel=120+layer*3;

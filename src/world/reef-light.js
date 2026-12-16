@@ -124,7 +124,7 @@ export const reefNormal = `
   vec3 grad=sign(determinantReef)*(dh.x*rx+dh.y*ry)/max(1e-8,abs(determinantReef));
   float reliefWeight=inReef;
   #ifdef REEF_SAND
-    reliefWeight=max(reliefWeight,beachClose);
+    reliefWeight=max(reliefWeight,max(beachClose,rippleFade));
   #endif
   normal=normalize(normal-reliefWeight*grad/(1.+length(grad)));
   #if defined(REEF_SAND) && !defined(OCEAN_BED)
