@@ -15,6 +15,7 @@ import { Dive } from './player/dive.js';
 import { Player } from './player/player.js';
 import { loadPlayerBody } from './player/body.js';
 import { createHud } from './ui/hud.js';
+import { TouchControls } from './ui/touch-controls.js';
 import { loadBonfim } from './world/bonfim.js';
 import { limestoneColonies, ShoreWetness } from './world/bonfim-shore.js';
 import { dressChapel, loadChapelPhotos } from './world/chapel-pbr.js';
@@ -123,6 +124,8 @@ async function start() {
   hud.onActions({
     onMap: () => openModal(() => journal.showChart(camera)),
     onBackpack: () => openModal(() => journal.showBackpack(camera)),
+    onJournal: () => openModal(() => journal.show(camera)),
+    onPause: () => pause(),
     onSlot: slot => {
       if (mode !== 'play' || fishing.session.controlsRod) return;
       hud.select(slot);
@@ -160,6 +163,13 @@ async function start() {
     hud.playing(false);
   }
 
+  let touchControls;
+  const applyTouchMode = on => {
+    hud.setTouch(on);
+    fishing.touch = on;
+    touchControls?.setEnabled(on);
+  };
+
   const input = new Input(canvas, pause, () => {
     player.reset();
     dive.reset();
@@ -170,7 +180,9 @@ async function start() {
     anchorNoticeFor = 0;
     offeredInteraction = null;
     elapsed = 0;
-  });
+  }, applyTouchMode);
+  touchControls = new TouchControls(input);
+  applyTouchMode(input.touchUi);
   for (const [panel, closeKey] of [
     [journal.panel, 'KeyJ'],
     [journal.backpackPanel, 'KeyB'],
@@ -386,8 +398,18 @@ async function start() {
           bagCount: journal.keptCount(),
           hour: weather.hour,
         });
+      touchControls.sync({
+        mode,
+        interaction: visibleInteraction,
+        player,
+        boat,
+        dive,
+        fishing,
+        slot: hud.selectedSlot,
+      });
     } else {
       boat.pose(dt);
+      touchControls.sync({ mode });
     }
 
     if(mode==='play')tracks.update(dt,player,ocean);

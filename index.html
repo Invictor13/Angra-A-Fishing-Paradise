@@ -2,7 +2,7 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>Angra-A Fishing Paradise — Bonfim</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="./styles/game.css">
@@ -243,10 +243,18 @@
       </p>
 
       <section id="hud" hidden aria-label="Interface do jogo">
-        <header class="site-mark">
+        <button type="button" id="hud-journal-btn" class="site-mark" aria-label="Abrir caderno de bordo (J)" title="Caderno de bordo (J)">
           <span>Bonfim</span>
           <small>Angra dos Reis · J · Caderno</small>
-        </header>
+        </button>
+        <button type="button" id="hud-pause-btn" class="hud-pause-btn" aria-label="Menu e pausa" title="Pausa">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="4" y1="12" x2="20" y2="12"/>
+            <line x1="4" y1="17" x2="20" y2="17"/>
+          </svg>
+          <span>Menu</span>
+        </button>
         <div id="photo-note" role="status" hidden></div>
 
         <div id="camera-overlay" class="camera-overlay" hidden aria-hidden="true">
@@ -329,6 +337,43 @@
           <kbd>B</kbd>
           <em id="bag-count" class="corner-badge" hidden></em>
         </button>
+
+        <div id="touch-controls" class="touch-controls" hidden aria-label="Controles na tela">
+          <div id="touch-move-zone" class="touch-move-zone" aria-label="Analógico de movimento">
+            <div id="touch-joystick" class="touch-joystick" aria-hidden="true">
+              <div id="touch-stick" class="touch-stick"></div>
+            </div>
+          </div>
+          <div id="touch-actions" class="touch-actions">
+            <button type="button" id="touch-interact" class="touch-btn touch-btn-accent" hidden>
+              <span id="touch-interact-text">Interagir</span>
+            </button>
+            <button type="button" id="touch-fish-primary" class="touch-btn touch-btn-primary" hidden>
+              <span id="touch-fish-text">Arremessar</span>
+            </button>
+            <button type="button" id="touch-fish-cancel" class="touch-btn touch-btn-subtle" hidden>
+              <span>Cancelar</span>
+            </button>
+            <button type="button" id="touch-photo" class="touch-btn touch-btn-shutter" hidden aria-label="Fotografar">
+              <span>Foto</span>
+            </button>
+            <button type="button" id="touch-boat-anchor" class="touch-btn" hidden>
+              <span id="touch-boat-anchor-text">Âncora</span>
+            </button>
+            <button type="button" id="touch-boat-exit" class="touch-btn touch-btn-subtle" hidden>
+              <span>Sair</span>
+            </button>
+            <button type="button" id="touch-lamp" class="touch-btn" hidden>
+              <span>Lanterna</span>
+            </button>
+            <button type="button" id="touch-dive" class="touch-btn" hidden>
+              <span id="touch-dive-text">Mergulhar</span>
+            </button>
+            <button type="button" id="touch-jump" class="touch-btn" hidden>
+              <span id="touch-jump-text">Pular</span>
+            </button>
+          </div>
+        </div>
       </section>
     </main>
   </body>

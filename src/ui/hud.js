@@ -55,6 +55,9 @@ export function createHud() {
   const mapBtn = el('hud-map-btn');
   const bagBtn = el('hud-bag-btn');
   const bagCount = el('bag-count');
+  const journalBtn = el('hud-journal-btn');
+  const journalSub = journalBtn?.querySelector('small');
+  const pauseBtn = el('hud-pause-btn');
 
   const slots = Array.from({ length: 9 }, (_, index) => {
     const slot = document.createElement('li');
@@ -93,13 +96,25 @@ export function createHud() {
 
   let selectedSlot = 0;
   let flashTimer = null;
+  let touchUi = false;
   return {
     get selectedSlot() {
       return selectedSlot;
     },
-    onActions({ onMap, onBackpack, onSlot }) {
+    setTouch(on) {
+      touchUi = Boolean(on);
+      if (typeof document !== 'undefined') {
+        document.body.classList.toggle('touch-ui', touchUi);
+      }
+      if (journalSub) {
+        journalSub.textContent = touchUi ? 'Angra dos Reis · Caderno' : 'Angra dos Reis · J · Caderno';
+      }
+    },
+    onActions({ onMap, onBackpack, onSlot, onJournal, onPause }) {
       mapBtn?.addEventListener('click', e => { e.stopPropagation(); onMap?.(); });
       bagBtn?.addEventListener('click', e => { e.stopPropagation(); onBackpack?.(); });
+      journalBtn?.addEventListener('click', e => { e.stopPropagation(); onJournal?.(); });
+      pauseBtn?.addEventListener('click', e => { e.stopPropagation(); onPause?.(); });
       slots.forEach((slot, index) => {
         slot.addEventListener('click', e => { e.stopPropagation(); onSlot?.(index + 1); });
       });
@@ -164,13 +179,18 @@ export function createHud() {
         fishingControls.dataset.state = bite ? 'bite' : session.state;
         el('fish-action').textContent = freeLure ? (session.reeling ? 'Recolhendo a isca' : 'Isca na água') : bite ? 'Fisgar' : fight ? session.fish.name :
           session.state === 'casting' ? 'Arremesso' : session.nearSchool ? 'Cardume' : session.rig.bait.name;
-        el('fish-key').textContent = fight ? (session.direction > 0 ? 'Mouse ←' : 'Mouse →') : bite ? 'Clique esq.' : 'Segure clique esq.';
+        el('fish-key').textContent = fight
+          ? (session.direction > 0 ? (touchUi ? 'Arraste ←' : 'Mouse ←') : (touchUi ? 'Arraste →' : 'Mouse →'))
+          : bite ? (touchUi ? 'Fisgar!' : 'Clique esq.') : (touchUi ? 'Segure Recolher' : 'Segure clique esq.');
         el('fish-distance').textContent = session.distance.toFixed(1)+' m';
         el('fish-fight').hidden = !fight;
         if (fight) {
           fishingControls.style.setProperty('--pull', (pull*100)+'%');
           stamina.value = session.stamina;
-          el('lift').textContent = pull>.79 ? 'Mouse ↓ · Solte' : pull<.27 ? 'Mouse ↑' : 'Segure clique esq.';
+          el('lift').textContent = pull>.79
+            ? (touchUi ? 'Arraste ↓ · Solte' : 'Mouse ↓ · Solte')
+            : pull<.27 ? (touchUi ? 'Arraste ↑' : 'Mouse ↑')
+              : (touchUi ? 'Segure Recolher' : 'Segure clique esq.');
         }
       }
       feedback.hidden = !text && pull === null;
@@ -197,7 +217,7 @@ export function createHud() {
         if (kept > 0 && bagCount.textContent !== String(kept)) bagCount.textContent = String(kept);
       }
 
-      const showDiveHint = Boolean(!active && player?.swimming && !boat?.aboard && !dive?.submerged);
+      const showDiveHint = Boolean(!touchUi && !active && player?.swimming && !boat?.aboard && !dive?.submerged);
       if (diveHint) diveHint.hidden = !showDiveHint;
 
       const hasTarget = Boolean(chart?.target);
@@ -219,7 +239,7 @@ export function createHud() {
             compassHud.dataset.guided = 'idle';
             compassNeedle.style.transform = `rotate(${-heading}rad)`;
             compassTitle.textContent = 'Bússola';
-            compassDist.textContent = 'Marque um destino no Mapa (M)';
+            compassDist.textContent = touchUi ? 'Marque um destino no Mapa' : 'Marque um destino no Mapa (M)';
           }
         }
       }

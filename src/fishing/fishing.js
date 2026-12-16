@@ -22,6 +22,7 @@ export class Fishing {
     this.session = new FishingSession();
     this.platform = null;
     this.selected = false;
+    this.touch = false;
     this.noticeFor = 0;
     this.notice = '';
     this.castRay = new Ray();
@@ -104,7 +105,7 @@ export class Fishing {
       }),this.schoolNear,look);
     }
     else if (this.selected && (input.pressed || input.castKey)) {
-      this.notice = this.boat.aboard ? 'Ancore com G para pescar' : 'Saia da água para arremessar';
+      this.notice = this.boat.aboard ? (this.touch ? 'Use Âncora para pescar' : 'Ancore com G para pescar') : 'Saia da água para arremessar';
       this.noticeFor = 2.4;
     }
 
@@ -116,16 +117,24 @@ export class Fishing {
     if (this.noticeFor > 0) return this.notice;
     if (!this.platform) return '';
     const { state, elapsed, nearSchool, tension, fish, direction, waitForBite } = this.session;
-    if (state === 'bite') return 'Fisgue agora · Clique esquerdo';
+    if (state === 'bite') return this.touch ? 'Fisgue agora · Toque em Fisgar!' : 'Fisgue agora · Clique esquerdo';
     if (state === 'hooked') {
       const counter = direction > 0 ? 'esquerda' : 'direita';
-      if (tension >= .79) return `Tensão alta · Solte o recolhimento e abaixe a vara com o mouse · Mova para a ${counter}`;
-      if (tension <= .23) return `Linha frouxa · Levante a vara com o mouse · Mova para a ${counter}`;
-      return `${fish.name} puxando para a ${direction > 0 ? 'direita' : 'esquerda'} · ${counter} para compensar · Segure o clique esquerdo para recolher`;
+      if (tension >= .79) return this.touch
+        ? `Tensão alta · Solte Recolher e arraste ↓ · ${counter}`
+        : `Tensão alta · Solte o recolhimento e abaixe a vara com o mouse · Mova para a ${counter}`;
+      if (tension <= .23) return this.touch
+        ? `Linha frouxa · Arraste ↑ · ${counter}`
+        : `Linha frouxa · Levante a vara com o mouse · Mova para a ${counter}`;
+      return this.touch
+        ? `${fish.name} puxando · Arraste para a ${counter} e segure Recolher`
+        : `${fish.name} puxando para a ${direction > 0 ? 'direita' : 'esquerda'} · ${counter} para compensar · Segure o clique esquerdo para recolher`;
     }
     if (state === 'waiting' && nearSchool && elapsed < 2.1) return 'Cardume perto da boia';
-    if (state === 'waiting' && elapsed < 3 && !this.session.lureAction) return 'Mova o mouse com pausas para animar a isca';
-    if (state === 'ready' && pitch < -0.14) return 'F · Arremessar   J · Equipar';
+    if (state === 'waiting' && elapsed < 3 && !this.session.lureAction) {
+      return this.touch ? 'Arraste a tela com pausas para animar a isca' : 'Mova o mouse com pausas para animar a isca';
+    }
+    if (state === 'ready' && pitch < -0.14) return this.touch ? 'Toque em Arremessar para lançar' : 'F · Arremessar   J · Equipar';
     if (elapsed > 2.4) return '';
     if (state === 'landed') return `${fish.rarity ? fish.rarity+' · ' : ''}${fish.name} · ${fish.kilograms.toFixed(2).replace('.', ',')} kg · ${fish.cm} cm`;
     return results[state] ?? '';

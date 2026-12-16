@@ -4,17 +4,32 @@ const bindings = new Set([
   'Space', 'ShiftLeft', 'ShiftRight', 'KeyC', 'KeyR', 'Escape', 'KeyE', 'KeyF', 'KeyG', 'KeyX', 'KeyJ', 'KeyB', 'KeyM', 'KeyL', 'KeyP', ...slots,
 ]);
 
+const clampUnit = value => Math.max(-1, Math.min(1, value));
+
 export class Input {
-  constructor(canvas, onPause, onReset) {
+  constructor(canvas, onPause, onReset, onTouchDetect = null) {
     this.canvas = canvas;
+    this.onTouchDetect = onTouchDetect;
     this.keys = new Set();
     this.pressed = new Set();
+    this.touchHeld = new Set();
+    this.touchMove = { forward: 0, strafe: 0, sprint: false };
     this.active = false;
     this.mouseX = 0;
     this.mouseY = 0;
     this.dragging = false;
     this.mouseHeld = false;
     this.hadLock = false;
+    this.lookTouch = null;
+    this.touchUi = typeof window !== 'undefined' && (
+      window.matchMedia?.('(pointer: coarse)')?.matches || (navigator?.maxTouchPoints ?? 0) > 0
+    );
+
+    const markTouch = () => {
+      if (this.touchUi) return;
+      this.touchUi = true;
+      this.onTouchDetect?.(true);
+    };
 
     window.addEventListener('keydown', event => {
       if (!this.active || !bindings.has(event.code)) return;
@@ -32,7 +47,14 @@ export class Input {
       if (this.active) event.preventDefault();
     });
     canvas.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch') markTouch();
       if (!this.active) return;
+      if (event.pointerType !== 'mouse') {
+        if (this.lookTouch) return;
+        event.preventDefault();
+        this.lookTouch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        return;
+      }
       if (event.button === 2) {
         this.pressed.add('Secondary');
         return;
@@ -43,11 +65,26 @@ export class Input {
       this.pressed.add('Primary');
       this.capture();
     });
-    window.addEventListener('pointerup', event => {
-      if (event.button !== 0) return;
-      this.dragging = false;
-      this.mouseHeld = false;
+    window.addEventListener('pointermove', event => {
+      if (!this.active || !this.lookTouch || event.pointerId !== this.lookTouch.id) return;
+      const dx = event.clientX - this.lookTouch.x;
+      const dy = event.clientY - this.lookTouch.y;
+      this.lookTouch.x = event.clientX;
+      this.lookTouch.y = event.clientY;
+      this.mouseX += dx * 1.45;
+      this.mouseY += dy * 1.45;
     });
+    const endPointer = event => {
+      if (this.lookTouch && event.pointerId === this.lookTouch.id) {
+        this.lookTouch = null;
+      }
+      if (event.pointerType === 'mouse' && event.button === 0) {
+        this.dragging = false;
+        this.mouseHeld = false;
+      }
+    };
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
     document.addEventListener('mousemove', event => {
       if (!this.active || (document.pointerLockElement !== canvas && !this.dragging)) return;
       this.mouseX += event.movementX;
@@ -60,8 +97,29 @@ export class Input {
     });
   }
 
+  setTouchMove(strafe, forward, sprint = false) {
+    this.touchMove.strafe = clampUnit(strafe);
+    this.touchMove.forward = clampUnit(forward);
+    this.touchMove.sprint = Boolean(sprint);
+  }
+
+  pressTouch(code) {
+    if (!this.active) return;
+    this.pressed.add(code);
+  }
+
+  setTouchHold(code, down) {
+    if (!this.active && down) return;
+    if (down) {
+      this.touchHeld.add(code);
+      this.pressed.add(code);
+    } else {
+      this.touchHeld.delete(code);
+    }
+  }
+
   capture() {
-    if (document.pointerLockElement === this.canvas) return;
+    if (this.touchUi || document.pointerLockElement === this.canvas) return;
     this.canvas.focus({ preventScroll: true });
     // Dragging and the arrow keys also work when a browser denies Pointer Lock.
     try {
@@ -80,10 +138,15 @@ export class Input {
   clear() {
     this.keys.clear();
     this.pressed.clear();
+    this.touchHeld.clear();
+    this.touchMove.forward = 0;
+    this.touchMove.strafe = 0;
+    this.touchMove.sprint = false;
     this.mouseX = 0;
     this.mouseY = 0;
     this.dragging = false;
     this.mouseHeld = false;
+    this.lookTouch = null;
   }
 
   commands() {
@@ -102,7 +165,7 @@ export class Input {
         cancel: this.pressed.has('Secondary'),
         castKey: this.pressed.has('KeyF'),
         pressed: this.pressed.has('Primary'),
-        held: this.mouseHeld,
+        held: this.mouseHeld || this.touchHeld.has('Primary'),
       },
     };
     this.pressed.clear();
@@ -111,12 +174,13 @@ export class Input {
 
   movement() {
     const key = code => Number(this.keys.has(code));
+    const held = code => this.keys.has(code) || this.touchHeld.has(code);
     return {
-      forward: key('KeyW') - key('KeyS'),
-      strafe: key('KeyD') - key('KeyA'),
-      vertical: key('Space') - key('KeyC'),
-      brake: this.keys.has('Space'),
-      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'),
+      forward: clampUnit((key('KeyW') - key('KeyS')) + this.touchMove.forward),
+      strafe: clampUnit((key('KeyD') - key('KeyA')) + this.touchMove.strafe),
+      vertical: (held('Space') ? 1 : 0) - (held('KeyC') ? 1 : 0),
+      brake: held('Space'),
+      sprint: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchMove.sprint,
     };
   }
 
