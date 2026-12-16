@@ -502,6 +502,7 @@ export const tourStations = [
     ['maresia','Linha da maresia',15.2,'Ventania',[-6,1.18,26.5],[-4,.72,21]],
     ['base','Muro da praia',9.4,'Brisa',[10,1.55,3],[4,1.52,2.8]],
     ['escada','Escada da praia',9.5,'Brisa',[7.4,1.32,-5.1],[4.4,1,-5.5]],
+    ['amendoeira','Copa da amendoeira',9.5,'Brisa',[1.8,3.4,-5.9],[-3.36,5.65,-7.74]],
   ].map(([id,title,hour,climate,eye,target])=>({
     id:'bonfim-'+id,name:'Bonfim · '+title,kind:'Igrejinha',hour,climate,sea:-1,water:.8,ms:20000,
     pose(cam){cam.position.set(...eye);cam.lookAt(...target);}

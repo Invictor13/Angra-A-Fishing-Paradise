@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {MeshStandardMaterial,Raycaster,Vector3} from 'three';
+import {Box3,Group,Matrix4,MeshStandardMaterial,Raycaster,Vector3} from 'three';
+import {buildChapelAlmond} from '../src/world/bonfim-pbr.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {sculptShore,limestoneColonies,ShoreWetness} from '../src/world/bonfim-shore.js';
 import {IslandCollision} from '../src/world/collision.js';
@@ -13,6 +14,29 @@ async function test(){
   const model=(await loader.parseAsync(island.buffer,'')).scene;
   model.scale.setScalar(islandScale);
   model.updateMatrixWorld(true);
+  const roof=new Box3();
+  model.traverse(m=>{
+    if(m.isMesh && m.name.startsWith('Nave_') && m.material.name.startsWith('Telha |'))roof.expandByObject(m,true);
+  });
+  assert(!roof.isEmpty());
+  for(const random of [()=>.5,()=>.99999]){
+    const tree=new Group();
+    buildChapelAlmond(tree,[],new Raycaster(),new MeshStandardMaterial(),null,random);
+    tree.updateMatrixWorld(true);
+    assert.equal(tree.children.length,2);
+    for(const part of tree.children){
+      const bounds=new Box3(),matrix=new Matrix4(),point=new Vector3();
+      const vertices=part.geometry.attributes.position;
+      for(let i=0;i<(part.isInstancedMesh?part.count:1);i++){
+        if(part.isInstancedMesh)part.getMatrixAt(i,matrix);
+        matrix.premultiply(part.matrixWorld);
+        for(let j=0;j<vertices.count;j++)bounds.expandByPoint(point.fromBufferAttribute(vertices,j).applyMatrix4(matrix));
+      }
+      const clearance=roof.min.z-bounds.max.z;
+      console.log(part.name,clearance);
+      assert(clearance>.24,part.name+' clearance '+clearance);
+    }
+  }
   const rock=sculptShore(model);
   assert(rock);
   const {position,normal}=rock.geometry.attributes;

@@ -214,17 +214,29 @@ export function bonfimPigment(kind) {
       float bonfimBump = 0.0;
       float gfMacro = bfFbm2(waterWorld.xz * 0.26);
       float gfMed = bfFbm2(waterWorld.xz * 1.35 + 4.2);
-      float gfBlade = bfNoise2(waterWorld.xz * 22.0);
-      vec3 lush = mix(vec3(0.165, 0.285, 0.075), vec3(0.34, 0.46, 0.125), gfMacro * 0.65 + gfMed * 0.35);
-      lush *= 0.82 + 0.34 * gfBlade;
+      // Include elevation so fine detail follows the steep banks.
+      vec2 gfUV = waterWorld.xz + vec2(-.52,.31)*waterWorld.y;
+      float gfClump = bfNoise2(gfUV*8.7 + gfMed*2.0);
+      float gfBlade = bfNoise2(gfUV * 27.0);
+      float gfNear = 1.0-smoothstep(.009,.038,length(fwidth(gfUV)));
+      float gfFibre = bfNoise2(vec2(gfUV.x+gfUV.y*.58,gfUV.y-gfUV.x*.58)*vec2(115.,32.)+gfClump*3.);
+      gfFibre = mix(.5,gfFibre,gfNear);
+      float gfDry = smoothstep(.36,.72,.34*gfMacro+.38*gfMed+.28*gfClump);
+      vec3 lush = mix(vec3(.064,.14,.033),vec3(.25,.296,.076),gfDry);
+      lush *= .47+.36*gfBlade+.28*gfClump+.42*gfFibre;
       vec2 porchD = (waterWorld.xz - vec2(-0.6, 6.2)) / vec2(2.6, 3.2);
       float porchDist = length(porchD) + (gfMed - 0.5) * 0.34;
       float wornPatch = 1.0 - smoothstep(0.62, 1.18, porchDist);
       vec3 wornSoil = mix(vec3(0.42, 0.31, 0.19), vec3(0.56, 0.43, 0.27), gfBlade * 0.7 + gfMed * 0.3);
       diffuseColor.rgb = mix(lush, wornSoil, wornPatch * 0.88);
-      diffuseColor.rgb=mix(vec3(.116,.093,.062)*(.6+.65*gfBlade),diffuseColor.rgb,
-          smoothstep(.18,.63,waterWorldNormal.y));
-      bonfimBump = 0.004 * gfBlade;
+      float gfSlope = smoothstep(.14,.65,waterWorldNormal.y);
+      float gfEdge = waterWorld.y+.46*(gfClump-.5)+.21*(gfBlade-.5)+.32*(gfMed-.5);
+      float gfCover = smoothstep(.38,1.04,gfEdge);
+      vec3 gfSand = mix(vec3(.24,.182,.105),vec3(.63,.54,.37),1.-smoothstep(.22,.73,gfEdge));
+      vec3 gfBank = mix(gfSand,vec3(.122,.107,.079),smoothstep(.52,1.15,gfEdge));
+      gfBank *= .56+.52*gfBlade+.34*gfFibre;
+      diffuseColor.rgb=mix(gfBank,diffuseColor.rgb,gfSlope*gfCover);
+      bonfimBump = .006*gfBlade+.009*gfClump+.002*gfFibre;
     `;
   }
   if (kind === 'tuft') {
@@ -281,16 +293,17 @@ export function bonfimPigment(kind) {
   }
   if (kind === 'bark') {
     return `
-      float bonfimBump = 0.0;
       float bVar = bfNoise2(waterWorld.xz * 3.1 + waterWorld.y * 2.4);
-      diffuseColor.rgb *= 0.88 + 0.24 * bVar;
+      float bonfimBump = .021*diffuseColor.g+.004*bVar;
+      float lichen = smoothstep(.61,.82,bVar+.17*bfNoise2(waterWorld.xz*32.+waterWorld.y*23.));
+      diffuseColor.rgb = mix(diffuseColor.rgb*(.87+.34*bVar),vec3(.24,.248,.162),.43*lichen);
     `;
   }
   if (kind === 'foliage') {
     return `
       float bonfimBump = 0.0;
       float fVar = bfNoise2(waterWorld.xz * 2.4 + waterWorld.y * 1.9);
-      diffuseColor.rgb *= 0.96 + 0.22 * fVar;
+      diffuseColor.rgb *= mix(vec3(.70,.72,.84),vec3(1.14,1.02,.91),fVar);
     `;
   }
   return '';
@@ -325,7 +338,7 @@ export function bonfimRoughness(kind) {
  * @returns {string}
  */
 export function bonfimNormal(kind) {
-  if (!kind || kind === 'foliage' || kind === 'bark' || kind === 'tuft') return '';
+  if (!kind || kind === 'foliage' || kind === 'tuft') return '';
   return `
     ${kind==='shore'?`
       vec3 weights=pow(abs(axisN),vec3(4.));
@@ -364,8 +377,8 @@ function drawAlmondLeaf(ctx, x, y, len, wid, angle, hueShift) {
   ctx.translate(x, y);
   ctx.rotate(angle);
   const grad = ctx.createLinearGradient(0, 0, 0, -len);
-  const g1 = Math.round(136 + hueShift * 28);
-  const g2 = Math.round(182 + hueShift * 28);
+  const g1 = Math.round(105 + hueShift * 28);
+  const g2 = Math.round(161 + hueShift * 28);
   grad.addColorStop(0, `rgb(${Math.round(74 + hueShift * 18)},${g1},${Math.round(36 + hueShift * 10)})`);
   grad.addColorStop(1, `rgb(${Math.round(118 + hueShift * 22)},${g2},${Math.round(54 + hueShift * 12)})`);
   ctx.fillStyle = grad;
@@ -377,6 +390,21 @@ function drawAlmondLeaf(ctx, x, y, len, wid, angle, hueShift) {
   ctx.bezierCurveTo(wid * 0.98, -len * 0.56, wid * 0.42, -len * 0.25, 0, 0);
   ctx.closePath();
   ctx.fill();
+  ctx.clip();
+  const fold = ctx.createLinearGradient(-wid*.68,0,wid*.68,0);
+  fold.addColorStop(0,'rgba(33,42,18,.24)');
+  fold.addColorStop(.48,'rgba(236,244,163,.14)');
+  fold.addColorStop(.51,'rgba(14,41,20,.24)');
+  fold.addColorStop(1,'rgba(221,201,122,.13)');
+  ctx.fillStyle = fold;
+  ctx.fillRect(-wid,-len,wid*2,len);
+  const speck = makeRng(Math.round(len*113+angle*791));
+  for(let i=0;i<65;i++){
+    ctx.fillStyle = i%4 ? 'rgba(37,53,17,.13)' : 'rgba(224,186,85,.28)';
+    ctx.beginPath();
+    ctx.arc((speck()-.5)*wid*1.4,-speck()*len,.3+speck()*wid*.033,0,Math.PI*2);
+    ctx.fill();
+  }
 
   // Midrib and lateral feather veins
   ctx.strokeStyle = 'rgba(202, 224, 118, 0.65)';
@@ -415,7 +443,22 @@ function createAlmondLeafTexture() {
     [256, 336, 155, 56, -2.02, -0.2],
     [256, 336, 158, 56, 2.04, -0.15],
   ];
-  for (const l of leaves) drawAlmondLeaf(ctx, ...l);
+  const random = makeRng(73101);
+  const shoots = [[157,247,-.82,.61],[307,170,.38,.58],[367,320,1.19,.54],[190,357,-1.32,.48],[257,289,.07,.65]];
+  for(const [x,y] of shoots){
+    ctx.beginPath();
+    ctx.moveTo(256,328);
+    ctx.quadraticCurveTo((256+x)*.5, y+42, x,y);
+    ctx.strokeStyle='#635137';
+    ctx.lineWidth=4;
+    ctx.stroke();
+  }
+  for(const [x,y,angle,size] of shoots){
+    for(const [,,len,w,a,hue] of leaves){
+      const scale=size*(.78+.36*random());
+      drawAlmondLeaf(ctx,x,y,len*scale,w*scale,angle+a+.36*(random()-.5),hue+random()*.55-.32);
+    }
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -509,16 +552,35 @@ function createBarkTexture(ringed = false) {
   const ctx = c.getContext('2d');
   ctx.fillStyle = ringed ? '#7d705e' : '#655949';
   ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 160; i++) {
-    const x = (i * 53) % 256;
-    const y = (i * 97) % 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(38,31,24,0.26)' : 'rgba(156,142,122,0.24)';
-    if (ringed) ctx.fillRect(0, y, 256, 2 + (i % 3));
-    else ctx.fillRect(x, y, 3 + (i % 5), 24 + (i % 36));
+  const random = makeRng(ringed ? 731 : 732);
+  if(ringed) ctx.transform(0,1,1,0,0,0);
+  // Wrap both ends of each fissure, including the lighter raised edge.
+  for(let i=0;i<620;i++){
+    const x=random()*256, y=random()*256;
+    const length=ringed && i<32 ? 256 : 5+random()*67;
+    const width=.4+random()*(i<120 ? 4 : 1.4);
+    const phase=random()*6.28;
+    for(const dx of [-256,0,256]) for(const dy of [-256,0]){
+      const path = new Path2D();
+      for(let j=0;j<=12;j++){
+        const v=y+dy+j*length/12;
+        const u=x+dx+Math.sin(v*Math.PI/32+phase)*2+Math.sin(v*Math.PI/8)*.65;
+        path.lineTo(u,v);
+      }
+      ctx.strokeStyle='rgba(31,23,16,.38)';
+      ctx.lineWidth=width;
+      ctx.stroke(path);
+      ctx.save();
+      ctx.translate(width*.68,0);
+      ctx.strokeStyle='rgba(213,195,158,.33)';
+      ctx.lineWidth=width*.55;
+      ctx.stroke(path);
+      ctx.restore();
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, ringed ? 7 : 4);
+  tex.anisotropy=4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -724,7 +786,10 @@ function createCrossCardGeometry(w, h) {
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    v.y += h * 0.65;
+    const u = merged.attributes.uv.getX(i)-.5;
+    const sag = h*.38*u*u;
+    pos.setY(i,v.y-sag);
+    v.y += h * .65-sag;
     if (v.lengthSq() < 1e-6) v.set(0, 1, 0);
     else v.normalize();
     norm.setXYZ(i, v.x, v.y, v.z);
@@ -823,6 +888,8 @@ function createCoconutFrond3DGeometry() {
 
 function createTaperedBranchGeometry(points, rStart, rEnd, radialSegs = 7, ringed = false) {
   const curve = new THREE.CatmullRomCurve3(points);
+  const length = curve.getLength();
+  if(rStart>.16) radialSegs=Math.max(radialSegs,14);
   const tubularSegs = Math.max(8, points.length * 4);
   const g = new THREE.TubeGeometry(curve, tubularSegs, 1, radialSegs, false);
   const pos = g.attributes.position;
@@ -830,17 +897,29 @@ function createTaperedBranchGeometry(points, rStart, rEnd, radialSegs = 7, ringe
     const t = i / tubularSegs;
     const center = curve.getPointAt(t);
     const flare = t < 0.14 ? 1 + (1 - t / 0.14) * 0.35 : 1;
-    const ring = ringed ? 1 + 0.08 * Math.sin(t * Math.PI * 52) : 1;
+    const ring = ringed ? 1 + 0.035 * Math.sin(t * Math.PI * 12) : 1;
     const r = (rStart + (rEnd - rStart) * Math.pow(t, 0.85)) * flare * ring;
     for (let j = 0; j <= radialSegs; j++) {
       const idx = i * (radialSegs + 1) + j;
       const vx = pos.getX(idx) - center.x;
       const vy = pos.getY(idx) - center.y;
       const vz = pos.getZ(idx) - center.z;
-      pos.setXYZ(idx, center.x + vx * r, center.y + vy * r, center.z + vz * r);
+      const turn=j/radialSegs;
+      const radius=r*(1+.048*Math.sin(turn*Math.PI*6+t*4)+.023*Math.sin(turn*Math.PI*10-t*3));
+      pos.setXYZ(idx, center.x + vx * radius, center.y + vy * radius, center.z + vz * radius);
+      g.attributes.uv.setXY(idx,turn*Math.max(1,Math.round(rStart*7)),t*length*(ringed?1.7:1.15));
     }
   }
   g.computeVertexNormals();
+  // TubeGeometry duplicates the seam for UVs. Smooth both copies together.
+  const normals=g.attributes.normal;
+  const seam=new THREE.Vector3(),other=new THREE.Vector3();
+  for(let i=0;i<=tubularSegs;i++){
+    const a=i*(radialSegs+1), b=a+radialSegs;
+    seam.fromBufferAttribute(normals,a).add(other.fromBufferAttribute(normals,b)).normalize();
+    normals.setXYZ(a,seam.x,seam.y,seam.z);
+    normals.setXYZ(b,seam.x,seam.y,seam.z);
+  }
   return g;
 }
 
@@ -927,6 +1006,36 @@ function buildPatioGrass(group, model, seaLevel, rng) {
     },
   );
 
+  // Keep the existing random sequence for trees and shrubs intact.
+  const bankRng = makeRng(72103);
+  // Reserve space for the narrow stair banks even if the much larger
+  // rear slope comes first in the imported geometry.
+  const bankLimit = Math.min(maxTufts, matrices.length + 640);
+  let rearBudget = 330;
+  forEachMaterialTriangle(model, name => name.startsWith('Transição |'),
+    (a,b,c,normal,area) => {
+      if (normal.y < .34 || matrices.length >= bankLimit) return;
+      const nearSteps = a.x>3 && a.z>-7.9 && a.z< -2.5;
+      const count = Math.floor(area * (nearSteps ? 84 : 15) + bankRng());
+      for (let i=0; i<count && matrices.length<bankLimit; i++) {
+        if (!nearSteps && rearBudget<=0) break;
+        const u = Math.sqrt(bankRng()), v = u*bankRng();
+        pt.copy(a).multiplyScalar(1-u).addScaledVector(b,u-v).addScaledVector(c,v);
+        if (pt.y < seaLevel+.41 || pt.y > 1.73) continue;
+        const cover = THREE.MathUtils.smoothstep(pt.y-seaLevel,.41,1.22);
+        const patch = Math.sin(pt.x*6+pt.z*3)*Math.cos(pt.z*8-pt.y*4);
+        if (bankRng() > cover*(.69+.47*patch)) continue;
+        if (!nearSteps) rearBudget--;
+        tmpObj.position.copy(pt).addScaledVector(normal,-.009);
+        tmpObj.quaternion.setFromUnitVectors(UP,normal);
+        tmpObj.rotateY(bankRng()*Math.PI*2);
+        const size = (.58+.58*bankRng())*(.65+.35*cover);
+        tmpObj.scale.set(size,size*(.65+.48*bankRng()),size);
+        tmpObj.updateMatrix();
+        matrices.push(tmpObj.matrix.clone());
+        colors.push(cOut.copy(cWarm).lerp(cFresh,cover*bankRng()).clone());
+      }
+    });
   if (!matrices.length) return;
   const geo = createGrassTuftGeometry();
   const mat = new THREE.MeshStandardMaterial({
@@ -1047,7 +1156,11 @@ function buildIntertidalOysters(group, model, seaLevel, rng) {
 /**
  * Builds an Amendoeira-da-praia (`Terminalia catappa`) scaled by `scale` at `(x, z)`.
  */
-function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x, z, scale = 1.0, namePrefix = 'Bonfim_Amendoeira' }) {
+export function buildChapelAlmond(group,targets,raycaster,barkMat,leafTex,rng){
+  buildAmendoeiraAt(group,targets,raycaster,barkMat,leafTex,rng,{x:-3.36,z:-7.74,eaveZ:-4.62});
+}
+
+function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x, z, scale = 1.0, namePrefix = 'Bonfim_Amendoeira', eaveZ }) {
   const ground = raycastSurface(
     raycaster,
     targets,
@@ -1057,6 +1170,18 @@ function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x
   );
   const baseY = (ground?.point.y ?? 1.38) - 0.08 * scale;
 
+  const cardSize = 1.10 * (0.52 + 0.48 * scale);
+  const cardGeo = createCrossCardGeometry(cardSize, cardSize * 0.92);
+  // Reserve the full rotated leaf cluster, including its maximum random scale.
+  cardGeo.computeBoundingSphere();
+  const maxReach = eaveZ === undefined ? Infinity :
+    eaveZ-z-.25-cardGeo.boundingSphere.radius*1.32*1.14;
+  function prune(point){
+    if(point.z>0 && Number.isFinite(maxReach)){
+      point.z=maxReach*Math.tanh(point.z/maxReach);
+    }
+    return point;
+  }
   const branchGeos = [];
   branchGeos.push(createTaperedBranchGeometry([
     new THREE.Vector3(0, 0, 0),
@@ -1085,7 +1210,17 @@ function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x
         new THREE.Vector3(dx * len * 0.82, tier.y + tier.spreadY * 0.88, dz * len * 0.82),
         new THREE.Vector3(dx * len, tier.y + tier.spreadY * 0.95, dz * len),
       ];
+      pts.forEach(prune);
       branchGeos.push(createTaperedBranchGeometry(pts, tier.r0, 0.028 * scale, 6, false));
+      for(const side of [-1,1]){
+        const start=pts[1].clone().lerp(pts[2],side > 0 ? .16 : .57);
+        const tip=new THREE.Vector3(dx*len*.86-dz*side*.68*scale,
+          tier.y+tier.spreadY*(1.06+.13*side),dz*len*.86+dx*side*.68*scale);
+        prune(tip);
+        const elbow=start.clone().lerp(tip,.53);
+        elbow.y+=.12*scale;
+        branchGeos.push(createTaperedBranchGeometry([start,elbow,tip],tier.r0*.39,.009*scale,5));
+      }
 
       const clusterNum = Math.round((13 + (len / scale) * 3.2) * (scale < 0.7 ? 0.78 : 1));
       for (let k = 0; k < clusterNum; k++) {
@@ -1094,7 +1229,7 @@ function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x
         const px = dx * len * along - dz * perp;
         const pz = dz * len * along + dx * perp;
         const py = tier.y + tier.spreadY * (0.55 + 0.55 * along) + (rng() - 0.35) * 0.52 * scale;
-        leafSpots.push(new THREE.Vector3(px, py, pz));
+        leafSpots.push(prune(new THREE.Vector3(px, py, pz)));
       }
     }
   }
@@ -1108,8 +1243,6 @@ function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x
   barkMesh.receiveShadow = true;
   group.add(barkMesh);
 
-  const cardSize = 1.22 * (0.52 + 0.48 * scale);
-  const cardGeo = createCrossCardGeometry(cardSize, cardSize * 0.92);
   const leafMat = new THREE.MeshStandardMaterial({
     name: 'BonfimFoliage',
     map: leafTex,
@@ -1132,7 +1265,7 @@ function buildAmendoeiraAt(group, targets, raycaster, barkMat, leafTex, rng, { x
   for (let i = 0; i < leafSpots.length; i++) {
     const p = leafSpots[i];
     tmp.position.set(x + p.x, baseY + p.y, z + p.z);
-    tmp.rotation.set((rng() - 0.5) * 0.45, rng() * Math.PI * 2, (rng() - 0.5) * 0.45);
+    tmp.rotation.set((rng() - 0.5) * 1.18, rng() * Math.PI * 2, (rng() - 0.5) * 1.12);
     const s = 0.80 + rng() * 0.52;
     tmp.scale.set(s, s * (0.82 + rng() * 0.32), s);
     tmp.updateMatrix();
@@ -1575,9 +1708,7 @@ export function populateBonfimNature(model, ocean, underwater) {
 
   buildPatioGrass(natureGroup, model, seaLevel, rng);
   buildIntertidalOysters(natureGroup, model, seaLevel, rng);
-  buildAmendoeiraAt(natureGroup, targets, raycaster, barkMat, almondTex, rng, {
-    x: -3.36, z: -7.74, scale: 1.0, namePrefix: 'Bonfim_Amendoeira',
-  });
+  buildChapelAlmond(natureGroup, targets, raycaster, barkMat, almondTex, rng);
   buildAmendoeiraAt(natureGroup, targets, raycaster, barkMat, almondTex, rng, {
     x: 4.85, z: -11.40, scale: 0.52, namePrefix: 'Bonfim_Amendoeira_Praia',
   });

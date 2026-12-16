@@ -527,7 +527,13 @@ export class Underwater {
         ${sediments ? groundTexture : granite ? graniteLibrary : ''}
         ${bonfim ? bonfimLibrary : ''}
       ` + shader.fragmentShader
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>'+ (chapel?bounceLight:'')+ (animation==='kelp' ? `
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>'+ (chapel?bounceLight:'')+
+          (bonfim==='foliage' ? `
+            float sunBehind = max(0.,dot(normalize(waterWorld-cameraPosition),waterSun));
+            float leafLight = smoothstep(.06,.8,dot(normalize(waterWorldNormal),waterSun)*.5+.5);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb*vec3(1.12,.94,.42)
+              *waterDay*(.06+.52*pow(sunBehind,4.))*leafLight;
+          ` : '')+ (animation==='kelp' ? `
           float transmission=pow(max(0.,dot(normalize(waterWorld-cameraPosition),waterSun)),3.);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(1.35,.85,.32)
             *waterDay*(.16+.74*transmission);
