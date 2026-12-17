@@ -66,9 +66,34 @@ async function unpackIsland(url){
   }
 }
 
+async function downloadBinaryPack(file,advance) {
+  const response=await fetch(file.binUrl);
+  if(!response.ok)throw new Error(file.name+' HTTP '+response.status);
+  const chunks=[];let received=0;
+  const reader=response.body.getReader();
+  while(true){
+    const {done,value}=await reader.read();
+    if(done)break;
+    chunks.push(value);received+=value.byteLength;advance(value.byteLength);
+  }
+  const buffer=new Uint8Array(received);let at=0;
+  for(const chunk of chunks){buffer.set(chunk,at);at+=chunk.byteLength;}
+  const headerLength=new DataView(buffer.buffer).getUint32(0,true);
+  const index=JSON.parse(new TextDecoder().decode(buffer.subarray(4,4+headerLength)));
+  const payloadStart=4+headerLength;
+  for(const entry of index){
+    const gz=buffer.subarray(payloadStart+entry.offset,payloadStart+entry.offset+entry.length);
+    const stream=new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+    globalThis.__angraAssets[entry.id]=new Uint8Array(await new Response(stream).arrayBuffer());
+    // Yield between entries so decompression never monopolises the UI thread.
+    await new Promise(resolve=>setTimeout(resolve,0));
+  }
+}
+
 async function loadMainBundle(onProgress,onFallback) {
   const files=ANGRA_FILES.filter(file=>file.name!=='textures'||location.protocol==='file:');
-  const total=files.reduce((sum,file)=>sum+file.bytes,0);
+  const webBinary=file=>location.protocol!=='file:'&&file.binUrl;
+  const total=files.reduce((sum,file)=>sum+(webBinary(file)?file.binBytes:file.bytes),0);
   let loaded=0;
   const advance=bytes=>onProgress(loaded+=bytes,total);
   if(location.protocol==='file:')onFallback();
@@ -76,6 +101,10 @@ async function loadMainBundle(onProgress,onFallback) {
   globalThis.__angraPacks=Object.create(null);
   const game=files.find(file=>file.name==='game');
   async function load(file){
+    if(webBinary(file)){
+      try { await downloadBinaryPack(file,advance); return; }
+      catch(error){ console.warn('Pacote binário indisponível, usando .js:',file.name,error); }
+    }
     const url=await download(file,advance);
     try {
       if(file.name==='island' && url.startsWith('blob:') && typeof Worker!=='undefined'){
