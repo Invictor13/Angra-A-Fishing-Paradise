@@ -1,7 +1,7 @@
 import { DiveChart } from '../ui/dive-chart.js';
 import { Album } from '../ui/album.js';
 import { Specimen } from '../ui/specimen.js';
-import { progress, upgrades, improve, addCatch } from './progression.js';
+import { progress, upgrades, improve, addCatch, sellFish } from './progression.js';
 const el=id=>document.getElementById(id);
 function node(tag,text){
   const n=document.createElement(tag);
@@ -176,6 +176,11 @@ export class FishingJournal {
     const kept=this.keptCount();
     el('stock-title').textContent='Viveiro · '+kept+(kept===1?' peixe guardado':' peixes guardados');
     el('stock-hint').textContent=stats.catches+' capturas no total · Soltar preserva recordes e XP';
+    el('backpack-title').textContent=this.trading?'Venda do Pescador':'Mochila';
+    this.backpackPanel.querySelector('header small').textContent=this.trading?'ANGRA · ILHA VELHA':'ANGRA';
+    if(this.trading)el('stock-hint').textContent=stats.canSell
+      ?'5 peixes por 1 ponto de melhoria · '+stats.sold%5+'/5 · '+stats.available+' pontos disponíveis no caderno (J)'
+      :'Você já tem pontos suficientes para todas as melhorias.';
     const stock=el('stock');
     stock.replaceChildren();
     for(const f of species){
@@ -203,6 +208,13 @@ export class FishingJournal {
       const release=node('button','Soltar um');
       release.onclick=()=>{r.kept--;this.save();this.renderBackpack();};
       card.append(head,meta,release);
+      if(this.trading){
+        release.textContent='Vender um';
+        release.disabled=!stats.canSell;
+        release.onclick=()=>{
+          if(sellFish(this.records,f.id)){this.save();this.renderBackpack();}
+        };
+      }
       stock.append(card);
     }
     if(!stock.children.length){
@@ -219,7 +231,8 @@ export class FishingJournal {
     this.close.focus();
   }
 
-  showBackpack(camera){
+  showBackpack(camera,trading=false){
+    this.trading=trading;
     this.camera=camera;
     this.backpackPanel.showModal();
     this.renderBackpack();
@@ -229,6 +242,8 @@ export class FishingJournal {
   showChart(camera){
     this.camera=camera;
     this.chart??=new DiveChart();
+    this.chart.travel=this.travel;
+    this.chart.river=this.river;
     this.chartPanel.showModal();
     this.chart.open(camera,this.records);
     this.chartClose?.focus();

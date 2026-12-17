@@ -315,7 +315,8 @@ export function diveSite(cx,cz){
   const x=(cx+.5)*chunkSize,z=(cz+.5)*chunkSize;
   let kind=highlights.get(key);
   const y=originalBed(x,z);
-  if(!kind && !gorgeCover(x,z) && !slopeCover(x,z) && Math.hypot(x,z)>110 && y< -13){
+  const nearIsland=islandHeight && x>980 && x<2070 && islandHeight(x,z)!==null;
+  if(!kind && !nearIsland && !gorgeCover(x,z) && !slopeCover(x,z) && Math.hypot(x,z)>110 && y< -13){
     const r=randomAt(cx,cz,5307);
     if(r<.13)kind='caverna';
     else if(r<.28)kind='canion';
@@ -364,6 +365,12 @@ export function seabedLandform(x,z,site=diveSite(Math.floor(x/chunkSize),Math.fl
 // The same vertices are sampled by terrain, fish, collision probes and normals.
 // A bounded direct-mapped cache holds four by four tiles without string keys.
 const gridCache=new Float64Array(128*128*3).fill(NaN);
+let islandHeight;
+export function installIslandHeight(sample){
+  islandHeight=sample;
+  gridCache.fill(NaN);
+  cache.clear();
+}
 export function bedVertex(x,z){
   if(coastGrid && x>=-20 && x<=20 && z>=-40 && z<=32 && Number.isInteger(x) && Number.isInteger(z))
     return coastGrid[(z+40)*41+x+20];
@@ -378,6 +385,14 @@ export function bedVertex(x,z){
 }
 
 function sampleFloor(x,z){
+  if(islandHeight && x>980 && x<2070){
+    const elevation=islandHeight(x,z,openFloor);
+    if(elevation!==null)return elevation;
+  }
+  return openFloor(x,z);
+}
+
+function openFloor(x,z){
   const site=diveSite(Math.floor(x/chunkSize),Math.floor(z/chunkSize));
   const base=originalBed(x,z);
   const form=seabedLandform(x,z,site);

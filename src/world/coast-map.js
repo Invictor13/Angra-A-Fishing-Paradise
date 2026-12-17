@@ -1,20 +1,19 @@
 import {
-  Box3, DataTexture, DepthTexture, DoubleSide, LinearFilter, Mesh, NearestFilter,
+  Box3, FloatType, DataTexture, DepthTexture, DoubleSide, LinearFilter, Mesh, NearestFilter,
   OrthographicCamera, RedFormat, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType,
   Vector2, Vector4, WebGLRenderTarget,
 } from 'three';
 
 const terrainPrefixes = ['Ilha_Costao_Continuo', 'Prainha e fundo raso', 'Ilha | Terra, praia e fundo'];
 
-function shorelineDistance(heightData, width, height, threshold, metresPerPixel) {
-  const distances = new Float32Array(width * height);
+function shorelineDistance(heightData, width, height, threshold, metresPerPixel, reuse, scratch) {
+  const distances = scratch ?? new Float32Array(width * height);
   const diagonal = Math.SQRT2;
   const limit = 8 / metresPerPixel;
-  distances.fill(limit);
   for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {
       const i = row * width + column;
-      if (heightData[i * 4 + 3] > 0 && heightData[i * 4] >= threshold) {
+      if (heightData ? heightData[i * 4 + 3] > 0 && heightData[i * 4] >= threshold : distances[i]===0) {
         distances[i] = 0;
         continue;
       }
@@ -41,8 +40,9 @@ function shorelineDistance(heightData, width, height, threshold, metresPerPixel)
       distances[i] = closest;
     }
   }
-  const pixels = Uint8Array.from(distances, distance => Math.round(255 * distance / limit));
-  const texture = new DataTexture(pixels, width, height, RedFormat, UnsignedByteType);
+  const pixels = reuse?.image.data ?? new Uint8Array(width * height);
+  for(let i=0;i<pixels.length;i++)pixels[i]=Math.round(255*distances[i]/limit);
+  const texture = reuse ?? new DataTexture(pixels, width, height, RedFormat, UnsignedByteType);
   texture.minFilter = LinearFilter;
   texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
@@ -124,5 +124,52 @@ export function bakeCoastMap(renderer, scene, seaLevel) {
     coastDistance: { value: shorelineDistance(heightData, w, h, waterline, 1 / resolution) },
     coastBounds: { value: new Vector4(bounds.min.x, bounds.max.z, width, length) },
     coastRange: { value: new Vector2(bounds.max.y - camera.near, camera.far - camera.near) },
+  };
+}
+
+// Reuse the ocean's shore uniforms. Sample only the nearby coast, on a fixed
+// world grid so moving the window preserves the phase of breaking waves.
+export function trackIslandCoast(ocean,survey){
+  const {coastBounds,coastRange,coastDistance,coastDepth}=ocean.uniforms;
+  const home=[coastBounds.value,coastRange.value,coastDistance.value,coastDepth.value];
+  const n=161,m=n*2;
+  const bounds=new Vector4(),range=new Vector2(ocean.seaLevel+4,8);
+  let cx,cz,depth,distance,scratch;
+  return ({x,z})=>{
+    if(x<1050 || x>1950 || z< -540 || z>670){
+      if(cx!==undefined){
+        [coastBounds.value,coastRange.value,coastDistance.value,coastDepth.value]=home;
+        cx=cz=undefined;
+      }
+      return;
+    }
+    if(Math.abs(x-cx)<24 && Math.abs(z-cz)<24)return;
+    cx=Math.round(x/32)*32;
+    cz=Math.round(z/32)*32;
+    bounds.set(cx-n/2,cz+n/2,n,n);
+    if(!depth){
+      depth=new DataTexture(new Float32Array(n*n),n,n,RedFormat,FloatType);
+      scratch=new Float32Array(m*m);
+    }
+    const data=depth.image.data;
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+      const h=survey(cx+i-80,cz+80-j)??-12;
+      data[j*n+i]=(4-h)/8;
+    }
+    for(let j=0;j<m;j++){
+      const v=Math.max(0,Math.min(n-1,j*.5-.25)),row=Math.floor(v),t=v-row;
+      const a=row*n,b=Math.min(n-1,row+1)*n;
+      for(let i=0;i<m;i++){
+        const u=Math.max(0,Math.min(n-1,i*.5-.25)),l=Math.floor(u),r=Math.min(n-1,l+1),f=u-l;
+        const d=(data[a+l]*(1-f)+data[a+r]*f)*(1-t)+(data[b+l]*(1-f)+data[b+r]*f)*t;
+        scratch[j*m+i]=d<=.5?0:1;
+      }
+    }
+    distance=shorelineDistance(null,m,m,0,.5,distance,scratch);
+    depth.needsUpdate=true;
+    coastDepth.value=depth;
+    coastDistance.value=distance;
+    coastBounds.value=bounds;
+    coastRange.value=range;
   };
 }

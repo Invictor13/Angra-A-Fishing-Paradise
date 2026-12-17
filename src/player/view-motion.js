@@ -1,4 +1,4 @@
-import { MathUtils } from 'three';
+import { MathUtils, Vector3 } from 'three';
 
 const baseFov = 64;
 const shortestTurn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -17,6 +17,8 @@ export class ViewMotion {
   constructor(camera) {
     this.camera = camera;
     this.reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.seatOffset = new Vector3();
+    this.prevBoatYaw = null;
     camera.rotation.order = 'YXZ';
   }
 
@@ -26,6 +28,8 @@ export class ViewMotion {
     this.steps = 0;
     this.breathTime = this.effort = 0;
     this.bob = 0;
+    this.seatOffset.set(0, 0, 0);
+    this.prevBoatYaw = null;
     this.camera.position.copy(player.eye);
     this.camera.rotation.set(player.pitch, player.yaw, 0);
     this.setFov(baseFov);
@@ -38,6 +42,13 @@ export class ViewMotion {
     if (mode !== this.mode) {
       this.mode = mode;
       this.transfer = 0.38;
+      if (mode === 'boat') {
+        this.seatOffset.copy(camera.position).sub(player.eye);
+        this.prevBoatYaw = player.rideYaw ?? player.yaw;
+      } else {
+        this.seatOffset.set(0, 0, 0);
+        this.prevBoatYaw = null;
+      }
     }
     const transfer = this.transfer > 0;
     this.transfer = Math.max(0, this.transfer - dt);
@@ -55,18 +66,45 @@ export class ViewMotion {
     const lift=swimming ? (sway?.lift??0)*submerged : Math.sin(this.steps)*Math.min(1,pace/2)*amplitude;
     this.bob = MathUtils.damp(this.bob,lift,10,dt);
 
-    const horizontal = transfer ? 12 : mode === 'land' ? 25 : 15;
-    const vertical = transfer ? 8 : mode === 'land' ? 17 : 10;
-    camera.position.x = MathUtils.damp(camera.position.x, player.eye.x, horizontal, dt);
-    camera.position.y = MathUtils.damp(camera.position.y, player.eye.y + this.bob, vertical, dt);
-    camera.position.z = MathUtils.damp(camera.position.z, player.eye.z, horizontal, dt);
+    const horizontal = transfer ? 16 : mode === 'land' ? 25 : 15;
+    const vertical = transfer ? 10 : mode === 'land' ? 17 : 10;
+    if (mode === 'boat') {
+      // Decay boarding offset relative to the interpolated seat so there is neither lag at speed nor a snap when transfer ends.
+      if (this.seatOffset.lengthSq() > 1e-8) {
+        this.seatOffset.multiplyScalar(Math.exp(-15 * dt));
+        if (this.seatOffset.lengthSq() < 1e-8) this.seatOffset.set(0, 0, 0);
+      }
+      camera.position.copy(player.eye).add(this.seatOffset);
+    } else {
+      camera.position.x = MathUtils.damp(camera.position.x, player.eye.x, horizontal, dt);
+      camera.position.y = MathUtils.damp(camera.position.y, player.eye.y + this.bob, vertical, dt);
+      camera.position.z = MathUtils.damp(camera.position.z, player.eye.z, horizontal, dt);
+    }
 
-    const lookRate = transfer ? 13 : 30;
-    const pitch = player.pitch + (player.aboard ? player.ridePitch * 0.28 : (sway?.pitch??0)*submerged);
-    const roll = player.aboard ? player.rideRoll * 0.48 : (sway?.roll??0)*submerged;
-    camera.rotation.y += MathUtils.damp(0, shortestTurn(player.yaw - camera.rotation.y), lookRate, dt);
+    if (mode === 'boat' && this.prevBoatYaw !== null) {
+      const boatYaw = player.rideYaw ?? player.yaw;
+      camera.rotation.y += shortestTurn(boatYaw - this.prevBoatYaw);
+      this.prevBoatYaw = boatYaw;
+    }
+    const lookRate = transfer ? 13 : mode === 'boat' ? 48 : 30;
+    const targetYaw = player.yaw + (mode === 'boat' ? (player.rideYawOffset ?? 0) : 0);
+    camera.rotation.y += MathUtils.damp(0, shortestTurn(targetYaw - camera.rotation.y), lookRate, dt);
+
+    let pitchOffset = (sway?.pitch ?? 0) * submerged;
+    let roll = (sway?.roll ?? 0) * submerged;
+    if (player.aboard) {
+      // Project boat pitch & roll onto the camera's look azimuth relative to the hull.
+      const relYaw = shortestTurn(camera.rotation.y - (player.rideYaw ?? player.yaw));
+      const cosY = Math.cos(relYaw);
+      const sinY = Math.sin(relYaw);
+      const boatPitch = (player.ridePitch ?? 0) * cosY - (player.rideRoll ?? 0) * sinY;
+      const boatRoll = (player.rideRoll ?? 0) * cosY + (player.ridePitch ?? 0) * sinY;
+      pitchOffset = boatPitch * 0.34;
+      roll = boatRoll * 0.45;
+    }
+    const pitch = player.pitch + pitchOffset;
     camera.rotation.x = MathUtils.damp(camera.rotation.x, pitch, lookRate, dt);
-    camera.rotation.z = MathUtils.damp(camera.rotation.z, roll, 11, dt);
+    camera.rotation.z = MathUtils.damp(camera.rotation.z, roll, 12, dt);
 
     const fov = MathUtils.damp(camera.fov, baseFov + (player.sprinting ? 4 : 0), 8, dt);
     if (Math.abs(camera.fov - fov) >= 0.006) this.setFov(fov);

@@ -43,6 +43,10 @@ export class Player {
     this.verticalVelocity = 0;
     this.swimming = false;
     this.aboard = false;
+    this.ridePitch = 0;
+    this.rideRoll = 0;
+    this.rideYaw = yaw;
+    this.rideYawOffset = 0;
     this.grounded = true;
     this.velocity.set(0, 0, 0);
     this.pace = 0;
@@ -51,13 +55,15 @@ export class Player {
     if (!smooth) this.view.reset(this);
   }
 
-  ride(position, pitch, roll) {
+  ride(position, pitch, roll, yaw = this.yaw, yawOffset = 0) {
     this.eye.copy(position);
     this.feet.copy(position);
     this.swimming = false;
     this.aboard = true;
     this.ridePitch = pitch;
     this.rideRoll = roll;
+    this.rideYaw = yaw;
+    this.rideYawOffset = yawOffset;
     this.pace = 0;
     this.sprinting = false;
     this.jumpBuffer = 0;

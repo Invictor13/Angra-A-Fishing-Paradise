@@ -142,9 +142,9 @@ export const cloudField = `
     float cells=textureLod(turbulence,uv,lod).r;
     float belt=textureLod(turbulence,uv*.34+vec2(.31,.57),max(.5,lod-1.5)).r;
     float weatherMap=.76*cells+.24*belt;
-    float threshold=mix(.79,.16,smoothstep(0.,1.,cover));
+    float threshold=mix(.79,.12,smoothstep(0.,1.,cover));
     float cov=smoothstep(threshold-.11,threshold+.21,weatherMap);
-    return mix(cov,.28+.72*smoothstep(.18,.88,weatherMap),rainDeck*.85);
+    return mix(cov,.45+.55*smoothstep(.14,.82,weatherMap),rainDeck*.92);
   }
   float projectedCloud(vec3 origin,vec3 ray){
     float deck=smoothstep(.08,.26,rain);
@@ -224,11 +224,11 @@ export const atmosphereGLSL = `
     vec3 mieTint = mix(vec3(0.85, 0.78, 0.64), vec3(1.05, 0.48, 0.20), twilight);
     sky += mieTint * mie * max(daylight, twilight * 0.82) * (1.0 - rain * 0.85) * (1.0 - overcast * 0.6);
 
-    // Coastal mist blending cleanly across the horizon.
-    vec3 mistColor = mix(vec3(0.032, 0.056, 0.095), vec3(0.56, 0.66, 0.72), daylight);
-    mistColor = mix(mistColor, vec3(0.68, 0.56, 0.50), twilight * 0.45 * (1.0 - rain));
-    float mistBand = mist * (0.28 + 0.72 * exp(-height * 4.2)) * (1.0 - 0.35 * rain);
-    sky = mix(sky, mistColor, clamp(mistBand, 0.0, 0.96));
+    // Coastal mist blending cleanly across the horizon without washing out the sky.
+    vec3 mistColor = mix(vec3(0.022, 0.036, 0.062), vec3(0.27, 0.33, 0.38), daylight);
+    mistColor = mix(mistColor, vec3(0.46, 0.38, 0.35), twilight * 0.40 * (1.0 - rain));
+    float mistBand = mist * (0.14 + 0.56 * exp(-height * 4.8)) * (1.0 - 0.45 * rain);
+    sky = mix(sky, mistColor, clamp(mistBand, 0.0, 0.85));
 
     // Atmospheric lightning scatter.
     sky += vec3(0.54, 0.74, 1.0) * (flash * 0.16 + strikeGlow(ray) * 1.45);
@@ -270,7 +270,7 @@ const cloudGLSL = `
     heightMask = baseCurve * topCurve;
     if (heightMask <= 0.002) return 0.0;
 
-    vec3 windShift = vec3(cloudDrift * 17.0 + hNorm * (70.0 + 180.0 * gust), 0.0, -cloudDrift * 6.5);
+    vec3 windShift = vec3(cloudDrift * 17.0 + hNorm * 75.0, 0.0, -cloudDrift * 6.5 - hNorm * 28.0);
     vec3 uvw = (pos + windShift) * 0.00036;
     vec4 vol = texture(cloudVolume, uvw);
     float anvil = mix(vol.r, vol.b, storm * smoothstep(0.55, 0.95, hNorm));
@@ -281,7 +281,7 @@ const cloudGLSL = `
   float sampleCloudShadow(vec3 pos, float hNorm, float storm, float rainDeck) {
     float hm, cov;
     float baseDensity = sampleCloudShape(pos, hNorm, storm, rainDeck, hm, cov);
-    return baseDensity * mix(0.0024, 0.0034, max(storm, rainDeck * 0.7));
+    return baseDensity * mix(0.0024, 0.0044, max(storm, rainDeck * 0.85));
   }
 
   vec3 paintSky(vec3 ray) {
@@ -320,12 +320,12 @@ const cloudGLSL = `
       // Continuous textured upper overcast deck during Garoa/Chuva/Temporal so blue sky never shows through,
       // while foreground 3D volumetric storm lobes sculpt deep dark bellies and lighter silver troughs on top.
       if (rainDeck > 0.01) {
-        vec2 deckUv = ray.xz / (height + 0.19) * 0.34 + vec2(cloudDrift * 0.003, -cloudDrift * 0.0014);
+        vec2 deckUv = ray.xz / (height + 0.19) * 0.34 + vec2(cloudDrift * 0.0045, -cloudDrift * 0.00172);
         float d1 = texture2D(turbulence, deckUv).r;
         float d2 = texture2D(turbulence, deckUv * 2.4 + vec2(0.27, -0.18)).r;
         float deckTex = 0.65 * d1 + 0.35 * d2;
-        vec3 deckLight = mix(vec3(0.045, 0.068, 0.115), vec3(0.44, 0.52, 0.59), daylight);
-        deckLight = mix(deckLight, deckLight * 0.42, smoothstep(0.25, 1.0, rain));
+        vec3 deckLight = mix(vec3(0.045, 0.068, 0.115), vec3(0.42, 0.50, 0.57), daylight);
+        deckLight = mix(deckLight, deckLight * 0.34, smoothstep(0.20, 1.0, rain));
         vec3 deckCol = deckLight * (0.72 + 0.56 * deckTex);
         deckCol += vec3(0.50, 0.68, 0.95) * (flash * 0.14 + strikeGlow(ray) * 0.9);
         float deckFade = smoothstep(0.005, 0.06, height);
@@ -345,7 +345,7 @@ const cloudGLSL = `
 
       // Volumetric curved atmospheric shell raymarching.
       const float R_EARTH = 60000.0;
-      float hBase = mix(950.0, 520.0, max(storm, rainDeck * 0.85));
+      float hBase = mix(950.0, 420.0, max(storm, max(rainDeck * 0.88, mist * 0.45)));
       float hTop = mix(2250.0, 3250.0, max(storm, rainDeck * 0.7));
       float thickness = hTop - hBase;
       vec2 hitBase = intersectShell(R_EARTH, ray.y, R_EARTH + hBase);
@@ -388,10 +388,10 @@ const cloudGLSL = `
           float baseDensity = sampleCloudShape(pos, hNorm, storm, rainDeck, hm, cov);
 
           if (baseDensity > 0.004) {
-            vec3 windShift = vec3(cloudDrift * 17.0 + hNorm * (70.0 + 180.0 * gust), 0.0, -cloudDrift * 6.5);
+            vec3 windShift = vec3(cloudDrift * 17.0 + hNorm * 75.0, 0.0, -cloudDrift * 6.5 - hNorm * 28.0);
             float detail = texture(cloudVolume, (pos + vec3(cameraPosition.x,0.,cameraPosition.z) + windShift * 1.12) * 0.00125).g;
-            float erode = mix(0.32, 0.28, rainDeck) * (1.0 - 0.55 * hNorm);
-            float d = max(0.0, baseDensity - (1.0 - detail) * erode) * mix(0.0024, 0.0034, max(storm, rainDeck * 0.7));
+            float erode = mix(0.32, 0.25, max(rainDeck, storm)) * (1.0 - 0.55 * hNorm);
+            float d = max(0.0, baseDensity - (1.0 - detail) * erode) * mix(0.0024, 0.0044, max(storm, rainDeck * 0.85));
 
             if (d > 0.0002) {
               // Fast 2-tap directional sun shadow marching.
@@ -429,7 +429,7 @@ const cloudGLSL = `
         // Smooth aerial perspective fading distant clouds cleanly into the horizon sky.
         float cloudAlpha = 1.0 - transmittance;
         float horizonFade = smoothstep(0.005, mix(0.19, 0.075, max(storm, rainDeck)), height);
-        float mistFade = 1.0 - mist * 0.72 * (1.0 - rainDeck) * (1.0 - smoothstep(0.02, 0.35, height));
+        float mistFade = 1.0 - mist * 0.24 * (1.0 - rainDeck) * (1.0 - smoothstep(0.02, 0.35, height));
         float blend = clamp(cloudAlpha * horizonFade * mistFade, 0.0, 1.0);
 
         vec3 cloudFinal = accum / max(0.001, cloudAlpha);

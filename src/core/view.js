@@ -194,7 +194,7 @@ export function createView(canvas) {
   sun.shadow.normalBias = 0.028;
   scene.add(sun, sun.target);
 
-  const camera = new PerspectiveCamera(64, 1, 0.045, 1600);
+  const camera = new PerspectiveCamera(64, 1, 0.045, 2400);
   const resolution=diveResolution([1,.9,.8,.7,.6]);
   let scale=1;
   function adjustResolution(dt,photograph=false){

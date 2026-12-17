@@ -1,3 +1,4 @@
+import {beachSand} from './beach-sand.js';
 import { DiveOptics, cameraWater } from './dive-optics.js';
 import { kelpPigment } from './kelp.js';
 import { cloudField } from './sky.js';
@@ -105,52 +106,13 @@ const groundPigment = `
   diffuseColor.rgb*=coating*(.62+.43*grains+.28*pores+.085*sandWave);
   #ifdef REEF_SAND
     float beachBand=smoothstep(-.95,-.08,waterWorld.y-seaLevel);
-    float swashAlong=sin(waterWorld.x*.18-waterWorld.z*.14+waterTime*.16)*.58+sin(waterWorld.x*.37+waterWorld.z*.29-waterTime*.09)*.28;
-    float swashPhase=fract(waterTime*.24+swashAlong*.095);
-    float swashLive=swashPhase<.32?pow(smoothstep(0.,.32,swashPhase),.72):1.-pow(smoothstep(.32,.88,swashPhase),1.35);
-    float setLift=.72+.34*sin(waterTime*.24+sin(waterTime*.11)*1.3);
-    float liveReach=swashLive*setLift*(.04+.19*waterSea);
-    float crestReach=(.045+.15*waterSea)*setLift;
-    float highWater=max(liveReach,crestReach*.82)+.022+.014*(mottling-.5);
-    float elev=waterWorld.y-seaLevel;
-
-    // Close to water: wave wash smooths sand completely flat & sleek (wetSand + smooth tidal zone)
-    // Far from water: dry sand blooms into soft sculpted dunes, scoops & hollows (Photos 2 & 3)
-    float wetSand=1.-smoothstep(highWater-.030,highWater+.032,elev);
-    float dampHalo=1.-smoothstep(highWater,highWater+.08+.04*waterSea,elev);
-    float tidalSmooth=smoothstep(highWater+.08,highWater+.36+.08*waterSea,elev)*beachBand;
-
-    vec2 sandPhotoUV=waterWorld.xz*.88;
-    vec4 sandRelief=texture2D(sandAtlas,waterWorld.xz*.34);
-    vec4 sandDetail=texture2D(sandAtlas,mat2(.80,.60,-.60,.80)*waterWorld.xz*.85+vec2(.37,.61));
-    float fineSandGrain=texture2D(sandAtlas,waterWorld.xz*2.15).a;
-    vec3 sandRGB=texture2D(siltPhoto,sandPhotoUV).rgb;
-    float sPhotoA=sandRGB.g;
-    float sPhotoB=texture2D(siltPhoto,mat2(.24,.31,-.31,.24)*sandPhotoUV).g;
-    float beachClose=beachBand*(1.-smoothstep(2.,18.,distance(cameraPosition,waterWorld)));
-    float photoGrain=clamp(.96+.36*(fineSandGrain-.5)+.26*(sPhotoA-.35),.78,1.24);
-
-    // Broad asymmetric wind ripples over the photographed grain.
-    float ripplePhase=waterWorld.z*19.+waterWorld.x*3.2
-      +1.65*sin(waterWorld.x*1.9+waterWorld.z*.72)+2.8*mottling;
-    float rippleFade=tidalSmooth*(1.-smoothstep(.65,2.7,fwidth(ripplePhase)));
-    float dryRipple=sin(ripplePhase)-.24*cos(2.*ripplePhase+.48);
-    float sandHeight=sandRelief.b*.64+sandDetail.b*.36;
-    float hollowShade=mix(1.,.54+.58*(sandHeight*(.35+.65*sandHeight)),tidalSmooth);
-    hollowShade+=rippleFade*(.09*dryRipple+.055*smoothstep(.7,1.04,dryRipple));
-
-    // Rich golden beach sand (Photo 2 & 4) -> smooth warm wet amber near waves (Photo 4)
-    vec3 drySandCol=vec3(.84,.69,.46);
-    vec3 dampSandCol=vec3(.73,.57,.37);
-    vec3 wetSandCol=vec3(.46,.29,.145);
-    vec3 baseBeach=mix(mix(drySandCol,dampSandCol,dampHalo*.60),wetSandCol,wetSand);
-    float sparkle=smoothstep(.88,.99,fineSandGrain)*tidalSmooth*waterDay*beachClose*.18;
-    vec3 finalBeach=baseBeach*photoGrain*hollowShade*(.95+.08*(fineSandGrain-.5))+vec3(.14,.11,.07)*sparkle;
+    ${beachSand}
     diffuseColor.rgb=mix(diffuseColor.rgb,finalBeach,beachBand);
   #endif
 `;
 
 export class Underwater {
+  beachAtlas(){return this.sandAtlas??={value:createSandAtlas()};}
   constructor(scene, ocean) {
     this.ocean = ocean;
     this.optics=new DiveOptics();
@@ -393,7 +355,7 @@ export class Underwater {
         shader.uniforms.slopeShade=this.slopeShade;
         shader.uniforms.siltPhoto={value:this.reefMaps?.sand ?? null};
         shader.uniforms.shoreNormal={value:this.reefMaps?.sandNormal ?? null};
-        shader.uniforms.sandAtlas=this.sandAtlas??={value:createSandAtlas()};
+        shader.uniforms.sandAtlas=this.beachAtlas();
       }
       if(reef==='STONE')shader.uniforms.slopeRock={value:this.reefMaps?.albedo ?? null};
       if(hasRockTex)shader.uniforms.bonfimRockAlbedo={value:this.reefMaps.albedo};
@@ -413,12 +375,13 @@ export class Underwater {
       }
       shader.uniforms.diveLamp = this.lamp;
       shader.uniforms.waterImmersion = this.ocean.uniforms.immersed;
-      shader.uniforms.seaLevel = { value: this.ocean.seaLevel };
+      shader.uniforms.seaLevel = this.ocean.uniforms.seaLevel ?? { value: this.ocean.seaLevel };
       shader.uniforms.waterTime = this.ocean.uniforms.time;
       shader.uniforms.waterDay = this.ocean.uniforms.daylight;
       shader.uniforms.waterCover=this.ocean.uniforms.cover;
       shader.uniforms.waterRain = this.ocean.uniforms.rain;
       shader.uniforms.waterSea = this.ocean.uniforms.seaState;
+      shader.uniforms.waterGust = this.ocean.uniforms.gust;
       shader.uniforms.opticalDensity = this.ocean.uniforms.opticalDensity;
       Object.assign(shader.uniforms,this.optics.uniforms);
       shader.uniforms.waterSun = this.ocean.uniforms.sun;
@@ -570,7 +533,7 @@ export class Underwater {
         ${bonfim==='shore'?'uniform sampler2D bonfimRockAlbedo, shoreRelief, shoreArm, highWaterMap;':bonfim==='walkstone'&&((this.ocean.stoneMaps?.[1]??this.reefMaps?.normal)&&(this.ocean.stoneMaps?.[2]??this.reefMaps?.arm))?'#define BONFIM_ROCK_RELIEF\nuniform sampler2D shoreRelief, shoreArm;':''}
         uniform vec4 wreckSite,caveRoof,kelpSite,rayPose,octPose,glowSite,glowWake;
         ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto,shoreNormal,sandAtlas;':''}
-        uniform float seaLevel, waterTime, waterDay, waterRain, waterSea, waterImmersion, diveLamp, waterCover;
+        uniform float seaLevel, waterTime, waterDay, waterRain, waterSea, waterGust, waterImmersion, diveLamp, waterCover;
         uniform vec3 waterSun;
         ${landWet?'uniform sampler2D turbulence; uniform float cloudDrift,cover,rain;\n'+cloudField:''}
         ${chapel==='plaster'?'#define CHAPEL_CAL\nuniform sampler2D porchAO;':''}

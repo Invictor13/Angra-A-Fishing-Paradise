@@ -218,6 +218,19 @@
           <div><small>ANGRA · BONFIM</small><h2 id="chart-title">Mapa náutico</h2></div>
           <form method="dialog"><button id="chart-close" class="modal-close" aria-label="Fechar">×</button></form>
         </header>
+        <nav class="chart-tabs" aria-label="Escala do mapa">
+          <button id="chart-local" aria-pressed="true">Mapa local</button>
+          <button id="chart-world" aria-pressed="false">Mapa-múndi</button>
+        </nav>
+        <section id="world-map" hidden>
+          <div class="world-chart">
+            <canvas width="540" height="300" aria-label="Travessia entre a Bonfim e a Ilha Velha"></canvas>
+            <button id="world-bonfim">Igrejinha da Bonfim</button>
+            <button id="world-velha">Ilha Velha</button>
+          </div>
+          <p id="crossing-info"></p>
+          <button id="crossing-go"></button>
+        </section>
         <section id="chart">
           <div id="chart-map">
             <canvas width="360" height="200" aria-label="Profundidades da Bonfim"></canvas>
@@ -234,6 +247,7 @@
         </section>
         <footer><small>O ponto marcado guia a bússola (2)</small><small>M · Voltar</small></footer>
       </dialog>
+      <div id="crossing" hidden><small></small><strong></strong><progress max="1" value="0"></progress></div>
       <p id="flight-controls" class="flight-controls" hidden>
         <span><kbd>WASD</kbd> mover</span>
         <span><kbd>Espaço</kbd> subir</span>

@@ -48,6 +48,7 @@ export class Boat {
     this.collision = collision;
     this.ocean = ocean;
     this.position = new Vector3();
+    this.prevPosition = new Vector3();
     this.next = new Vector3();
     this.probe = new Vector3();
     this.rider = new Vector3();
@@ -67,7 +68,10 @@ export class Boat {
   moor(port) {
     this.port = port;
     this.position.copy(port.moor);
+    this.prevPosition.copy(port.moor);
     this.yaw = heading(port.landing, port.moor);
+    this.prevYaw = this.yaw;
+    this.renderYaw = this.yaw;
     this.course = this.yaw;
     this.speed = 0;
     this.turnRate = 0;
@@ -197,7 +201,13 @@ export class Boat {
     return true;
   }
 
+  snapshotStep() {
+    this.prevPosition.copy(this.position);
+    this.prevYaw = this.yaw;
+  }
+
   pilot(dt, { forward, strafe, brake }, player) {
+    this.snapshotStep();
     if (this.anchored) {
       const nextYaw = this.yaw + Math.sin(this.ocean.time * .38) * (.03 + this.ocean.uniforms.rain.value * .055) * dt;
       if (this.fits(this.position, nextYaw)) {
@@ -232,9 +242,14 @@ export class Boat {
     if (Math.abs(this.speed) <= maxAnchorSpeed) this.anchorNeedsBrake = false;
   }
 
-  pose(dt = 0) {
-    const { x, z } = this.position;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+  pose(dt = 0, alpha = 1) {
+    const t = MathUtils.clamp(alpha, 0, 1);
+    const x = t < 1 ? MathUtils.lerp(this.prevPosition.x, this.position.x, t) : this.position.x;
+    const z = t < 1 ? MathUtils.lerp(this.prevPosition.z, this.position.z, t) : this.position.z;
+    const dYaw = Math.atan2(Math.sin(this.yaw - this.prevYaw), Math.cos(this.yaw - this.prevYaw));
+    const yaw = t < 1 ? this.prevYaw + dYaw * t : this.yaw;
+    this.renderYaw = yaw;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const level = this.ocean.surface(x, z);
     const bow = this.ocean.surface(x + fx * 1.4, z + fz * 1.4);
     const stern = this.ocean.surface(x - fx * 1.3, z - fz * 1.3);
@@ -245,18 +260,19 @@ export class Boat {
     const pace=Math.min(1,Math.abs(this.speed)/6);
     const height=.44*level+.14*(bow+stern+left+right)-.018+.045*rough*pace;
     const pitch=MathUtils.clamp(Math.atan2(bow-stern,2.7)+this.trim+.046*rough*pace,-.30,.32);
-    const roll=MathUtils.clamp(Math.atan2(right-left,1.4)*(1+.14*rough)-this.turnRate*.12*Math.min(1,Math.abs(this.speed)/3.2),-.35,.35);
+    const roll=MathUtils.clamp(Math.atan2(right-left,1.4)*(1+.14*rough)+this.turnRate*.085*Math.min(1,Math.abs(this.speed)/3.2),-.35,.35);
     this.model.position.set(x, dt > 0 ? MathUtils.damp(this.model.position.y, height, 11+rough*(3+pace*6), dt) : height, z);
     this.model.rotation.set(
       dt > 0 ? MathUtils.damp(this.model.rotation.x, pitch, 8+4*pace, dt) : pitch,
-      this.yaw,
+      yaw,
       dt > 0 ? MathUtils.damp(this.model.rotation.z, roll, 7, dt) : roll,
     );
   }
 
   syncRider(player) {
     this.seat.getWorldPosition(this.rider);
-    player.ride(this.rider, this.model.rotation.x, this.model.rotation.z);
+    const yawOffset = Math.atan2(Math.sin(this.renderYaw - this.yaw), Math.cos(this.renderYaw - this.yaw));
+    player.ride(this.rider, this.model.rotation.x, this.model.rotation.z, this.renderYaw, yawOffset);
   }
 
   feedback(pitch) {

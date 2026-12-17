@@ -1,0 +1,676 @@
+import {Group,Mesh,BoxGeometry,BufferGeometry,Float32BufferAttribute,Color,MeshStandardMaterial,
+  Vector3,Matrix4,Quaternion,Euler} from 'three';
+import {IslandCollision} from './collision.js';
+import {residents} from './ilha-velha-moradores.js';
+import {randomAt,bedHeight} from './seabed-field.js';
+import {DoubleSide,CanvasTexture,PlaneGeometry,MeshBasicMaterial,SRGBColorSpace} from 'three';
+import {clayTiles,fishingNet,ropes,canoe,ageWalls} from './ilha-velha-oficios.js';
+
+// Survey coordinates: U runs along the beach, V inland. Model Z points seaward.
+const plots=[
+  [390,115,0x4897b2],[404,123,0xffd17b],[418,135,0x76c4ae],
+  [432,144,0xf8eee0],[465,145,0xf1bf68],[487,144,0x77aba3],
+  [408,145,0xca7253],[386,137,0xf4e0bd],
+  [414,96,0x66b6a9,true],[445,109,0xc99366,true],[485,119,0x6293ad,true],
+  [514,128,0x6ba69f,true]
+];
+const docks=[[406,68,96],[438,85,120],[478,96,131],[536,102,132]];
+export const street=[[382,105],[401,112],[420,124],[434,134],[449,137],[470,133],[493,135],[514,138],[536,136]];
+// Plant along fences and behind cottages, keeping the central gates and upper alleys free.
+export function villageGardens(){
+  const beds=[];
+  for(const [u,v,,hut] of plots){
+    if(hut)continue;
+    for(const side of [-1,1]){
+      for(let i=0;i<4;i++){
+        const x=u+side*(1.77+i*.84),z=v-5.12-randomAt(u,i,865)*.61;
+        if(Math.abs(x-408)<1.2 || Math.abs(x-386)<1.2 || Math.abs(x-411.5)<1.5 || Math.abs(x-381.5)<1.5)continue;
+        beds.push([x,z,'scrub',.42+.36*randomAt(u,i,866)]);
+      }
+      const x=u+side*6.85;
+      if(!plots.some(([a,b])=>Math.abs(a-x)<5.6 && Math.abs(b-v)<6) && Math.abs(x-411.5)>1.6 && Math.abs(x-381.5)>1.6)
+        beds.push([x,v+1.6,'banana',.84+.37*randomAt(u,side,867)]);
+    }
+  }
+  return beds;
+}
+export function villageReserve(u,v){
+  for(let i=1;i<street.length;i++){
+    const [a,b]=street[i-1],[x,z]=street[i];
+    const t=Math.max(0,Math.min(1,(u-a)/(x-a)));
+    if(Math.hypot(u-a-t*(x-a),v-b-t*(z-b))<5.2)return true;
+  }
+  return plots.some(([x,z])=>Math.abs(x-u)<7.5 && Math.abs(z-v)<8.5) ||
+    (u>378 && u<542 && v>104 && v<147 && plots.some(([x,z,,hut])=>!hut && Math.abs(x-u)<3.2 && v<z)) ||
+    (u>376 && u<396 && v>52 && v<108) ||
+    (Math.abs(u-402)<5.5 && Math.abs(v-86)<6) ||
+    (Math.abs(u-538)<7.5 && Math.abs(v-142)<6.5) ||
+    (Math.abs(u-411.5)<2.4 && v>116 && v<144) ||
+    (Math.abs(u-381.5)<2.4 && v>104 && v<136) ||
+    (Math.abs(u-449)<13 && Math.abs(v-151)<16) ||
+    docks.some(([x,a,b])=>Math.abs(u-x)<4.5 && v>=a && v<b+5);
+}
+
+export function buildVillage(forest,photos){
+  const {origin,forward:F,sea,survey}=forest;
+  const root=new Group(),solid=new Group(),batches=new Map();
+  const roofs=[],lines=[];
+  root.name='Ilha Velha · Vila caiçara';
+  root.position.set(origin.x-46*F.x+429*F.z,sea,origin.z-46*F.z-429*F.x);
+  root.rotation.y=Math.atan2(-F.x,-F.z);
+  root.updateMatrixWorld();
+  solid.matrixAutoUpdate=false;
+  solid.matrix.copy(root.matrixWorld);
+  const point=new Vector3();
+  function height(u,v){
+    point.set(u,0,-v).applyMatrix4(root.matrixWorld);
+    return survey(point.x,point.z);
+  }
+  const cube=new BoxGeometry().toNonIndexed(),matrix=new Matrix4(),rotation=new Quaternion();
+  const scale=new Vector3(),tint=new Color(),euler=new Euler();
+  function batch(key){
+    if(!batches.has(key))batches.set(key,{positions:[],colors:[],uv:[]});
+    return batches.get(key);
+  }
+  function box(key,u,y,v,w,h,d,color,rz=0,rx=0,yaw=0){
+    const b=batch(key);
+    matrix.compose(point.set(u,y,-v),rotation.setFromEuler(euler.set(rx,yaw,rz,'YXZ')),scale.set(w,h,d));
+    tint.setHex(color);
+    const {position,uv}=cube.attributes;
+    for(let i=0;i<position.count;i++){
+      point.fromBufferAttribute(position,i).applyMatrix4(matrix);
+      b.positions.push(point.x,point.y,point.z);
+      b.colors.push(tint.r,tint.g,tint.b);
+      const face=Math.floor(i/12),repeat=key==='tile'?2.8:2;
+      b.uv.push(uv.getX(i)*(face===0?d:w)/repeat,uv.getY(i)*(face===1?d:h)/repeat);
+    }
+  }
+  const timber=0xd5a373,white=0xfff6da;
+  const rooms=[];
+  const counter=new Vector3(),look=new Vector3(),toward=new Vector3();
+  function streetVAt(u){
+    let i=1;
+    while(i<street.length-1 && u>street[i][0])i++;
+    const [a,b]=street[i-1],[c,d]=street[i];
+    const t=Math.max(0,Math.min(1,(u-a)/(c-a)));
+    return b+t*(d-b);
+  }
+  function addStairs(u,topY,zStart,zTarget,width,key='rock',handrails=false,extendBack=0){
+    const backLen=Math.max(0,extendBack);
+    const runTotal=Math.max(.55,zStart-zTarget);
+    const groundEnd=height(u,zTarget);
+    const drop=topY-groundEnd;
+    if(backLen>0){
+      const midZ=(zStart+zStart+backLen)*.5;
+      const foot=Math.min(topY-.8,height(u,midZ)-.4);
+      for(const k of [key,'solid'])box(k,u,(topY+foot)*.5,midZ,width,topY-foot,backLen,k===key?0xe6dbc6:white);
+    }
+    if(drop<=.09){
+      const foot=Math.min(topY-.6,groundEnd-.4);
+      for(const k of [key,'solid'])box(k,u,(topY+foot)*.5,zStart-.25,width,topY-foot,.52,k===key?0xe3d6be:white);
+      return zStart-.5;
+    }
+    const minTread=runTotal>3.5?.28:.32;
+    const maxSteps=Math.max(2,Math.floor(runTotal/minTread));
+    const steps=Math.max(2,Math.min(maxSteps,Math.ceil(drop/.175)));
+    const hasLanding=steps>=8 && runTotal>4.2;
+    const landingLen=hasLanding?.85:0;
+    const tread=(runTotal-landingLen)/steps;
+    const riser=drop/steps;
+    const midStep=hasLanding?Math.floor(steps/2):-1;
+    const matTint=key==='wood'?timber:0xe4d7c0;
+    const skirtTint=key==='wood'?0x8b623f:0xb8ab93;
+    let z=zStart;
+    for(let i=0;i<steps;i++){
+      if(i===midStep){
+        const y=topY-i*riser;
+        const f=Math.min(y-.7,height(u,z-landingLen*.5)-.45);
+        for(const k of [key,'solid'])box(k,u,(y+f)*.5,z-landingLen*.5,width,y-f,landingLen+.04,k===key?matTint:white);
+        z-=landingLen;
+      }
+      const y=topY-(i+1)*riser;
+      const zMid=z-tread*.5;
+      if(key==='wood'){
+        box('wood',u,y-.065,zMid,width,.13,tread+.05,timber);
+        box('solid',u,y-.065,zMid,width,.13,tread+.05,white);
+        if(i%2===0 || i===steps-1){
+          const postFoot=Math.min(y-.5,height(u,zMid)-.45);
+          for(const s of [-1,1])box('wood',u+s*(width*.5-.12),(y+postFoot)*.5,zMid,.14,y-postFoot,.14,0x7d573a);
+        }
+      }else{
+        const f=Math.min(y-.65,height(u,zMid)-.45);
+        const hBox=Math.max(.36,y-f);
+        box('rock',u,y-hBox*.5,zMid,width,hBox,tread+.04,i%2?matTint:0xd8cab2);
+        box('solid',u,y-hBox*.5,zMid,width,hBox,tread+.04,white);
+        if(width>2.5){
+          for(const s of [-1,1])box('rock',u+s*(width*.5+.14),y-hBox*.5+.09,zMid,.28,hBox+.18,tread+.06,skirtTint);
+        }
+      }
+      z-=tread;
+    }
+    if(handrails && steps>=5){
+      const midY=(topY+groundEnd)*.5+.88;
+      const midZ=(zStart+z)*.5;
+      const slopeLen=Math.hypot(runTotal,drop);
+      const pitch=-Math.atan2(drop,runTotal);
+      for(const s of [-1,1]){
+        const rx=u+s*(width*.5-.06);
+        box('wood',rx,topY+.45,zStart-.08,.11,.94,.11,timber);
+        box('wood',rx,groundEnd+.45,z+.08,.11,.94,.11,timber);
+        if(steps>=8)box('wood',rx,(topY+groundEnd)*.5+.45,midZ,.11,.94,.11,timber);
+        box('wood',rx,midY,midZ,.09,.09,slopeLen+.18,timber,0,pitch);
+      }
+    }
+    return z;
+  }
+  function interior(u,v,w,d,h,base,chapel,color){
+    const front=v-d/2,opening=chapel?2.1:1.62,lintel=chapel?3.4:2.24;
+    rooms.push({u,v,base,front});
+    function block(key,x,y,z,width,height,depth,tone){
+      box(key,u+x,base+y,v+z,width,height,depth,tone);
+      box('solid',u+x,base+y,v+z,width,height,depth,white);
+    }
+    block('wood',0,-.058,0,w,.14,d,timber);
+    block('plaster',0,h/2,d/2-.1,w,h,.2,color);
+    for(const side of [-1,1]){
+      block('plaster',side*(w/2-.1),h/2,0,.2,h,d,color);
+      block('plaster',side*(w+opening)/4,h/2,-d/2+.1,(w-opening)/2,h,.2,color);
+      box('wood',u+side*(opening/2+.045),base+lintel/2,front,.12,lintel,.32,timber);
+    }
+    block('plaster',0,(h+lintel)/2,-d/2+.1,opening,h-lintel,.2,color);
+    box('wood',u,base+lintel+.06,front,opening+.24,.14,.32,timber);
+    for(let i=-2;i<=2;i++)box('wood',u,base+h-.13,v+i*d/5,w,.2,.17,timber);
+    if(chapel){
+      for(const side of [-1,1])for(let i=0;i<5;i++){
+        block('wood',side*2.35,.25,i*1.3-3.4,2.7,.48,.48,timber);
+        box('wood',u+side*2.35,base+.68,v+i*1.3-3.59,2.7,.43,.085,timber);
+      }
+      block('plaster',0,.54,4,3.2,1.06,.9,white);
+      box('wood',u,base+3.28,v+5.65,.25,3.6,.13,timber);
+      box('wood',u,base+4,v+5.65,2,.22,.13,timber);
+    }else if(u===404){
+      counter.set(u,base+1.02,-v-.28).applyMatrix4(root.matrixWorld);
+      block('wood',0,.52,.67,4.1,1,.78,timber);
+      box('paint',u,base+1.06,v+.67,4.28,.09,.92,0xb98954);
+      for(let i=0;i<3;i++){
+        const y=.54+i*.72;
+        box('wood',u,base+y,v+2.76,5.75,.095,.54,timber);
+        for(let j=0;j<13;j++){
+          const tint=[0x488d87,0xe4b254,0xa74934,0xe3d7b4][(i+j)%4];
+          box('paint',u-2.52+j*.42,base+y+.21,v+2.76,.29,.32,.34,tint);
+        }
+      }
+      for(const side of [-1,1])block('wood',side*2.85,.36,-.6,.84,.7,1.19,timber);
+    }else{
+      const side=u%4===0?1:-1;
+      block('wood',side*1.71,.4,.14,1.6,.79,.95,timber);
+      block('wood',side*1.71,.24,-.86,1.42,.46,.4,timber);
+      block('wood',-side*2.52,.27,1.13,1.55,.54,2.33,timber);
+      box('paint',u-side*2.52,base+.61,v+1.13,1.52,.16,2.3,color);
+      box('plaster',u-side*2.52,base+.74,v+1.95,1.21,.16,.48,white);
+    }
+  }
+  function house(u,v,color,hut=false,chapel=false){
+    const w=chapel?9:hut?5.6:7.4,d=chapel?12:hut?5:6.6,h=chapel?6.5:3.1;
+    const front=v-d/2;
+    let base=1.64;
+    if(!hut){
+      for(let i=0;i<=Math.ceil(w);i++)for(let j=0;j<=Math.ceil(d);j++)
+        base=Math.max(base,height(u-w/2+w*i/Math.ceil(w),front+d*j/Math.ceil(d))+.16);
+    }
+    const bottom=hut?base-.22:Math.min(...[-1,1].map(i=>height(u+i*w/2,front)))-.85;
+    box('rock',u,(bottom+base)/2,v,w+.26,base-bottom,d+.24,0xf9f1dc);
+    if(hut)for(const i of [-1,0,1])for(const j of [-1,1])
+      box('wood',u+i*2.42,-.75,v+j*2.1,.23,4.8,.23,timber);
+    if(hut){
+      box('plaster',u,base+h/2,v,w,h,d,color);
+      box('solid',u,(bottom+base+h)/2,v,w,base+h-bottom,d,white);
+    }else interior(u,v,w,d,h,base,chapel,color);
+    const pitch=.44,rise=w/2*Math.tan(pitch);
+    roofs.push({u,v,run:(w/2+.58)/Math.cos(pitch),width:d+1.14,y:base+h+rise+.235,pitch});
+    for(let i=0;i<10;i++){
+      box('plaster',u,base+h+rise*(i+.5)/10,v,w*(1-i/10),rise/10+.01,d,color);
+    }
+    for(const side of [-1,1]){
+      const half=w/2+.58;
+      box('tile',u+side*half/2,base+h+rise+.12-half/2*Math.tan(pitch),v,half/Math.cos(pitch)+.08,.19,d+1.14,white,-side*pitch);
+      box('wood',u+side*w*.49,base+h/2,front-.045,.18,h,.14,chapel?0xffd89b:timber);
+    }
+    box('tile',u,base+h+rise+.23,v,.24,.24,d+1.2,white);
+    const trim=chapel?0xc49b63:hut?0x68432d:0x386974;
+    function opening(x,y,width,t){
+      box('plaster',x,y,front-.058,width+.26,t+.26,.13,chapel?0xc8a469:white);
+      box('wood',x,y,front-.14,width,t,.085,trim);
+      if(x!==u){
+        box('plaster',x,y,front-.2,width*.77,t*.79,.05,0x29383a);
+        box('wood',x,y,front-.25,.062,t,.06,white);
+        box('wood',x,y,front-.25,width,.065,.06,white);
+      }else box('wood',x,y,front-.2,.05,t,.05,0x392319);
+    }
+    const door=chapel?3.4:2.23;
+    if(hut)opening(u,base+door/2,1.2,door);
+    for(const side of [-1,1])opening(u+side*w*.32,base+(chapel?4.35:1.65),1,1.45);
+    for(const side of [-1,1])for(const off of [-.24,.24]){
+      const x=u+side*w/2,y=base+(chapel?3.6:1.65),z=v+off*d;
+      box('plaster',x,y,z,.19,1.56,1.28,white);
+      box('wood',x+side*.11,y,z,.08,1.34,1.08,0x334547);
+      box('wood',x+side*.17,y,z,.08,1.34,.07,white);
+    }
+    if(!chapel){
+      const porch=front-1.17;
+      box('wood',u,base+2.32,porch,w,.14,.16,timber);
+      for(let i=-3;i<=3;i++)box('wood',u+i*w/7,base+2.48,front-.69,.09,.11,1.48,timber,0,.21);
+      // Full continuous veranda deck across both wings and center doorway.
+      box('wood',u,base-.095,front-.62,w,.19,1.4,timber);
+      box('solid',u,base-.095,front-.62,w,.19,1.4,white);
+      if(!hut){
+        const cFoot=Math.min(base-.8,height(u,porch)-.5);
+        box('rock',u,(base+cFoot-.19)/2,front-.63,2.04,base-cFoot-.19,1.33,0xbca685);
+        box('solid',u,(base+cFoot)/2,front-.63,2.04,base-cFoot,1.33,white);
+      }else{
+        for(const x of [u-1.1,u+1.1]){
+          box('wood',x,-.75,porch+.2,.21,4.8,.21,timber);
+        }
+      }
+      for(const side of [-1,1]){
+        const span=w/2-1.37,x=u+side*(1+span/2);
+        for(const y of [.2,.88])box('wood',x,base+y,porch,span,.09,.1,timber);
+        for(let i=0;i<=8;i++)box('wood',x+span*(i/8-.5),base+.46,porch,.06,.92,.068,timber);
+        box('solid',x,base+.38,porch,span,.99,.1,timber);
+        if(!hut){
+          const foot=Math.min(base-.8,height(x,porch)-.5);
+          box('rock',x,(base+foot-.19)/2,front-.63,span+.16,base-foot-.19,1.33,0xbca685);
+          box('solid',x,(base+foot)/2,front-.63,span+.16,base-foot,1.33,white);
+        }
+      }
+      if(hut || u===390 || u===418){
+        fishingNet(lines,u-w/2+.35,porch-.14,base+2.29,w/2-.65);
+        for(let n=0;n<3;n++){
+          const x=u-w/2+.51+n*.45;
+          box('paint',x,base+1.97-.26*n,porch-.25,.12,.22,.12,n===1?0xffc450:0xe26336);
+        }
+      }
+      // Rustic porch benches, covos (fish-trap cages) & hanging amber veranda lanterns.
+      if(!hut && (u===390 || u===404 || u===418 || u===432)){
+        box('wood',u-1.95,base+.38,front-.42,.92,.08,.40,0xa97c50);
+        for(const lx of [-.34,.34])box('wood',u-1.95+lx,base+.19,front-.42,.09,.38,.32,0x7d5837);
+        box('wood',u+1.65,base+.25,porch+.22,.56,.50,.56,0xb38a57);
+        if(u===390)box('wood',u+1.65,base+.72,porch+.25,.48,.42,.48,0xa57c4a);
+        // Hanging veranda lantern right of the doorway
+        box('paint',u+1.1,base+2.08,porch-.14,.14,.26,.14,0xffe08a);
+        box('wood',u+1.1,base+2.24,porch-.14,.18,.07,.18,0x332b24);
+      }
+      // Rustic clay/plaster chimney on the blue cottage (390,115) matching 02-chegada-de-barco.
+      if(u===390){
+        box('plaster',u-2.1,base+h+1.35,v-1.2,.56,2.2,.56,0xc96b4d);
+        box('rock',u-2.1,base+h+2.48,v-1.2,.68,.12,.68,0xe5d8c2);
+      }
+      box('tile',u,base+2.6,front-.66,w+.42,.14,1.56,white,.0,.21);
+      for(const side of [-1,1]){
+        const x=u+side*(w/2-.36);
+        const low=hut?base:height(x,front-1.18);
+        box('wood',x,(base+2.45+low)/2,front-1.18,.14,base+2.45-low,.14,timber);
+      }
+      if(hut){
+        box('wood',u,base-.09,front-.7,w,.18,1.54,timber);
+        box('solid',u,base-.09,front-.7,w,.18,1.54,white);
+        // Wooden stairs down to the beach from the front of the stilt veranda.
+        addStairs(u,base,porch-.16,porch-2.25,1.72,'wood',true);
+      }
+    }
+    if(chapel){
+      for(const side of [-1,1]){
+        for(const x of [1.36,4.21]){
+          box('plaster',u+side*x,base+3.23,front-.17,.29,6.46,.29,white);
+          box('plaster',u+side*x,base+.32,front-.2,.45,.64,.42,0xdab478);
+        }
+        box('plaster',u+side*2.22,base+h+rise*.5,front-.21,4.96,.31,.35,white,-side*pitch);
+      }
+      box('plaster',u,base+h-.14,front-.16,9.46,.28,.36,white);
+      for(let i=0;i<10;i++){
+        const dy=(i-4.5)*.1;
+        box('wood',u,base+7.32+dy,front-.15,2*Math.sqrt(.25-dy*dy),.102,.13,0x463322);
+      }
+      const x=u-5.55;
+      box('plaster',x,base+4.5,front+1.55,2.9,11,3.1,white);
+      box('solid',x,base+4.5,front+1.55,2.9,11,3.1,white);
+      for(const y of [6.6,9.9])box('plaster',x,base+y,front+1.55,3.32,.28,3.52,0xdab478);
+      box('wood',x,base+8.26,front-.05,1.36,2.14,.12,0x271c12);
+      for(let j=0;j<9;j++)box('plaster',x,base+10.12+j*.19,front+1.55,2.9-j*.3,.2,3-j*.3,white);
+      for(const [a,b,c] of [[x,base+12.3,front+1.55],[u,base+h+rise+1,front]]){
+        box('wood',a,b,c,.14,1.9,.15,timber);
+        box('wood',a,b+.29,c,1.1,.14,.15,timber);
+      }
+    }
+    if(!hut){
+      if(chapel){
+        // Churchyard terrace landing (adro) + monumental two-flight stone staircase ending flush at the street edge.
+        const adroZ=front-1.65;
+        addStairs(u,base,adroZ,138.65,3.85,'rock',true,1.75);
+      }else{
+        const zStart=front-1.32;
+        const backRow=u===408 || u===386;
+        const sv=streetVAt(u);
+        const zTarget=backRow?zStart-2.45:Math.max(sv+1.45,zStart-5.2);
+        addStairs(u,base,zStart,zTarget,1.88,'rock',!backRow && base-height(u,zTarget)>1.2);
+      }
+    }
+  }
+  for(const plot of plots)house(...plot);
+  house(449,151,white,false,true);
+  for(const [u,start,end] of docks){
+    const boat=u+(u===438?-2.65:2.65),along=start+4;
+    canoe(batch('paint'),box,boat,along,u===406?0x277b85:u===438?0x39795b:u===478?0x315884:0xb35c3b);
+    lines.push(boat,.54,-along+2.65,u+Math.sign(boat-u)*1.16,1.24,-start-.2);
+    const len=end-start;
+    box('solid',u,.89,(start+end)/2,2.55,.24,len,white);
+    for(let i=0;i<len*4;i++)box('wood',u,.935,start+.125+i*.25,2.55,.15,.242,i%3?timber:0xf4d6a6);
+    for(const s of [-1,1]){
+      box('wood',u+s*.92,.74,(start+end)/2,.21,.26,len,timber);
+      for(let v=start+.2;v<end;v+=3){
+        box('wood',u+s*1.16,-1.35,v,.21,5.55,.21,timber);
+        // Underwater intertidal oyster & barnacle clusters on every submerged pier piling (06-mergulho.png).
+        for(let k=0;k<4;k++){
+          const ang=k*1.57+v,oy=-.95+(k%3)*.42;
+          box('rock',u+s*1.16+Math.cos(ang)*.13,oy,v+Math.sin(ang)*.13,.15,.22,.15,k%2?0x948c7c:0x767062);
+        }
+      }
+    }
+    // Rubber tire fender & warm pier lantern post at the outer head of each pier.
+    box('paint',u+1.26,.78,start+1.8,.16,.58,.58,0x272a2e);
+    box('wood',u-.96,1.95,start+1.2,.14,2.05,.14,0x6e4d33);
+    box('paint',u-.96,2.98,start+1.2,.24,.30,.24,0xffe494);
+  }
+  // Beached painted wooden canoes resting angled on the cove sand (02-chegada-de-barco.png).
+  for(const [bu,bv,bcol,byaw,bpitch] of [[394,74,0xd69b3a,.42,.06],[424,98,0x2e7588,-.34,.04],[524,127.5,0x497d56,.28,.05]]){
+    canoe(batch('paint'),box,bu,bv,bcol,height(bu,bv)+.14,byaw,bpitch);
+  }
+  // Open-air Rancho de Pesca on pilings directly beside Dock 1 (406), with hanging buoys, nets & fish traps.
+  {
+    const ru=401.9,rv=86.5,rw=5.6,rd=5.8,ry=1.01,rh=2.55;
+    box('solid',ru,ry-.11,rv,rw,.22,rd,white);
+    for(let i=0;i<22;i++)box('wood',ru,ry-.07,rv-rd/2+.13+i*(rd/22),rw,.14,rd/22-.01,i%2?timber:0xc69464);
+    for(const sx of [-1,0,1])for(const sz of [-1,1]){
+      const px=ru+sx*(rw/2-.24),pz=rv+sz*(rd/2-.24);
+      box('wood',px,ry-1.5,pz,.21,3.2,.21,0x7d5638);
+      if(sz===-1 || sx===-1 || sx===1)box('wood',px,ry+rh/2,pz,.17,rh,.17,0x8f6644);
+    }
+    for(const [bx,bz,bw,bd] of [[ru-rw/2+.16,rv,0.12,rd-.3],[ru,rv-rd/2+.16,rw-.3,0.12]]){
+      box('wood',bx,ry+.86,bz,bw,.12,bd,timber);
+      box('solid',bx,ry+.5,bz,bw+.08,1.0,bd+.08,white);
+    }
+    const rPitch=.38,rRise=(rw/2)*Math.tan(rPitch),rHalf=rw/2+.48;
+    roofs.push({u:ru,v:rv,run:rHalf/Math.cos(rPitch),width:rd+.85,y:ry+rh+rRise+.14,pitch:rPitch});
+    for(const s of [-1,1])box('tile',ru+s*rHalf/2,ry+rh+rRise+.04-rHalf/2*Math.tan(rPitch),rv,rHalf/Math.cos(rPitch)+.08,.16,rd+.85,white,-s*rPitch);
+    box('tile',ru,ry+rh+rRise+.14,rv,.22,.22,rd+.9,white);
+    fishingNet(lines,ru-rw/2+.3,rv-rd/2-.06,ry+rh-.12,rw-.6);
+    for(let n=0;n<4;n++){
+      const fx=ru-rw/2+.75+n*1.1;
+      box('paint',fx,ry+1.98-.12*(n%2),rv-rd/2-.1,.16,.26,.16,[0xe25833,0xf2c144,0x347c98,0xd97d3a][n]);
+    }
+    // Stacked wooden fish crates / traps inside the shed
+    for(const [cx,cy,cz] of [[ru-1.7,ry+.28,rv+1.4],[ru-1.7,ry+.82,rv+1.5],[ru-1.0,ry+.28,rv+1.7]]){
+      box('wood',cx,cy,cz,.68,.54,.54,0x9e734c);
+      box('solid',cx,cy,cz,.68,.54,.54,white);
+    }
+  }
+  // Boatyard (Estaleiro) at Porto das Canoas (538, 142): open timber shelter with hull under construction on stocks.
+  {
+    const eu=538,ev=142.5,ew=6.2,ed=5.2,eh=2.9;
+    const eb=Math.max(height(eu,ev),1.65);
+    box('rock',eu,eb-.22,ev,ew+.2,.46,ed+.2,0xc7b99e);
+    box('solid',eu,eb-.22,ev,ew+.2,.46,ed+.2,white);
+    for(const sx of [-1,0,1])for(const sz of [-1,1]){
+      box('wood',eu+sx*(ew/2-.22),eb+eh/2,ev+sz*(ed/2-.22),.19,eh,.19,0x7e5a3b);
+    }
+    const ePitch=.38,eRise=(ew/2)*Math.tan(ePitch),eHalf=ew/2+.5;
+    roofs.push({u:eu,v:ev,run:eHalf/Math.cos(ePitch),width:ed+.9,y:eb+eh+eRise+.14,pitch:ePitch});
+    for(const s of [-1,1])box('tile',eu+s*eHalf/2,eb+eh+eRise+.04-eHalf/2*Math.tan(ePitch),ev,eHalf/Math.cos(ePitch)+.08,.16,ed+.9,white,-s*ePitch);
+    box('tile',eu,eb+eh+eRise+.14,ev,.22,.22,ed+.94,white);
+    // Boat keel & hull raised onto sawhorses inside the Estaleiro
+    for(const dz of [-1.2,1.2])box('wood',eu,eb+.28,ev+dz,1.4,.52,.18,0x8b623f);
+    canoe(batch('paint'),box,eu,ev,0xc48b58,eb+.42);
+  }
+  // Connect each waterfront stilt hut directly to its adjacent wooden pier (and Peixaria 514,128 to east street).
+  for(const [dockU,hutU,hutV] of [[406,414,96],[438,445,109],[478,485,119]]){
+    const zBridge=hutV-2.5-.62;
+    const uStart=dockU+1.26,uEnd=hutU-2.75;
+    const span=uEnd-uStart;
+    const steps=4;
+    const stepW=span/steps;
+    for(let i=0;i<steps;i++){
+      const sx=uStart+(i+.5)*stepW;
+      const sy=1.01+((i+1)/steps)*(1.64-1.01);
+      box('wood',sx,sy-.075,zBridge,stepW+.05,.15,1.88,i%2?timber:0xe4b887);
+      box('solid',sx,sy-.075,zBridge,stepW+.05,.15,1.88,white);
+      if(i===1 || i===3){
+        for(const sz of [-.78,.78])box('wood',sx,-1.1,zBridge+sz,.17,4.8,.17,timber);
+      }
+    }
+  }
+  // Timber boardwalk along the east side of Peixaria (514,128) connecting street (517.9,136.5) to its veranda.
+  box('wood',517.9,1.64-.08,130.6,2.1,.16,12.2,timber);
+  box('solid',517.9,1.64-.08,130.6,2.1,.16,12.2,white);
+  for(const sz of [125.5,130.5,135.5])for(const sx of [517.0,518.8])box('wood',sx,.45,sz,.16,2.4,.16,0x7d5638);
+  box('wood',516.8,1.64-.08,124.9,1.8,.16,1.4,timber);
+  box('solid',516.8,1.64-.08,124.9,1.8,.16,1.4,white);
+  // Keep gates open opposite doors and leave the path to the chapel clear.
+  for(const [x,z] of [[390,109],[404,116],[418,128],[465,138],[487,137]]){
+    for(const side of [-1,1]){
+      const center=x+side*2.63;
+      box('solid',center,height(center,z)+.45,z,2.46,1,.11,white);
+      for(let j=0;j<10;j++){
+        const a=x+side*(1.46+j*.26),y=height(a,z);
+        box('wood',a,y+.48,z,.12,1.04+.07*Math.sin(j*2),.095,timber);
+        if(j<9)for(const h of [.28,.78])box('wood',a+side*.13,y+h,z+.08,.29,.095,.072,timber);
+      }
+    }
+  }
+  // Stagger the paving joints and sample the same triangular floor as the player.
+  // Also clamp excessive cross-slope so flagstones lie flush without twisting or burying edges.
+  const joints=[];
+  function path(nodes,width,stepped=false){
+    const b=batch('rock');
+    while(joints.length<b.uv.length)joints.push(.5,.5);
+    for(let j=1;j<nodes.length;j++){
+      const [x,z]=nodes[j-1],[a,c]=nodes[j],len=Math.hypot(a-x,c-z);
+      if(len<.05)continue;
+      const midSteps=stepped?Math.max(1,Math.ceil(len/.42)):Math.ceil(len/.48);
+      if(stepped){
+        for(let i=0;i<midSteps;i++){
+          const t0=i/midSteps,t1=(i+1)/midSteps,tm=(t0+t1)*.5;
+          const u=x+(a-x)*tm,v=z+(c-z)*tm;
+          point.set(u,0,-v).applyMatrix4(root.matrixWorld);
+          const py=bedHeight(point.x,point.z)+.06;
+          const yaw=Math.atan2(a-x,-(c-z));
+          const seed=randomAt(Math.round(u*10),i,868);
+          const tileLen=len/midSteps+.05;
+          box('rock',u,py-.22,v,width,.44,tileLen,seed>.7?0xd6a67d:0xe0d2bc,0,0,-yaw);
+          box('solid',u,py-.22,v,width,.44,tileLen,white,0,0,-yaw);
+        }
+        while(joints.length<b.uv.length)joints.push(.5,.5);
+        continue;
+      }
+      const n=midSteps,cols=Math.max(2,Math.round(width/.37));
+      function vertex(i,k){
+        const offset=(k/cols-.5)*width;
+        const t=Math.min(1,Math.max(0,i/n));
+        const cu=x+(a-x)*t,cv=z+(c-z)*t;
+        const u=cu-(c-z)*offset/len,v=cv+(a-x)*offset/len;
+        point.set(u,0,-v).applyMatrix4(root.matrixWorld);
+        const raw=bedHeight(point.x,point.z);
+        point.set(cu,0,-cv).applyMatrix4(root.matrixWorld);
+        const mid=bedHeight(point.x,point.z);
+        const h=mid+Math.max(-.16,Math.min(.16,raw-mid));
+        return [u,h+.046+(width===3?.014:0),-v];
+      }
+      for(let i=0;i<=n;i++)for(let k=0;k<cols;k++){
+        const shift=k%2*.5;
+        if(i===n && !shift)continue;
+        const l=i-shift,r=l+1;
+        const corners=[vertex(l,k),vertex(r,k),vertex(r,k+1),vertex(l,k+1)];
+        const seed=randomAt(x+i,k,868);
+        const brick=Math.sin((x+i)*.57+k*.43)+seed>.98;
+        tint.setHex(brick?0xd38254:0xe0d2bc).multiplyScalar(.75+.48*seed);
+        for(const id of [0,1,2,0,2,3]){
+          const p=corners[id];
+          b.positions.push(...p);
+          b.colors.push(tint.r,tint.g,tint.b);
+          b.uv.push(p[0]*.64+seed,p[2]*.64);
+          joints.push(id===1||id===2?1:0,id>1?1:0);
+        }
+      }
+    }
+  }
+  path(street,3);
+  // Front-row cottage walks stop cleanly at each staircase foot.
+  for(const [x,z] of [[390,115],[404,123],[418,135],[432,144],[465,145],[487,144]]){
+    const sv=streetVAt(x),front=z-3.3,zStart=front-1.32;
+    const zTarget=Math.max(sv+1.45,zStart-5.2);
+    if(zTarget>sv+.4)path([[x,sv],[x,zTarget+.15]],1.6);
+  }
+  // Upper-row cottage walks route cleanly through open side alleys with flat stone steps (never clipping roofs).
+  path([[382,105],[381.4,116]],1.55,false);
+  path([[381.4,116],[381.4,130.5]],1.55,true);
+  path([[381.4,130.5],[386,130.5]],1.55,false);
+  path([[411.5,118.5],[411.5,127]],1.55,false);
+  path([[411.5,127],[411.5,137.2]],1.55,true);
+  path([[411.5,137.2],[408,137.2]],1.55,false);
+  function wall(start,end,v0,slope,pierStart=true,pierEnd=true){
+    const yaw=Math.atan(slope);
+    for(let row=0;row<5;row++){
+      let x=start;
+      while(x<end-.01){
+        const stone=randomAt(Math.round(x*100),row,869);
+        const len=Math.min(end-x,x===start && row%2?.33:.48+.42*stone);
+        const u=x+len*.5,v=v0+(u-start)*slope;
+        const low=height(x,v0+(x-start)*slope),high=height(x+len,v0+(x+len-start)*slope);
+        const angle=Math.atan2(high-low,len/Math.cos(yaw));
+        const cap=row===4;
+        const y=(low+high)*.5+row*.222-.06-(cap?.028:0);
+        const tone=cap?0xf3dfb9:stone>.68?0xe6cfaf:stone>.32?0xbab4a5:0x988569;
+        box('rock',u,y,v,Math.max(.03,Math.hypot(len/Math.cos(yaw),high-low)-.014),
+          row===0?.54:cap?.15+.026*stone:.211,cap?.62:.43+.16*stone,tone,angle,0,yaw);
+        if(cap){
+          box('solid',u,y-.44,v,len/Math.cos(yaw),1.04,.57,white,angle,0,yaw);
+          box('rock',u,y-.5,v,len/Math.cos(yaw)+.01,1,.39,0x695f4c,angle,0,yaw);
+        }
+        x+=len;
+      }
+    }
+    for(const [flag,px,pv] of [[pierStart,start,v0],[pierEnd,end,v0+(end-start)*slope]]){
+      if(!flag)continue;
+      const py=height(px,pv);
+      for(const k of ['rock','solid'])box(k,px,py+.48,pv,.68,1.35,.68,k==='rock'?0xded1ba:white,0,0,yaw);
+      box('rock',px,py+1.19,pv,.78,.14,.78,0xf3dfb9,0,0,yaw);
+    }
+  }
+  // Seaside parapet walls follow Rua das Canoas with clean stone-pier openings ONLY for the dock paths.
+  wall(385,401,103.95,7/19,true,false);
+  wall(401,404.3,109.84,12/19,false,true);
+  wall(407.7,420,114.07,12/19,true,false);
+  wall(420,434,121.65,10/14,false,false);
+  wall(434,436.3,131.65,3/15,false,true);
+  wall(439.7,449,132.79,3/15,true,false);
+  wall(449,470,134.65,-4/21,false,false);
+  wall(470,476.3,130.84,2/23,false,true);
+  wall(479.7,493,131.68,2/23,true,false);
+  wall(493,516.4,132.84,3/21,false,true);
+  wall(519.4,534.0,135.42,-2/22,true,true);
+  // Cais de pedra & Escadaria da Ponta Sul (388,59 -> 382,105).
+  box('rock',388,.35,59,4.4,1.34,4.2,0xb8ab95);
+  box('solid',388,.35,59,4.4,1.34,4.2,white);
+  box('rock',388,1.03,59,4.5,.1,4.3,0xe4d7c0);
+  for(const sx of [386.3,389.7])box('wood',sx,1.25,57.4,.22,.56,.22,0x7d5638);
+  path([[388,61],[386,69],[383.5,80],[382,92]],2.35,true);
+  path([[382,92],[382,105]],2.35,false);
+  // Dock approaches along the waterfront (Porto das Canoas 536 uses stepped path cleanly; 406/438/478 stay smooth).
+  for(const [x,,z] of docks){
+    const topV=x===406?114.5:x===438?135:x===478?134.5:136;
+    path([[x,z],[x,topV]],2.3,false);
+  }
+  // Trilha do Rio: shaded jungle footpath from Rua das Canoas (382,105) to the Ponte Rústica & Cachoeiras (165,199).
+  path([[382,105],[368,110],[352,116],[334,124],[312,135],[288,149],[262,165],[236,178],[212,188],[192,190]],1.55,false);
+  path([[192,190],[182,196],[172,199],[165,199]],1.55,true);
+  // Trilha Leste: stepped climb out of Porto das Canoas (536,136) over the coastal ridge to the eastern beach cove (686,200).
+  path([[536,136],[547,143],[558,150]],1.55,true);
+  path([[558,150],[574,160],[594,171],[616,184],[634,193]],1.55,false);
+  path([[634,193],[656,198]],1.55,true);
+  path([[656,198],[676,199],[686,200]],1.55,false);
+  for(const [key,b] of batches){
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new Float32BufferAttribute(b.positions,3));
+    geo.setAttribute('color',new Float32BufferAttribute(b.colors,3));
+    geo.setAttribute('uv',new Float32BufferAttribute(b.uv,2));
+    geo.computeVertexNormals();
+    const [map,normalMap,roughnessMap]=photos?.[key]??[null,null,null];
+    const mat=new MeshStandardMaterial({vertexColors:true,map,normalMap,roughnessMap});
+    if(key==='plaster')ageWalls(mat,photos?.rock?.[0]);
+    if(key==='rock'){
+      while(joints.length<b.uv.length)joints.push(.5,.5);
+      geo.setAttribute('joint',new Float32BufferAttribute(joints,2));
+      mat.onBeforeCompile=shader=>{
+        shader.vertexShader='attribute vec2 joint; varying vec2 slab;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          slab=joint;
+        `);
+        shader.fragmentShader='varying vec2 slab;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec2 rim=min(slab,1.-slab);
+          float edge=min(rim.x,rim.y);
+          float aa=max(.003,fwidth(edge));
+          float groove=1.-smoothstep(.014-aa,.014+aa,edge);
+          diffuseColor.rgb*=1.-.62*groove*(1.-smoothstep(.06,.27,aa));
+        `);
+      };
+    }
+    if(key==='paint')mat.side=DoubleSide;
+    mat.color.multiplyScalar(key==='plaster'?1.65:key==='wood'?2.1:1);
+    const mesh=new Mesh(geo,mat);
+    mesh.castShadow=mesh.receiveShadow=true;
+    (key==='solid'?solid:root).add(mesh);
+  }
+  cube.dispose();
+  const caps=clayTiles(roofs),nets=ropes(lines);
+  root.add(caps,nets);
+  let sign;
+  if(typeof document!=='undefined'){
+    const canvas=document.createElement('canvas');
+    canvas.width=768;canvas.height=100;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#164747';ctx.fillRect(0,0,768,100);
+    ctx.strokeStyle='#f8dfa2';ctx.lineWidth=4;ctx.strokeRect(6,6,756,88);
+    ctx.fillStyle='#fff0c2';ctx.font='bold 56px Georgia';ctx.textAlign='center';
+    ctx.fillText('VENDA DO PESCADOR',384,69);
+    const map=new CanvasTexture(canvas);
+    map.colorSpace=SRGBColorSpace;
+    sign=new Mesh(new PlaneGeometry(3.42,.45),new MeshBasicMaterial({map}));
+    const shop=rooms.find(r=>r.u===404);
+    sign.position.set(shop.u,shop.base+2.55,-shop.front+1.55);
+    root.add(sign);
+  }
+  solid.updateMatrixWorld(true);
+  const collider=new IslandCollision(solid);
+  const locals=residents(street,rooms.find(r=>r.u===404),height,forest.cottonUrl,forest.residentSource);
+  root.add(locals.mesh);
+  function release(group){
+    for(const mesh of group.children){mesh.dispose?.();mesh.geometry.dispose();mesh.material.dispose();}
+  }
+  release(solid);
+  return {root,collider,rooms,counter,interaction(camera){
+    if(!root.visible)return null;
+    const conversation=locals.interaction(camera);
+    if(conversation)return conversation;
+    if(camera.position.distanceToSquared(counter)>6.25)return null;
+    toward.subVectors(counter,camera.position);
+    if(toward.y>0 || toward.y< -1.5)return null;
+    toward.y=0;
+    if(camera.getWorldDirection(look).dot(toward.normalize())>.44)
+      return {trade:true,label:'para vender peixe'};
+    return null;
+  },detail(range,time=0,hour=9,eye){
+    locals.update(root.visible?range:Infinity,time,hour,eye);
+    caps.visible=range<145;
+    nets.visible=range<120;
+  },dispose(){root.removeFromParent();locals.dispose();sign?.material.map.dispose();release(root);}};
+}

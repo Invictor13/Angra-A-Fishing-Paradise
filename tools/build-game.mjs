@@ -15,20 +15,20 @@ const options={bundle:true,minify:true,format:'iife',target:'es2020',
   tsconfig:'jsconfig.json',legalComments:'eof',write:false};
 const packs=new Map();
 const resources={name:'angra-resources',setup(builder){
-  builder.onLoad({filter:/\.(glb|bin|jpg)$/},({path})=>{
+  builder.onLoad({filter:/\.(glb|bin|jpg|webp)$/},({path})=>{
     const id=relative(process.cwd(),path).split(sep).join('/');
-    const jpeg=id.endsWith('.jpg');
-    const pack=jpeg?'textures':id.endsWith('igreja-bonfim-modulo.glb')?'island':
+    const image=/\.(jpg|webp)$/.test(id);
+    const pack=image?'textures':id.endsWith('igreja-bonfim-modulo.glb')?'island':
       id.includes('/Peixes/')?'fauna':'environment';
     if(!packs.has(pack))packs.set(pack,new Map());
     const raw=readFileSync(path);
-    const data=jpeg?'data:image/jpeg;base64,'+raw.toString('base64'):
+    const data=image?'data:image/'+(id.endsWith('.webp')?'webp':'jpeg')+';base64,'+raw.toString('base64'):
       gzipSync(raw,{level:9}).toString('base64');
     packs.get(pack).set(id,data);
-    // On Pages the original JPEG is already a cacheable, compressed file.
+    // On Pages the original image is already a cacheable, compressed file.
     const hash=createHash('sha256').update(raw).digest('hex').slice(0,16);
     const url='./'+id.split('/').map(encodeURIComponent).join('/')+'?v='+hash;
-    const source=jpeg?'location.protocol!=="file:" ? '+JSON.stringify(url)+' : ':'';
+    const source=image?'location.protocol!=="file:" ? '+JSON.stringify(url)+' : ':'';
     return {contents:'export default '+source+'globalThis.__angraAssets['+JSON.stringify(id)+'];',loader:'js'};
   });
 }};

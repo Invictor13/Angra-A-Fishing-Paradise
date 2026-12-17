@@ -150,6 +150,8 @@ button:disabled { cursor: wait; opacity: .65; }
   pointer-events: auto;
 }
 .hud-pause-btn svg { width: 15px; height: 15px; }
+.aim-ui.village-speech { top: 68%; max-width: min(510px, 88%); }
+.village-speech .feedback { line-height: 1.45; padding: 9px 14px; }
 body.touch-ui .hud-pause-btn { display: inline-flex; }
 
 .crosshair {
@@ -1254,6 +1256,21 @@ body.touch-ui #air svg { display: none; }
 }
 
 .chart-modal { width: min(620px, 95vw); }
+.chart-tabs { display:flex;gap:6px;margin:0 0 12px; }
+.chart-tabs button,.world-chart button,#crossing-go { background:#113a42;color:#eff9ef;border:1px solid #76b9b7;border-radius:9px;padding:9px 13px;font:600 13px system-ui;cursor:pointer }
+.chart-tabs button[aria-pressed=true],.world-chart button[aria-pressed=true],#crossing-go {background:#f8d999;color:#13383a;border-color:transparent}
+.world-chart {position:relative}
+.world-chart canvas {display:block;width:100%;border-radius:12px}
+.world-chart button {position:absolute;transform:translate(-50%,-50%);max-width:42%;padding:7px 10px}
+#world-bonfim {left:max(18%,80px);top:45%}
+#world-velha {left:69%;top:50%}
+#crossing::after {content:"";position:absolute;inset:0;background:#041319;opacity:var(--fade,0)}
+#crossing-info {font-size:14px;line-height:1.45}
+#crossing-go:disabled {opacity:.55;cursor:default}
+#crossing:not([hidden]) {position:fixed;inset:0;z-index:50;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:11vh;background:linear-gradient(#06191e55,transparent 24%,transparent 58%,#04191fc9);box-shadow:inset 0 7vh #041319,inset 0 -7vh #041319;color:white;text-shadow:0 2px 8px #00171e}
+#crossing small {font:600 12px system-ui;text-transform:uppercase;letter-spacing:.13em}
+#crossing strong {font:italic  clamp(24px,4vw,46px) Georgia;margin:7px}
+#crossing progress {width:min(330px,70vw);height:4px;accent-color:#ffdfa1}
 #chart { margin-top: 14px; }
 #chart-map {position:relative;aspect-ratio:1.8;isolation:isolate;border:1px solid #80d7d457;border-radius:14px;overflow:hidden;background:#0c3344}
 #chart-map :is(canvas,svg){position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

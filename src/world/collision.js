@@ -43,7 +43,12 @@ export class IslandCollision {
       const contact = this.tree.capsuleIntersect(this.capsule);
       if (!contact || contact.depth < 0.00001) break;
       grounded ||= contact.normal.y > 0.52;
-      this.capsule.translate(contact.normal.multiplyScalar(contact.depth + 0.001));
+      // Lift vertically on walkable island slopes so gravity cannot drive lateral drift.
+      if(this.terrain && contact.normal.y>.75){
+        const lift=(contact.depth+.001)/contact.normal.y;
+        this.capsule.start.y+=lift;
+        this.capsule.end.y+=lift;
+      }else this.capsule.translate(contact.normal.multiplyScalar(contact.depth + 0.001));
     }
 
     position.copy(this.capsule.start);

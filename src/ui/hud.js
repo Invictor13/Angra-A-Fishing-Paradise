@@ -166,6 +166,7 @@ export function createHud() {
 
       const active = session.controlsRod;
       const text = label ? '' : message;
+      feedback.parentElement.classList.toggle('village-speech',Boolean(extra.speaking && !label));
       feedback.classList.toggle('sr-only', active);
       fishingControls.hidden = !active;
       hotbar.hidden = active;

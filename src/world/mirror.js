@@ -52,7 +52,8 @@ export class SeaMirror {
     this.boat=boat;
     this.scene=new Scene();
     this.cam=new PerspectiveCamera();
-    this.target=new WebGLRenderTarget(384,216);
+    const res=ocean.limited ? [384, 216] : [512, 288];
+    this.target=new WebGLRenderTarget(res[0], res[1]);
     this.color=new Color();
     this.dir=new Vector3();
     this.matrix=new Matrix4();
@@ -84,19 +85,17 @@ export class SeaMirror {
     this.scene.add(this.land,this.hull);
   }
 
-  update(renderer,camera,now){
+  update(renderer,camera){
     const {seaLevel,uniforms:u}=this.ocean;
+    u.mirrorLevel.value=seaLevel;
     const p=camera.position;
     const dist=Math.min(p.length(),p.distanceTo(this.boat.position));
-    if(p.y<=seaLevel || u.immersed.value>.2 || dist>85){
+    if(p.y<=seaLevel || u.immersed.value>.2 || dist>130){
       u.mirrorStrength.value=0;
-      this.next=0;
       return;
     }
-    u.mirrorStrength.value=Math.min(1,(85-dist)/22);
-    if(now<this.next)return;
-    this.next=now+85;
-    this.land.visible=p.length()<90;
+    u.mirrorStrength.value=Math.min(1,(130-dist)/32);
+    this.land.visible=p.length()<135;
     this.boat.updateWorldMatrix(true,false);
     this.hull.matrix.copy(this.boat.matrixWorld);
     this.hull.matrixWorldNeedsUpdate=true;

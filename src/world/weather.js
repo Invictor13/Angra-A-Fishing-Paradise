@@ -16,10 +16,12 @@ const whiteSun = new Color('#fff2da');
 const stormSun = new Color('#aec7dc');
 const deepSky = new Color('#344b86');
 const clearSky = new Color('#c6e9ff');
-const rainSky = new Color('#a5bdce');
+const rainSky = new Color('#7f94a5');
 const nightGround = new Color('#313d55');
 const dayGround = new Color('#b7ad85');
 const duskHaze = new Color('#dfa18c');
+const overcastHorizon = new Color();
+const mistHorizon = new Color();
 
 export class Weather {
   constructor(renderer, lighting) {
@@ -67,7 +69,7 @@ export class Weather {
       }
     }
     this.stormTime+=dt;
-    this.drift+=dt*(.27+this.uniforms.seaState.value*1.95+this.uniforms.gust.value*2.6);
+    this.drift+=dt*(0.28+this.uniforms.seaState.value*1.65+this.uniforms.rain.value*1.45+this.uniforms.gust.value*2.4);
     this.update();
     const strike=this.strike;
     if(strike && !strike.placed && this.stormTime>=strike.at){
@@ -135,21 +137,37 @@ export class Weather {
     this.uniforms.daylight.value = daylight;
     this.uniforms.twilight.value = twilight;
     this.uniforms.rain.value = rain;
+    const overcast = Math.max(
+      MathUtils.smoothstep(cover, 0.35, 1.0) * (0.38 + 0.62 * rain),
+      MathUtils.smoothstep(rain, 0.08, 0.28) * 0.88,
+    );
+    overcastHorizon.setRGB(
+      MathUtils.lerp(0.025, 0.24, daylight),
+      MathUtils.lerp(0.042, 0.32, daylight),
+      MathUtils.lerp(0.072, 0.39, daylight),
+    );
+    mistHorizon.setRGB(
+      MathUtils.lerp(0.022, 0.27, daylight),
+      MathUtils.lerp(0.036, 0.33, daylight),
+      MathUtils.lerp(0.062, 0.38, daylight),
+    );
     this.horizon.setRGB(
       MathUtils.lerp(0.042, 0.42, daylight),
       MathUtils.lerp(0.071, 0.68, daylight),
       MathUtils.lerp(0.15, 0.84, daylight),
-    ).lerp(duskHaze,twilight*.52*(1-rain)).lerp(rainSky, rain * 0.56 * daylight);
+    ).lerp(duskHaze, twilight * 0.52 * (1 - rain))
+      .lerp(overcastHorizon, overcast * 0.92)
+      .lerp(mistHorizon, Math.min(0.85, mist * 0.70 * (1 - 0.45 * rain)));
 
     const { sun, ambient } = this.lighting;
     const sunlight = MathUtils.smoothstep(elevation, -0.09, 0.43);
     sun.color.copy(elevation < -0.09 ? moonTint : warmSun);
     if (elevation >= -0.09) sun.color.lerp(whiteSun, sunlight).lerp(stormSun, rain * 0.68);
-    sun.intensity = 0.13 + sunlight * (2.85 - rain * 1.12 - cover*.98 - mist*.32);
+    sun.intensity = 0.13 + sunlight * Math.max(0.18, 2.85 - rain * 1.25 - cover * 1.02 - mist * 0.82);
     sun.position.copy(sun.target.position).addScaledVector(this.direction, elevation < -0.09 ? -46 : 46);
-    ambient.color.copy(deepSky).lerp(clearSky, daylight).lerp(rainSky, rain * 0.8);
+    ambient.color.copy(deepSky).lerp(clearSky, daylight).lerp(rainSky, Math.max(rain * 0.8, mist * 0.45));
     ambient.groundColor.copy(nightGround).lerp(dayGround, daylight * (1 - rain * 0.38));
-    ambient.intensity = flash*2.3 + 0.65 + daylight * (1.06 - rain * 0.22 - cover*.19);
+    ambient.intensity = flash*2.3 + 0.65 + daylight * (1.06 - rain * 0.28 - cover * 0.22 - mist * 0.20);
     if (this.elapsed >= this.shadowAfter) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowAfter = this.elapsed + 0.95;

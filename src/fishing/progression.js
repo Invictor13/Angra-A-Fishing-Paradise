@@ -17,7 +17,17 @@ export function progress(records){
     }
   }
   const xp=catches*10+bonus+(records.discoveries?.length??0)*5+Math.min(records.photos??0,10)*3;
-  return {catches,known,xp,level:1+Math.floor(xp/30),available:Math.floor(xp/30)-upgrades.reduce((sum,u)=>sum+(records.mods?.[u.id]??0),0)};
+  const sold=records.villageSales??0;
+  const points=Math.floor(xp/30)+Math.floor(sold/5);
+  const canSell=points<upgrades.reduce((total,u)=>total+u.values.length-1,0);
+  return {catches,known,xp,level:1+Math.floor(xp/30),available:points-upgrades.reduce((sum,u)=>sum+(records.mods?.[u.id]??0),0),canSell,sold};
+}
+
+export function sellFish(records,id){
+  if(!species.some(f=>f.id===id) || !(records[id]?.kept>0) || !progress(records).canSell)return false;
+  records[id].kept--;
+  records.villageSales=(records.villageSales??0)+1;
+  return true;
 }
 
 export function improve(records,id){

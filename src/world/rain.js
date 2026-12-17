@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, LineSegments, Points, ShaderMaterial } from 'three';
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, LineSegments, Mesh, ShaderMaterial } from 'three';
 
 export class Rain {
   constructor(scene, seaLevel, shared) {
@@ -20,21 +20,22 @@ export class Rain {
     geometry.setAttribute('end', new Float32BufferAttribute(ends, 1));
     geometry.setAttribute('weight', new Float32BufferAttribute(weights, 1));
     const material = new ShaderMaterial({
-      uniforms: { ...shared, seaLevel: { value: seaLevel } },
+      uniforms: { ...shared, seaLevel: shared.seaLevel ?? { value: seaLevel } },
       transparent: true,
       depthWrite: false,
       vertexShader: `
-        uniform float time, gust;
+        uniform float time, cloudDrift, rain, gust;
         uniform float seaLevel;
         attribute float end;
         attribute float weight;
         varying float visibility;
         void main() {
           vec3 scale = vec3(24.0, 15.5, 24.0);
-          vec3 drift = time * vec3(0.11, -(0.72 + weight * 0.31), -0.025);
-          drift.x += gust * 0.045;
+          vec2 windDir = vec2(-0.934, 0.357);
+          vec3 drift = vec3(windDir.x * cloudDrift * 0.045, -time * (0.72 + weight * 0.31), windDir.y * cloudDrift * 0.045);
           vec3 local = (fract(position + drift - cameraPosition / scale + 0.5) - 0.5) * scale;
-          vec3 p = cameraPosition + local + end * vec3(0.06 + 0.16 * gust, -0.38, -0.022) * (0.68 + weight * 0.74);
+          float slant = 0.04 + 0.14 * rain + 0.14 * gust;
+          vec3 p = cameraPosition + local + end * vec3(windDir.x * slant, -0.38, windDir.y * slant) * (0.68 + weight * 0.74);
           float distanceToCamera = length(local);
           visibility = smoothstep(0.40, 2.1, distanceToCamera) * (1.0 - smoothstep(7.0, 12.0, distanceToCamera));
           visibility *= smoothstep(seaLevel + 0.01, seaLevel + 0.28, p.y);
@@ -61,51 +62,132 @@ export class Rain {
     this.field.renderOrder = 5;
     this.field.visible = false;
 
-    // Wind-driven sea mist & storm spray skimming across rough swells.
+    // Volumetric drifting smoke/fog banks & low storm scud for Neblina and all rain levels (Garoa, Chuva, Temporal).
+    const puffCount = 256;
     const mistPos = [];
+    const mistCorner = [];
     const mistSeed = [];
-    for (let i = 1; i <= 160; i++) {
-      mistPos.push(
-        fract(i * 0.75487766 + Math.sin(i * 1.3) * 0.06),
-        fract(i * 0.56984029 + Math.cos(i * 0.9) * 0.08),
-        fract(i * 0.43172185 + Math.sin(i * 2.1) * 0.07),
-      );
-      mistSeed.push(fract(Math.sin(i * 91.7) * 412.3));
+    const mistIndex = [];
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (let i = 1; i <= puffCount; i++) {
+      const px = fract(i * 0.75487766 + Math.sin(i * 1.3) * 0.06);
+      const py = fract(i * 0.56984029 + Math.cos(i * 0.9) * 0.08);
+      const pz = fract(i * 0.43172185 + Math.sin(i * 2.1) * 0.07);
+      const sA = fract(Math.sin(i * 91.7) * 412.3);
+      const sB = fract(Math.cos(i * 47.3) * 289.1);
+      const layer = i <= 112 ? 0 : i <= 208 ? 1 : 2;
+      const base = (i - 1) * 4;
+      for (const [cx, cy] of corners) {
+        mistPos.push(px, py, pz);
+        mistCorner.push(cx, cy);
+        mistSeed.push(sA, sB, layer);
+      }
+      mistIndex.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
     const mistGeo = new BufferGeometry();
     mistGeo.setAttribute('position', new Float32BufferAttribute(mistPos, 3));
-    mistGeo.setAttribute('seed', new Float32BufferAttribute(mistSeed, 1));
-    this.mist = new Points(mistGeo, new ShaderMaterial({
-      uniforms: { ...shared, seaLevel: { value: seaLevel } },
+    mistGeo.setAttribute('corner', new Float32BufferAttribute(mistCorner, 2));
+    mistGeo.setAttribute('seed', new Float32BufferAttribute(mistSeed, 3));
+    mistGeo.setIndex(mistIndex);
+    this.mist = new Mesh(mistGeo, new ShaderMaterial({
+      uniforms: { ...shared, seaLevel: shared.seaLevel ?? { value: seaLevel } },
       transparent: true,
       depthWrite: false,
+      side: DoubleSide,
       vertexShader: `
-        uniform float time, gust, seaState, rain, seaLevel;
-        attribute float seed;
-        varying float alpha;
+        uniform float time, cloudDrift, seaState, rain, mist, seaLevel;
+        attribute vec2 corner;
+        attribute vec3 seed;
+        varying vec2 vCorner;
+        varying vec3 vSeed;
+        varying vec3 vViewDir;
+        varying float vAlpha;
+        varying float vWorldY;
+        varying float vHeightAboveSea;
         void main() {
-          vec3 box = vec3(34.0, 2.8, 34.0);
-          float speed = 0.07 + seaState * 0.09 + gust * 0.08;
-          vec3 drift = time * vec3(speed, 0.03 + seed * 0.02, -speed * 0.35);
-          vec2 localXZ = (fract(position.xz + drift.xz - cameraPosition.xz / box.xz + 0.5) - 0.5) * box.xz;
-          float h = fract(position.y + drift.y) * box.y;
-          vec3 p = vec3(cameraPosition.x + localXZ.x, seaLevel + 0.15 + h, cameraPosition.z + localXZ.y);
-          float dist = length(localXZ);
-          float stormBoost = max(smoothstep(0.55, 1.0, seaState) * 0.65, rain * 0.85);
-          alpha = stormBoost * smoothstep(2.5, 6.5, dist) * (1.0 - smoothstep(11.0, 17.0, dist))
-            * smoothstep(0.0, 0.45, h) * (1.0 - smoothstep(1.2, 2.8, h)) * (0.08 + 0.08 * seed);
-          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp((110.0 + seed * 85.0) / max(dist, 2.0), 4.0, 42.0);
+          vec2 boxXZ = vec2(92.0, 92.0);
+          vec2 windDir = vec2(-0.934, 0.357);
+          vec2 driftXZ = windDir * (cloudDrift * (1.95 / 92.0));
+          vec2 localXZ = (fract(position.xz + driftXZ - cameraPosition.xz / boxXZ + 0.5) - 0.5) * boxXZ;
+
+          float layer = seed.z;
+          float isMid = step(0.5, layer) * (1.0 - step(1.5, layer));
+          float isScud = step(1.5, layer);
+          float hMin = layer < 0.5 ? 0.35 : (layer < 1.5 ? 2.8 : 9.5);
+          float hSpan = layer < 0.5 ? 4.4 : (layer < 1.5 ? 7.6 : 11.5);
+          float bob = sin(time * (0.24 + seed.x * 0.20) + seed.y * 6.2831) * (0.28 * (1.0 - rain * 0.6));
+          float centerY = seaLevel + hMin + position.y * hSpan + bob;
+          vec3 center = vec3(cameraPosition.x + localXZ.x, centerY, cameraPosition.z + localXZ.y);
+
+          float width = layer < 0.5 ? (10.0 + seed.x * 5.5) : (layer < 1.5 ? (13.0 + seed.x * 6.5) : (18.0 + seed.x * 8.5));
+          float height = layer < 0.5 ? (4.5 + seed.y * 2.5) : (layer < 1.5 ? (6.0 + seed.y * 3.2) : (7.5 + seed.y * 4.0));
+          vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+          vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+          vec3 worldPos = center + camRight * (corner.x * width * 0.5) + camUp * (corner.y * height * 0.5);
+
+          vec3 toCam = worldPos - cameraPosition;
+          float dist = length(toCam);
+          float edgeDist = length(localXZ);
+
+          float fogFactor = smoothstep(0.10, 0.95, mist);
+          float rainFactor = smoothstep(0.08, 0.95, rain);
+          float sprayFactor = smoothstep(0.65, 1.0, seaState) * 0.45 * (1.0 - step(0.5, layer));
+          float lowMidDensity = clamp(max(max(fogFactor * 1.0, rainFactor * 0.92 + fogFactor * 0.36), sprayFactor), 0.0, 1.0);
+          float scudDensity = clamp(max(rainFactor * 0.95 + smoothstep(0.25, 0.95, mist) * 0.32, fogFactor * 0.68), 0.0, 1.0);
+          float weatherDensity = mix(lowMidDensity, scudDensity, isScud);
+          float layerWeight = mix(mix(1.0, 0.88, isMid), 1.05, isScud);
+
+          float nearFade = smoothstep(2.8, 9.0, dist);
+          float farFade = 1.0 - smoothstep(30.0, 44.5, edgeDist);
+          vAlpha = weatherDensity * layerWeight * nearFade * farFade * (0.21 + 0.11 * seed.x);
+          vCorner = corner;
+          vSeed = seed;
+          vViewDir = toCam / max(0.001, dist);
+          vWorldY = worldPos.y;
+          vHeightAboveSea = worldPos.y - seaLevel;
+          gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
         }
       `,
       fragmentShader: `
-        uniform float daylight, flash, immersed;
-        varying float alpha;
+        uniform sampler2D turbulence;
+        uniform vec3 sun;
+        uniform float cloudDrift, daylight, twilight, rain, flash, immersed, seaLevel;
+        varying vec2 vCorner;
+        varying vec3 vSeed;
+        varying vec3 vViewDir;
+        varying float vAlpha;
+        varying float vWorldY;
+        varying float vHeightAboveSea;
         void main() {
-          vec2 q = gl_PointCoord * 2.0 - 1.0;
-          float soft = exp(-dot(q, q) * 2.4);
-          vec3 col = mix(vec3(0.16, 0.24, 0.34), vec3(0.68, 0.78, 0.85), daylight) + vec3(0.32, 0.44, 0.62) * flash;
-          gl_FragColor = vec4(col, alpha * soft * (1.0 - immersed));
+          float r2 = dot(vCorner, vCorner);
+          if (r2 > 1.0 || vAlpha <= 0.002) discard;
+          float r = sqrt(r2);
+          float radial = exp(-r2 * 1.65) * (1.0 - smoothstep(0.22, 1.0, r));
+
+          float angle = vSeed.y * 6.283185 + cloudDrift * (0.014 + 0.010 * vSeed.x) * (vSeed.x > 0.5 ? 1.0 : -1.0);
+          float ca = cos(angle), sa = sin(angle);
+          vec2 ruv = mat2(ca, -sa, sa, ca) * (vCorner * 0.36) + vec2(vSeed.x, vSeed.y);
+          vec2 scroll = vec2(-0.934, 0.357) * (cloudDrift * 0.012);
+          float n1 = texture2D(turbulence, ruv + scroll).r;
+          float n2 = texture2D(turbulence, ruv * 2.15 + scroll * 1.65).r;
+          float wisp = smoothstep(0.16, 0.78, 0.58 * n1 + 0.42 * n2);
+
+          float seaSoft = smoothstep(seaLevel - 0.35, seaLevel + 0.95, vWorldY);
+          float alpha = vAlpha * radial * wisp * seaSoft * (1.0 - immersed);
+          if (alpha <= 0.002) discard;
+
+          vec3 dayFog = mix(vec3(0.39, 0.45, 0.49), vec3(0.18, 0.22, 0.28), smoothstep(0.12, 0.95, rain));
+          vec3 nightFog = vec3(0.028, 0.042, 0.072);
+          vec3 col = mix(nightFog, dayFog, daylight);
+          col *= mix(1.0, 0.68, smoothstep(8.0, 18.0, vHeightAboveSea) * smoothstep(0.20, 1.0, rain));
+          col = mix(col, vec3(0.44, 0.34, 0.32), twilight * 0.36 * (1.0 - rain * 0.78));
+
+          float sd = max(0.0, dot(vViewDir, sun));
+          float scatter = sd * sd * sd * (1.0 - rain * 0.75) * daylight;
+          col += vec3(0.12, 0.11, 0.09) * scatter;
+          col += vec3(0.28, 0.40, 0.58) * flash * (0.65 + 0.35 * smoothstep(0.0, 6.0, vHeightAboveSea));
+
+          gl_FragColor = vec4(col, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -122,6 +204,10 @@ export class Rain {
   update() {
     const above = this.uniforms.immersed.value < 0.98;
     this.field.visible = this.uniforms.rain.value > 0.035 && above;
-    this.mist.visible = above && (this.uniforms.rain.value > 0.12 || this.uniforms.seaState.value > 0.55);
+    this.mist.visible = above && (
+      this.uniforms.mist.value > 0.10
+      || this.uniforms.rain.value > 0.05
+      || this.uniforms.seaState.value > 0.65
+    );
   }
 }

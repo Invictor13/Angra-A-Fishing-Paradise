@@ -1,4 +1,10 @@
 import { installClock } from './ui/sea-clock.js';
+import { IlhaVelha } from './world/ilha-velha.js';
+import {riverChart} from './world/ilha-velha-aguas.js';
+import foliageUrl from '../modelos/Ambientes/ilha-velha/folhagem.webp';
+import cottonUrl from '../modelos/Ambientes/ilha-velha/fabric_pattern_07_col_1_1k.jpg';
+import facesUrl from '../modelos/Ambientes/ilha-velha/rostos.webp';
+import {crossing,villagePort} from './navigation/crossing.js';
 import { SandTracks } from './world/sand-tracks.js';
 import { chunkSize, exitTunnel } from './world/seabed-field.js';
 import { createView, warmVisible, warmDive, divePreview, shoreVisibility } from './core/view.js';
@@ -20,7 +26,7 @@ import { loadBonfim } from './world/bonfim.js';
 import { limestoneColonies, ShoreWetness } from './world/bonfim-shore.js';
 import { dressChapel, loadChapelPhotos } from './world/chapel-pbr.js';
 import { populateBonfimNature } from './world/bonfim-pbr.js';
-import { bakeCoastMap } from './world/coast-map.js';
+import { bakeCoastMap, trackIslandCoast } from './world/coast-map.js';
 import { Chapel } from './world/chapel.js';
 import { WorldCollision } from './world/collision.js';
 import { Ocean } from './world/ocean.js';
@@ -67,6 +73,10 @@ async function start() {
   ocean.stoneMaps=photos?.rock;
   const rain = new Rain(scene, markers.datum.y, ocean.uniforms);
   const underwater = new Underwater(scene, ocean);
+  const ilhaVelha = new IlhaVelha(scene, markers, collision);
+  ilhaVelha.forest.url=foliageUrl;
+  ilhaVelha.forest.cottonUrl=cottonUrl;
+  ilhaVelha.photos=photos;
   gear.usePhotoFish(underwater);
   const seabed = new ProceduralSeabed(scene, underwater);
   collision.reefRelief = seabed.relief;
@@ -74,6 +84,8 @@ async function start() {
   // Parse assets and construct static colliders once before interaction.
   await Promise.all([seabed.prepare(), habitats.load(), loadReefMaps(underwater,renderer)
     .then(()=>habitats.loadReference())]);
+  ilhaVelha.setSurfaceMaps(underwater.reefMaps,underwater);
+  const updateCoast=trackIslandCoast(ocean,ilhaVelha.survey);
   await reportBoot(84, 'Modelando vegetação costeira e prainha…');
   const selectShoreDetails=populateBonfimNature(bonfim.model, ocean, underwater);
   const colonies=limestoneColonies(bonfim.model,ocean.seaLevel);
@@ -85,15 +97,26 @@ async function start() {
   const audio = new WorldAudio();
   const dive = new Dive(document.getElementById('air'));
   const journal = new FishingJournal(gear.fishModels, () => underwater.reefMaps);
+  journal.river=riverChart(ilhaVelha.forest);
   const spawnYaw = Math.atan2(markers.spawn.x - markers.spawnView.x, markers.spawn.z - markers.spawnView.z);
   const player = new Player(camera, collision, markers.spawn, markers.datum.y, spawnYaw);
   const showcase = new MenuShowcase(camera, ocean, weather, renderer.userData.limited);
-  const boat = new Boat(boatModel, [bonfimPort(markers)], collision, ocean);
+  const boat = new Boat(boatModel, [bonfimPort(markers),villagePort(markers)], collision, ocean);
   const mirror=new SeaMirror(ocean,bonfim.model,boat.model);
   const lens=new Lens(scene,ocean);
   const particles=new DiveParticles(scene,ocean,underwater.lamp);
   const fishing = new Fishing(markers, collision, gear, school, boat);
   const playerBody = await loadPlayerBody(scene, camera, gear, boat);
+  ilhaVelha.forest.residentSource=playerBody;
+  playerBody.facesUrl=facesUrl;
+  const trip=crossing(boat,player,playerBody,camera,weather);
+  let destination=null;
+  const locationName=document.querySelector('#hud-journal-btn span');
+  journal.travel=index=>{
+    if(mode!=='journal'||!journal.chartPanel.open)return;
+    destination=index;
+    journal.chartPanel.close();
+  };
   const tracks = new SandTracks(scene);
   underwater.shadeScene(playerBody.root);
   underwater.shadeScene(playerBody.compass);
@@ -109,6 +132,7 @@ async function start() {
   let anchorNoticeFor = 0;
   let offeredInteraction = null;
   let habitatNotice = '';
+  let reply='',replyUntil=0;
   let habitatUntil = 0;
   let photoHintUntil = 0;
 
@@ -157,6 +181,7 @@ async function start() {
   }
 
   function pause() {
+    if(mode==='crossing')return;
     if (mode === 'menu' || mode === 'journal' || mode === 'tour') return;
     mode = 'menu';
     offeredInteraction = null;
@@ -180,6 +205,7 @@ async function start() {
     fishing.reset();
     boat.reset();
     chapel.reset();
+    replyUntil=0;
     hud.select(0);
     anchorNoticeFor = 0;
     offeredInteraction = null;
@@ -195,6 +221,20 @@ async function start() {
   ]) {
     panel.addEventListener('close', () => {
       document.body.classList.remove('modal-open');
+      if(panel===journal.chartPanel && destination!==null){
+        mode='crossing';
+        offeredInteraction=null;
+        fishing.session.cancel();
+        fishing.select(false);
+        gear.hide();
+        hud.select(0);
+        journal.chart.target=null;
+        dive.reset();
+        elapsed=replyUntil=habitatUntil=anchorNoticeFor=0;
+        document.getElementById('hud').hidden=true;
+        trip.begin(destination);
+        return;
+      }
       input.capture();
       mode = 'play';
       elapsed = 0;
@@ -276,7 +316,7 @@ async function start() {
       if(clock.preview){
         adjustResolution(dt);
         // Animate the preview without advancing fishing, physiology or world time.
-        ocean.uniforms.time.value+=dt;
+        ocean.uniforms.time.value+=dt; ocean.updateTide(dt);
         weather.advanceSky(dt,camera,true);
         ocean.follow(camera);
         rain.update();
@@ -288,7 +328,7 @@ async function start() {
       return;
     }
     let photograph=false;
-    if (mode === 'play') weather.advance(dt, camera);
+    if (mode === 'play'||mode==='crossing') weather.advance(dt, camera);
     else if (mode === 'tour' || (mode === 'menu' && firstPlay)) weather.advanceSky(dt, camera, true);
     ocean.advance(dt);
     mixer.update(dt);
@@ -321,7 +361,7 @@ async function start() {
           return;
         }
       }
-      anchorNoticeFor = Math.max(0, anchorNoticeFor - dt);
+      anchorNoticeFor = Math.max(0, anchorNoticeFor - dt); player.seaLevel = ocean.seaLevel;
       const movement = input.movement();
       const depth = boat.aboard ? 0 : ocean.surface(player.eye.x,player.eye.z)-player.eye.y;
       dive.update(dt,depth,movement,player.pace,commands.lamp);
@@ -344,7 +384,7 @@ async function start() {
       elapsed += dt;
       while (elapsed >= fixedStep) {
         if (boat.anchored) boat.pilot(fixedStep, movement, boat.aboard ? player : null);
-        if (fishingLocked) {
+        if (fishingLocked) { if (!boat.anchored) boat.snapshotStep();
           player.velocity.set(0, 0, 0);
           player.pace = 0;
           player.sprinting = false;
@@ -354,21 +394,31 @@ async function start() {
           if (!boat.anchored && Math.abs(boat.speed) > .02) {
             boat.pilot(fixedStep, { forward: 0, strafe: 0, brake: true });
           }
-          player.move(fixedStep, movement, ocean.surface(player.eye.x, player.eye.z));
+          if (!boat.anchored && Math.abs(boat.speed) <= .02) boat.snapshotStep(); player.move(fixedStep, movement, ocean.surface(player.eye.x, player.eye.z));
           boat.keepPlayerOutside(player);
         }
         elapsed -= fixedStep;
       }
-      boat.pose(dt);
+      boat.pose(dt, elapsed / fixedStep);
       if (boat.aboard) boat.syncRider(player);
       player.syncCamera(dt);
       camera.updateMatrixWorld();
 
       let interaction = fishingLocked && !boat.aboard ? null : boat.interaction(player, camera);
-      if(!fishingLocked && !boat.aboard)interaction=chapel.interaction(camera) ?? interaction;
+      if(!fishingLocked && !boat.aboard)interaction=ilhaVelha.village?.interaction(camera) ?? chapel.interaction(camera) ?? interaction;
+      if(interaction?.talk && ocean.time<replyUntil)interaction=null;
       if (commands.interact && interaction && interaction.label === offeredInteraction?.label
           && interaction.door === offeredInteraction.door && interaction.port === offeredInteraction.port) {
-        if(interaction.door){
+        if(interaction.trade){
+          offeredInteraction=null;
+          openModal(()=>journal.showBackpack(camera,true));
+          return;
+        }
+        if(interaction.talk){
+          reply=interaction.talk();
+          replyUntil=ocean.time+5;
+        }
+        else if(interaction.door){
           playerBody.reachDoor(interaction.door.door,interaction.hit);
           interaction.door.open=!interaction.door.open;
         }
@@ -387,13 +437,15 @@ async function start() {
       audio.update(ocean.time, fishing.session, depth, player.pace, dive);
       if(journal.chart?.target)journal.chart.update();
       const pitch = camera.rotation.x;
-      const message = fishing.feedback(pitch) || (anchorNoticeFor > 0 ? anchorNotice : boat.feedback(pitch))
+      const speaking=ocean.time<replyUntil && !boat.aboard && !fishingLocked;
+      const message = (speaking?reply:'') || fishing.feedback(pitch) || (anchorNoticeFor > 0 ? anchorNotice : boat.feedback(pitch))
         || (ocean.time < photoHintUntil ? 'Selecione a câmera [3] para fotografar' : '')
         || (ocean.time < habitatUntil ? habitatNotice : '');
       const pull = fishing.session.state === 'hooked' ? fishing.session.tension : null;
       const visibleInteraction = interaction?.overboard && message ? null : interaction;
       hud.update(fishing.session.controlsRod ? null : visibleInteraction, message, pull,
         fishing.session, {
+          speaking,
           dive,
           player,
           boat,
@@ -429,14 +481,30 @@ async function start() {
       oceanTime: ocean.time,
       takingPhoto: photograph,
     });
+    if(mode==='crossing')audio.update(ocean.time,fishing.session,0,0,dive);
+    if(mode==='crossing' && trip.frame(now,dt,!destination || (ilhaVelha.ready && ilhaVelha.village))){
+      destination=null;
+      mode='play';
+      elapsed=0;
+      hud.playing(true);
+      input.setActive(true);
+      input.capture();
+    }
+    if(mode==='play'){
+      const region=camera.position.x>635?'Ilha Velha':'Bonfim';
+      if(locationName.textContent!==region)locationName.textContent=region;
+    }
 
     const activeCamera = mode === 'tour'
       ? autoTour.frame(now, dt)
       : (mode === 'menu' && firstPlay ? showcase.frame(dt) : camera);
-    ocean.trackBoat(boat.position, boat.yaw, boat.speed, boat.model);
+    updateCoast(activeCamera.position);
+    ocean.trackBoat(boat.model.position, boat.renderYaw, boat.speed, boat.model);
     ocean.trackSchool(school.center);
     if (mode === 'play') ocean.trackSwimmer(player);
     ocean.follow(activeCamera);
+    ilhaVelha.update(destination===1?{position:boat.ports[1].landing}:activeCamera,
+      ocean.uniforms.immersed.value,ocean.time,ocean.uniforms.daylight.value,weather.hour,destination===1);
     shoreline.update(ocean,activeCamera.position);
     colonies?.selectNear(activeCamera.position,activeCamera);
     selectShoreDetails(activeCamera.position);
