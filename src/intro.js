@@ -172,6 +172,16 @@ function bootIntro() {
     }
   });
 
+  const weakDevice = (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+  const lightMode = new URLSearchParams(location.search).get('modo') === 'leve';
+  const lightBtn = document.getElementById('light-mode');
+  if (lightBtn && lightMode) lightBtn.hidden = true;
+  if (weakDevice && !lightMode && errEl) {
+    errEl.textContent = 'Computador modesto detectado: se travar, use o botão "Modo leve" no menu.';
+    errEl.hidden = false;
+  }
+
   loadMainBundle(
     (loaded, total) => {
       const pct = 4 + (loaded / total) * 60;

@@ -618,7 +618,20 @@ async function start() {
 
 start().catch(error => {
   console.error(error);
-  const msg = 'Não foi possível carregar a ilha. Confirme que o navegador tem WebGL 2 ativo.';
+  // Only blame WebGL when WebGL is actually the problem. Asset/network
+  // failures get their own message so players (and bug reports) point
+  // at the real cause instead of a working graphics stack.
+  const webgl2 = (() => {
+    try { return !!document.createElement('canvas').getContext('webgl2'); }
+    catch { return false; }
+  })();
+  const detail = String(error?.message || error || '');
+  const assetFailure = /HTTP \d|Failed to fetch|NetworkError|load.*(texture|image|glb)|404/i.test(detail);
+  const msg = !webgl2
+    ? 'Não foi possível carregar a ilha: este navegador não tem WebGL 2 ativo. Ative a aceleração de hardware ou tente outro navegador.'
+    : assetFailure
+      ? 'Não foi possível baixar parte dos arquivos da ilha. Verifique sua conexão e recarregue a página; se persistir, tente o Modo leve.'
+      : 'Não foi possível carregar a ilha. Recarregue a página; se persistir, tente o Modo leve e envie o erro do console (F12) no relato.';
   window.dispatchEvent(new CustomEvent('afp:error', { detail: msg }));
   hud.error(msg);
 });
