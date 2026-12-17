@@ -34,20 +34,47 @@ const resources={name:'angra-resources',setup(builder){
 }};
 const game=await build({...options,entryPoints:['src/main.js'],plugins:[resources]});
 const outputs=new Map();
+const binaryPacks=new Map();
 for(const [pack,entries] of [...packs].sort(([a],[b])=>a.localeCompare(b))){
   const sorted=[...entries].sort(([a],[b])=>a<b?-1:a>b?1:0);
   outputs.set(pack,Buffer.from('globalThis.__angraPacks.'+pack+'='+JSON.stringify(sorted)+';\n'));
+  // Binary twin of the pack for the web: [u32 header length][JSON index][payloads].
+  // Payloads stay gzip-compressed, but there is no base64 (+33%) and no giant
+  // JS string for the browser to parse on the main thread. The .js pack remains
+  // as the file:// fallback, where fetch() of local files is blocked.
+  if(pack!=='textures'){
+    const index=[];const chunks=[];let offset=0;
+    for(const [id,data] of sorted){
+      const payload=Buffer.from(data,'base64');
+      index.push({id,offset,length:payload.length});
+      chunks.push(payload);offset+=payload.length;
+    }
+    const header=Buffer.from(JSON.stringify(index));
+    const prefix=Buffer.alloc(4);prefix.writeUInt32LE(header.length);
+    binaryPacks.set(pack,Buffer.concat([prefix,header,...chunks]));
+  }
 }
 outputs.set('game',game.outputFiles[0].contents);
 const manifest=[];
 for(const [name,data] of outputs){
   if(data.length>=50*1024*1024)throw Error(name+' exceeds 50 MiB');
   const hash=createHash('sha256').update(data).digest('hex').slice(0,16);
-  manifest.push({name,bytes:data.length,url:'./play/'+name+'.js?v='+hash});
+  const entry={name,bytes:data.length,url:'./play/'+name+'.js?v='+hash};
+  const bin=binaryPacks.get(name);
+  if(bin){
+    const binHash=createHash('sha256').update(bin).digest('hex').slice(0,16);
+    entry.binBytes=bin.length;
+    entry.binUrl='./play/'+name+'.bin?v='+binHash;
+  }
+  manifest.push(entry);
 }
 const intro=await build({...options,entryPoints:['src/intro.js'],define:{ANGRA_FILES:JSON.stringify(manifest)}});
 outputs.set('intro',intro.outputFiles[0].contents);
 for(const [name,data] of outputs){
   writeFileSync('play/'+name+'.js',data);
   console.log(name,data.length);
+}
+for(const [name,data] of binaryPacks){
+  writeFileSync('play/'+name+'.bin',data);
+  console.log(name+'.bin',data.length);
 }
