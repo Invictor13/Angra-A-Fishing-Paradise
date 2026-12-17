@@ -253,7 +253,9 @@ async function start() {
   // The seabed streams the nearest chunk first as the camera approaches
   // the water. Avoid constructing nine dive chunks for the opening menu.
   await reportBoot(94, 'Compilando shaders, nuvens e iluminação…');
-  await warmVisible(renderer,scene,camera);
+  await warmVisible(renderer,scene,camera,false,async fraction=>{
+    await reportBoot(94+fraction*5, 'Compilando shaders, nuvens e iluminação…');
+  });
   playerBody.root.visible = false;
   habitats.model.visible = habitats.reference.visible = seabed.group.visible = false;
   savePlayAtmosphere();
