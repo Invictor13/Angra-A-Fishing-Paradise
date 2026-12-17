@@ -220,7 +220,16 @@ export async function loadChapelPhotos(anisotropy){
   const maps=await photoSources();
   await Promise.all(Object.entries(maps).map(async ([key,urls])=>{
     sets[key]=await Promise.all(urls.map(async (url,i)=>{
-      const t=await loader.loadAsync(url);
+      let t;
+      try {
+        t=await loader.loadAsync(url);
+      } catch (error) {
+        // A missing photo must never take the whole island down with it:
+        // fall back to a neutral placeholder and keep playing.
+        console.warn('Textura não carregou, usando placeholder:', url, error);
+        t=new DataTexture(new Uint8Array([168,160,148,255]),1,1);
+        t.needsUpdate=true;
+      }
       t.wrapS=t.wrapT=RepeatWrapping;
       t.anisotropy=Math.min(i===0?4:2,anisotropy);
       if(i===0)t.colorSpace=SRGBColorSpace;
