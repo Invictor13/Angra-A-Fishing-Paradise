@@ -24,17 +24,43 @@ export function diveResolution(scales=[1,.92,.84]){
 
 // Three's compileAsync walks hidden descendants too. Give it a read-only
 // view of visible renderables and keep the real scene as lighting target.
-export async function warmVisible(renderer,scene,camera,frustumOnly=false){
-  const visible=new Group();
+export async function warmVisible(renderer,scene,camera,frustumOnly=false,onProgress=null){
   camera.updateMatrixWorld();
   scene.updateMatrixWorld();
   const view=new Frustum().setFromProjectionMatrix(
     new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-  visible.traverse=visit=>scene.traverseVisible(object=>{
+  // Compile a few distinct materials per frame instead of the whole scene in
+  // one blocking compileAsync: weak GPUs froze for seconds at 94% with no
+  // feedback. Same programs get compiled, just spread across frames with
+  // real progress reported to the loading screen.
+  const seen=new Set(),queue=[];
+  scene.traverseVisible(object=>{
     if(!object.material || !object.layers.test(camera.layers))return;
-    if(!frustumOnly || !object.frustumCulled || object.isSprite || view.intersectsObject(object))visit(object);
+    if(frustumOnly && object.frustumCulled && !object.isSprite && !view.intersectsObject(object))return;
+    const materials=Array.isArray(object.material)?object.material:[object.material];
+    if(materials.every(material=>seen.has(material)))return;
+    materials.forEach(material=>seen.add(material));
+    queue.push(object);
   });
-  await renderer.compileAsync(visible,camera,scene);
+  const total=Math.max(1,queue.length);
+  const parallel=renderer.extensions.has('KHR_parallel_shader_compile')?3:1;
+  const pending=new Set();let done=0,failure;
+  while(queue.length && !failure){
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const objects=queue.splice(0,3);
+    const batch=new Group();
+    batch.traverse=visit=>objects.forEach(visit);
+    const work=renderer.compileAsync(batch,camera,scene).then(()=>{
+      done+=objects.length;
+      onProgress?.(done/total);
+    });
+    pending.add(work);
+    work.then(()=>pending.delete(work),error=>{failure=error;pending.delete(work);});
+    if(pending.size>=parallel)await Promise.race(pending);
+  }
+  await Promise.all(pending);
+  if(failure)throw failure;
+  onProgress?.(1);
 }
 
 // Hidden reefs share most programs across species and levels of detail.
