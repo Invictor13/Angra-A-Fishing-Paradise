@@ -14,7 +14,7 @@ function normalizeGeometry(source, matrix) {
   if (!src.attributes.normal) src.computeVertexNormals();
   // Keep consistent attribute set across sub-meshes so mergeGeometries never fails.
   for (const name of Object.keys(src.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv') {
+    if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color') {
       src.deleteAttribute(name);
     }
   }
@@ -68,10 +68,11 @@ function splitSceneIntoParts(scene, meta) {
     if (material.map) {
       material.needsUpdate = true;
     }
+    const shared = Boolean(meta?.materialCompartilhado);
     parts.push({
       geometria,
-      material,
-      depthMaterial: buildDepthMaterial(material),
+      material: shared ? null : material,
+      depthMaterial: shared ? null : buildDepthMaterial(material),
     });
   }
   const alturaReal = meta?.alturaMetros || 1;

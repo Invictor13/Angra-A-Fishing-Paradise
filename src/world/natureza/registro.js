@@ -1,4 +1,12 @@
 import bananeiraAsset from '../../../modelos/Natureza/arvores/bananeira/bananeira.glb';
+import palmeiraAsset from '../../../modelos/Natureza/arvores/palmeira/palmeira.glb';
+import arvoreCopaAsset from '../../../modelos/Natureza/arvores/arvore-copa/arvore-copa.glb';
+import restingaAsset from '../../../modelos/Natureza/arbustos/restinga/restinga.glb';
+import heliconiaAsset from '../../../modelos/Natureza/arbustos/heliconia/heliconia.glb';
+import tufoGramaAsset from '../../../modelos/Natureza/gramas/tufo-grama/tufo-grama.glb';
+import pedraPraiaAsset from '../../../modelos/Natureza/pedras/pedra-praia/pedra-praia.glb';
+import pedraGranitoAsset from '../../../modelos/Natureza/pedras/pedra-granito/pedra-granito.glb';
+
 import bananeiraMeta from '../../../modelos/Natureza/arvores/bananeira/modelo.json';
 import palmeiraMeta from '../../../modelos/Natureza/arvores/palmeira/modelo.json';
 import arvoreCopaMeta from '../../../modelos/Natureza/arvores/arvore-copa/modelo.json';
@@ -15,16 +23,16 @@ import pedraGranitoMeta from '../../../modelos/Natureza/pedras/pedra-granito/mod
  * Metadados são importados diretamente dos `modelo.json` em `modelos/Natureza/`.
  */
 export const NATUREZA = new Map([
-  ['bananeira', { asset: bananeiraAsset, meta: { ...bananeiraMeta, usarTint: false } }],
-  ['palmeira', { asset: null, meta: palmeiraMeta }],
-  ['arvore-copa', { asset: null, meta: arvoreCopaMeta }],
+  ['bananeira', { asset: bananeiraAsset, meta: { ...bananeiraMeta, usarTint: false, materialCompartilhado: false } }],
+  ['palmeira', { asset: palmeiraAsset, meta: { ...palmeiraMeta, usarTint: true, materialCompartilhado: true } }],
+  ['arvore-copa', { asset: arvoreCopaAsset, meta: { ...arvoreCopaMeta, usarTint: true, materialCompartilhado: true } }],
   ['amendoeira', { asset: null, meta: amendoeiraMeta }],
   ['manaca', { asset: null, meta: manacaMeta }],
-  ['restinga', { asset: null, meta: restingaMeta }],
-  ['heliconia', { asset: null, meta: heliconiaMeta }],
-  ['tufo-grama', { asset: null, meta: tufoGramaMeta }],
-  ['pedra-praia', { asset: null, meta: pedraPraiaMeta }],
-  ['pedra-granito', { asset: null, meta: pedraGranitoMeta }],
+  ['restinga', { asset: restingaAsset, meta: { ...restingaMeta, usarTint: true, materialCompartilhado: true } }],
+  ['heliconia', { asset: heliconiaAsset, meta: { ...heliconiaMeta, usarTint: true, materialCompartilhado: true } }],
+  ['tufo-grama', { asset: tufoGramaAsset, meta: { ...tufoGramaMeta, usarTint: true, materialCompartilhado: true } }],
+  ['pedra-praia', { asset: pedraPraiaAsset, meta: { ...pedraPraiaMeta, usarTint: true, materialCompartilhado: true } }],
+  ['pedra-granito', { asset: pedraGranitoAsset, meta: { ...pedraGranitoMeta, usarTint: true, materialCompartilhado: true } }],
 ]);
 
 /** Mapeamento dos IDs legados usados nos geradores de distribuição para os IDs oficiais do catálogo. */

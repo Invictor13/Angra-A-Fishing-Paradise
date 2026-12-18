@@ -41,7 +41,7 @@ function riverBank(u,v){
 }
 
 // One shared model per species and distance. All dimensions in metres.
-function model(kind,lod){
+export function model(kind,lod){
   const points=[],colors=[],color=new Color(),uv=[];
   const {sin,cos}=Math;
   function tri(a,b,c,tint,light=1){
@@ -246,7 +246,9 @@ export class IslandForest{
     const {cos,sin}=Math;
     if(!this.natureRequested){
       this.natureRequested=true;
-      carregarEspecie('banana').then(d=>{if(d)this.last=null;});
+      for(const kind of ['banana','palm','tree','scrub','restinga','grass','shoreStones']){
+        carregarEspecie(kind).then(d=>{if(d)this.last=null;});
+      }
     }
     if(this.url && !this.atlas){
       this.atlas=new TextureLoader().load(this.url,texture=>{
@@ -379,9 +381,16 @@ export class IslandForest{
       if(Math.abs(tile.x+32-eye.x)<100 && Math.abs(tile.z+32-eye.z)<100){
         for(const stone of tile.stones){
           if((stone.x-eye.x)**2+(stone.z-eye.z)**2>(22+stone.scale*78)**2)continue;
-          if(!this.groups.has('shoreStones')){
-            const st=granite(this.maps,true);
-            this.groups.set('shoreStones',{parts:[{geometria:st.geo,material:st.material}],geo:st.geo,material:st.material,scaleNorm:1,usarTint:true,glb:false,meshes:[],mesh:null,list:[]});
+          const existingStone=this.groups.get('shoreStones');
+          const loadedStone=obterEspecieCarregada('shoreStones');
+          if(!existingStone || (!existingStone.glb && loadedStone)){
+            const st=existingStone?.material?{material:existingStone.material}:granite(this.maps,true);
+            if(existingStone && !existingStone.glb){
+              for(const m of (existingStone.meshes??[existingStone.mesh])){m?.removeFromParent();m?.dispose();}
+              existingStone.geo?.dispose();
+            }
+            const geo=loadedStone?.parts[0]?.geometria??granite(this.maps,true).geo;
+            this.groups.set('shoreStones',{parts:[{geometria:geo,material:st.material}],geo,material:st.material,scaleNorm:loadedStone?.scaleNorm??1,usarTint:true,glb:Boolean(loadedStone),meshes:[],mesh:null,list:[]});
           }
           this.groups.get('shoreStones').list.push(stone);
         }

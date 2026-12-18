@@ -736,7 +736,7 @@ function raycastSurface(raycaster, targets, x, z, predicate) {
 // Procedural Geometry Builders
 // ---------------------------------------------------------------------------
 
-function createGrassTuftGeometry() {
+export function createGrassTuftGeometry() {
   const blades = [];
   const specs = [
     { x: 0.0, z: 0.0, rot: 0.1, h: 0.105, lean: 0.036, w: 0.017 },
