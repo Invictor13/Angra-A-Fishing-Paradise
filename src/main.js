@@ -127,6 +127,9 @@ async function start() {
   journal.equip(fishing.session,dive,player,boat);
   const clock=installClock(journal,weather);
   let mode = 'menu';
+  let pausedFromFlight = false;
+  let flightHudHidden = false;
+  const flightControlsEl = document.getElementById('flight-controls');
   let firstPlay = true;
   let savedAtmosphere = null;
   let previousTime;
@@ -189,10 +192,12 @@ async function start() {
     if(mode==='crossing')return;
     if (mode === 'flight') {
       mode = 'menu';
+      pausedFromFlight = true;
       document.body.classList.remove('modal-open');
       input.setActive(false);
       touchControls?.sync({ mode });
       hud.flying(false);
+      if (flightOpen) flightOpen.textContent = 'Continuar voo';
       return;
     }
     if (mode === 'menu' || mode === 'journal' || mode === 'tour') return;
@@ -250,7 +255,10 @@ async function start() {
       }
       input.capture();
       mode = modalReturnMode;
-      if (mode === 'flight') hud.flying(true);
+      if (mode === 'flight') {
+        hud.flying(true);
+        if (flightControlsEl) flightControlsEl.hidden = flightHudHidden;
+      }
       elapsed = 0;
       input.setActive(true);
     });
@@ -290,18 +298,31 @@ async function start() {
   flightOpen?.addEventListener('click', () => {
     if (mode !== 'menu') return;
     if (firstPlay) restorePlayAtmosphere();
-    freeFlight.reset();
+    if (!pausedFromFlight) {
+      freeFlight.reset();
+      flightHudHidden = false;
+    }
+    pausedFromFlight = false;
     mode = 'flight';
     showcase.active = false;
     playerBody.root.visible = false;
     hud.flying(true);
+    if (flightControlsEl) flightControlsEl.hidden = flightHudHidden;
     input.setActive(true);
     input.capture();
+  });
+  window.addEventListener('keydown', event => {
+    if (event.code === 'KeyH' && !event.repeat && mode === 'flight') {
+      flightHudHidden = !flightHudHidden;
+      if (flightControlsEl) flightControlsEl.hidden = flightHudHidden;
+    }
   });
   window.dispatchEvent(new Event('afp:ready'));
   hud.ready(() => {
     audio.start();
     mode = 'play';
+    pausedFromFlight = false;
+    if (flightOpen) flightOpen.textContent = 'Voo Livre';
     elapsed = 0;
     showcase.active = false;
     if (firstPlay) {
@@ -552,7 +573,7 @@ async function start() {
 
     const activeCamera = mode === 'tour'
       ? autoTour.frame(now, dt)
-      : mode === 'flight'
+      : (mode === 'flight' || (mode === 'menu' && pausedFromFlight))
         ? freeFlight.camera
         : (mode === 'menu' && firstPlay ? showcase.frame(dt) : camera);
     updateCoast(activeCamera.position);
@@ -570,7 +591,7 @@ async function start() {
     else underwater.walker.set(0,1000,0);
     underwater.lamp.value = mode === 'tour'
       ? autoTour.lamp
-      : mode === 'menu' && firstPlay
+      : mode === 'menu' && firstPlay && !pausedFromFlight
         ? showcase.lamp
         : mode === 'play' && dive.submerged && dive.lamp ? dive.strength : 0;
     underwater.update(activeCamera);

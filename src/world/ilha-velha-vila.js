@@ -5,8 +5,7 @@ import {residents} from './ilha-velha-moradores.js';
 import {randomAt,bedHeight} from './seabed-field.js';
 import {DoubleSide,CanvasTexture,PlaneGeometry,MeshBasicMaterial,SRGBColorSpace,NoColorSpace,RepeatWrapping,TextureLoader,Vector2} from 'three';
 import {clayTiles,fishingNet,ropes,canoe,ageWalls} from './ilha-velha-oficios.js';
-import cobbleUrl from '../../modelos/Ambientes/ilha-velha/paralelepipedo-cinza.webp';
-import cobbleNormalUrl from '../../modelos/Ambientes/ilha-velha/paralelepipedo-normal.webp';
+import {islandAerialFogGLSL} from './ilha-velha-rochas.js';
 import trailUrl from '../../modelos/Ambientes/ilha-velha/trilha-barro.webp';
 import trailNormalUrl from '../../modelos/Ambientes/ilha-velha/trilha-barro-normal.webp';
 
@@ -521,16 +520,36 @@ export function buildVillage(forest,photos){
       }
     }
   }
-  // Stagger the paving joints and sample the same triangular floor as the player.
-  // Also clamp excessive cross-slope so flagstones lie flush without twisting or burying edges.
+  // Unified organic Voronoi 3D granite flagstones (matching BonfimWalkStone quality) across all cobble corridors.
   const joints=[];
+  const cobbleSegments=[];
+  const trailRoutes=[];
+  function clipConvexPolyHalfPlane(poly,mx,mz,nx,nz){
+    const out=[];
+    for(let i=0;i<poly.length;i++){
+      const a=poly[i],b=poly[(i+1)%poly.length];
+      const da=(a[0]-mx)*nx+(a[1]-mz)*nz;
+      const db=(b[0]-mx)*nx+(b[1]-mz)*nz;
+      if(da<=0){
+        out.push(a);
+        if(db>0){
+          const t=da/(da-db);
+          out.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+        }
+      }else if(db<=0){
+        const t=da/(da-db);
+        out.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+      }
+    }
+    return out;
+  }
   function path(nodes,width,stepped=false,kind='cobble'){
-    const b=batch(kind);
+    const targetKey=stepped?'rock':kind;
     for(let j=1;j<nodes.length;j++){
       const [x,z]=nodes[j-1],[a,c]=nodes[j],len=Math.hypot(a-x,c-z);
       if(len<.05)continue;
-      const midSteps=stepped?Math.max(1,Math.ceil(len/.42)):Math.ceil(len/.48);
       if(stepped){
+        const midSteps=Math.max(1,Math.ceil(len/.42));
         for(let i=0;i<midSteps;i++){
           const t0=i/midSteps,t1=(i+1)/midSteps,tm=(t0+t1)*.5;
           const u=x+(a-x)*tm,v=z+(c-z)*tm;
@@ -538,95 +557,346 @@ export function buildVillage(forest,photos){
           const py=bedHeight(point.x,point.z)+.085;
           const yaw=Math.atan2(a-x,-(c-z));
           const tileLen=len/midSteps+.05;
-          box(kind,u,py-.22,v,width,.44,tileLen,kind==='trail'?0xd9b38c:0xd8dbdf,0,0,-yaw);
+          box(targetKey,u,py-.22,v,width,.44,tileLen,kind==='trail'?0x9c8e7a:0xc9cdc8,0,0,-yaw);
           box('solid',u,py-.22,v,width,.44,tileLen,white,0,0,-yaw);
         }
         continue;
       }
-      const n=midSteps,cols=Math.max(2,Math.round(width/.37));
-      function vertex(i,k,liftOverride=null){
-        const offset=(k/cols-.5)*width;
-        const t=Math.min(1,Math.max(0,i/n));
-        const cu=x+(a-x)*t,cv=z+(c-z)*t;
-        const u=cu-(c-z)*offset/len,v=cv+(a-x)*offset/len;
-        point.set(u,0,-v).applyMatrix4(root.matrixWorld);
-        const raw=bedHeight(point.x,point.z);
-        point.set(cu,0,-cv).applyMatrix4(root.matrixWorld);
-        const mid=bedHeight(point.x,point.z);
-        const h=mid+Math.max(-.16,Math.min(.16,raw-mid));
-        const lift=liftOverride!==null?liftOverride:(kind==='trail'?(k===0||k===cols?.048:.088):.062);
-        return [u,h+lift,-v];
+      if(kind==='cobble'){
+        cobbleSegments.push({
+          x0:x,z0:z,x1:a,z1:c,dx:a-x,dz:c-z,len2:len*len,halfW:width*.5,
+          minU:Math.min(x,a)-width*.5-.65,maxU:Math.max(x,a)+width*.5+.65,
+          minV:Math.min(z,c)-width*.5-.65,maxV:Math.max(z,c)+width*.5+.65,
+        });
       }
-      const uvScale=kind==='trail'?.65:.72;
-      for(let i=0;i<=n;i++)for(let k=0;k<cols;k++){
-        const shift=k%2*.5;
-        if(i===n && !shift)continue;
-        const l=i-shift,r=l+1;
-        const corners=[vertex(l,k),vertex(r,k),vertex(r,k+1),vertex(l,k+1)];
-        const seed=randomAt(x+i,k,868);
-        tint.setHex(kind==='trail'?0xf2e4d4:0x2c2f33).multiplyScalar(kind==='trail'?.90+.12*seed:.85+.25*seed);
-        for(const id of [0,1,2,0,2,3]){
-          const p=corners[id];
-          b.positions.push(...p);
-          b.colors.push(tint.r,tint.g,tint.b);
-          b.uv.push(p[0]*uvScale,p[2]*uvScale);
+    }
+    if(!stepped && kind==='trail' && nodes.length>=2){
+      trailRoutes.push({nodes,width});
+    }
+  }
+  function buildDirtTrails(){
+    if(!trailRoutes.length)return;
+    const b=batch('trail');
+    b.indices=[];
+    b.trailCoord=[];
+    const sampleGround=(u,v)=>{
+      point.set(u,0,-v).applyMatrix4(root.matrixWorld);
+      return bedHeight(point.x,point.z)-root.position.y;
+    };
+    const catmull=(p0,p1,p2,p3,t)=>{
+      const t2=t*t,t3=t2*t;
+      return .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
+    };
+    const pushPebble=(cu,cv,ry,radX,radZ,h,seed)=>{
+      const nSeg=7;
+      const col=0x8d8578;
+      tint.setHex(col).multiplyScalar(.80+.34*seed);
+      const yaw=seed*Math.PI*2;
+      const cosY=Math.cos(yaw),sinY=Math.sin(yaw);
+      const baseStart=b.positions.length/3;
+      const topStart=baseStart+nSeg;
+      const centerIdx=topStart+nSeg;
+      for(let k=0;k<nSeg;k++){
+        const a=(k/nSeg)*Math.PI*2;
+        const wobble=.84+.26*randomAt(Math.round(cu*10)+k,Math.round(cv*10),965);
+        const lx=Math.cos(a)*radX*wobble,lz=Math.sin(a)*radZ*wobble;
+        const px=cu+(lx*cosY-lz*sinY);
+        const pz=-cv+(lx*sinY+lz*cosY);
+        const gy=sampleGround(px,-pz);
+        b.positions.push(px,gy-.022,pz);
+        b.colors.push(tint.r*.58,tint.g*.58,tint.b*.56);
+        b.uv.push(px*.8,pz*.8);
+        b.trailCoord.push(9.0,seed);
+      }
+      for(let k=0;k<nSeg;k++){
+        const a=(k/nSeg)*Math.PI*2;
+        const wobble=.84+.26*randomAt(Math.round(cu*10)+k,Math.round(cv*10),965);
+        const lx=Math.cos(a)*radX*wobble*.72,lz=Math.sin(a)*radZ*wobble*.72;
+        const px=cu+(lx*cosY-lz*sinY);
+        const pz=-cv+(lx*sinY+lz*cosY);
+        const gy=sampleGround(px,-pz);
+        b.positions.push(px,gy+h*.72,pz);
+        b.colors.push(tint.r,tint.g,tint.b);
+        b.uv.push(px*.8,pz*.8);
+        b.trailCoord.push(9.0,seed);
+      }
+      b.positions.push(cu,ry+h,-cv);
+      b.colors.push(Math.min(1,tint.r*1.08),Math.min(1,tint.g*1.08),Math.min(1,tint.b*1.08));
+      b.uv.push(cu*.8,-cv*.8);
+      b.trailCoord.push(9.0,seed);
+      // Right-handed Y-up winding: outer angle increases CW viewed from +Y.
+      for(let k=0;k<nSeg;k++){
+        const next=(k+1)%nSeg;
+        b.indices.push(baseStart+k,topStart+k,topStart+next);
+        b.indices.push(baseStart+k,topStart+next,baseStart+next);
+        b.indices.push(centerIdx,topStart+next,topStart+k);
+      }
+    };
+    const cols=10;
+    let routeIdx=0;
+    for(const {nodes,width} of trailRoutes){
+      routeIdx++;
+      // Resample smoothly along a Catmull-Rom curve so bends never show flat segment seams.
+      const samples=[];
+      for(let i=0;i<nodes.length-1;i++){
+        const p0=nodes[Math.max(0,i-1)];
+        const p1=nodes[i];
+        const p2=nodes[i+1];
+        const p3=nodes[Math.min(nodes.length-1,i+2)];
+        const segLen=Math.hypot(p2[0]-p1[0],p2[1]-p1[1]);
+        const steps=Math.max(3,Math.ceil(segLen/.55));
+        for(let k=0;k<steps;k++){
+          const t=k/steps;
+          samples.push([catmull(p0[0],p1[0],p2[0],p3[0],t),catmull(p0[1],p1[1],p2[1],p3[1],t)]);
         }
       }
-      if(kind==='cobble'){
-        // Real 3D beveled grey granite cobblestones (pé-de-moleque) over the dark mortar bed
-        const rowStep=0.28, colStep=0.24;
-        const nRows=Math.max(1,Math.round(len/rowStep));
-        const nCols=Math.max(2,Math.round((width-0.12)/colStep));
-        const dirU=(a-x)/len, dirV=(c-z)/len;
-        const sideU=-dirV, sideV=dirU;
-        const tones=[0x8c9096,0x7b8086,0x999da3,0x6e7379,0x83888e];
-        for(let ri=0;ri<nRows;ri++){
-          const stag=(ri%2)*0.5;
-          for(let ci=0;ci<nCols;ci++){
-            const tRow=(ri+0.5)/nRows;
-            const sOff=(ci+0.5+stag-0.25)/nCols-0.5;
-            if(Math.abs(sOff)>0.48)continue;
-            const s1=randomAt(Math.round(x*10)+ri,ci*17+3,911);
-            const s2=randomAt(Math.round(z*10)+ci,ri*19+7,912);
-            const cu=x+(a-x)*tRow+sideU*(sOff*width+(s1-0.5)*0.03);
-            const cv=z+(c-z)*tRow+sideV*(sOff*width+(s2-0.5)*0.03);
-            point.set(cu,0,-cv).applyMatrix4(root.matrixWorld);
-            const baseH=bedHeight(point.x,point.z)+0.062;
-            const hw=(colStep*0.41)*(0.86+0.24*s1);
-            const hd=(rowStep*0.41)*(0.86+0.24*s2);
-            const ch=0.028+0.014*s1;
-            const tiltX=(s1-0.5)*0.016, tiltZ=(s2-0.5)*0.016;
-            const colHex=tones[Math.floor(s1*tones.length)%tones.length];
-            tint.setHex(colHex).multiplyScalar(0.88+0.22*s2);
-            const basePts=[
-              [cu-sideU*hw-dirU*hd, baseH-0.008, -(cv-sideV*hw-dirV*hd)],
-              [cu+sideU*hw-dirU*hd, baseH-0.008, -(cv+sideV*hw-dirV*hd)],
-              [cu+sideU*hw+dirU*hd, baseH-0.008, -(cv+sideV*hw+dirV*hd)],
-              [cu-sideU*hw+dirU*hd, baseH-0.008, -(cv-sideV*hw+dirV*hd)],
-            ];
-            const bev=0.72;
-            const topPts=[
-              [cu-sideU*hw*bev-dirU*hd*bev, baseH+ch-tiltX-tiltZ, -(cv-sideV*hw*bev-dirV*hd*bev)],
-              [cu+sideU*hw*bev-dirU*hd*bev, baseH+ch+tiltX-tiltZ, -(cv+sideV*hw*bev-dirV*hd*bev)],
-              [cu+sideU*hw*bev+dirU*hd*bev, baseH+ch+tiltX+tiltZ, -(cv+sideV*hw*bev+dirV*hd*bev)],
-              [cu-sideU*hw*bev+dirU*hd*bev, baseH+ch-tiltX+tiltZ, -(cv-sideV*hw*bev+dirV*hd*bev)],
-            ];
-            const pushTri=(p0,p1,p2,mul)=>{
-              b.positions.push(...p0,...p1,...p2);
-              for(let m=0;m<3;m++)b.colors.push(tint.r*mul,tint.g*mul,tint.b*mul);
-              b.uv.push(p0[0]*1.8,p0[2]*1.8,p1[0]*1.8,p1[2]*1.8,p2[0]*1.8,p2[2]*1.8);
-            };
-            // Top face
-            pushTri(topPts[0],topPts[1],topPts[2],1.04);
-            pushTri(topPts[0],topPts[2],topPts[3],1.02);
-            // 4 beveled sides
-            for(let e=0;e<4;e++){
-              const ne=(e+1)%4;
-              pushTri(basePts[e],basePts[ne],topPts[ne],0.76);
-              pushTri(basePts[e],topPts[ne],topPts[e],0.76);
-            }
+      samples.push([...nodes[nodes.length-1]]);
+      const arcS=[0];
+      for(let i=1;i<samples.length;i++){
+        arcS.push(arcS[i-1]+Math.hypot(samples[i][0]-samples[i-1][0],samples[i][1]-samples[i-1][1]));
+      }
+      const totalLen=arcS[arcS.length-1];
+      const baseVertex=b.positions.length/3;
+      const skirtScale=1.30;
+      const halfBase=width*.5;
+      const pebbleJobs=[];
+      for(let i=0;i<samples.length;i++){
+        const [cu,cv]=samples[i];
+        const prev=samples[Math.max(0,i-1)];
+        const next=samples[Math.min(samples.length-1,i+1)];
+        let tu=next[0]-prev[0],tv=next[1]-prev[1];
+        const tl=Math.max(.001,Math.hypot(tu,tv));
+        tu/=tl;tv/=tl;
+        // Lateral normal in (u,v): with T=(1,0), N=(0,1) maps to -Z, giving +Y outward winding.
+        const nu=-tv,nv=tu;
+        const s=arcS[i];
+        const centerH=sampleGround(cu,cv);
+        const halfW=halfBase*(.94+.15*Math.sin(s*.37+routeIdx)+.08*Math.cos(s*.89-routeIdx*.7));
+        const endFade=Math.min(1,s/.65,(totalLen-s)/.65);
+        for(let k=0;k<=cols;k++){
+          const uFrac=k/cols;
+          const t=uFrac*2-1;
+          const tNorm=t*skirtScale;
+          const off=tNorm*halfW;
+          const u=cu+nu*off,v=cv+nv*off;
+          const rawH=sampleGround(u,v);
+          const clampedH=centerH+Math.max(-.18,Math.min(.18,rawH-centerH));
+          // Real 3D trail cross-section: gently crowned center, two recessed worn tracks, soft berms & sunken feathered skirt.
+          const absT=Math.abs(tNorm);
+          const rut=Math.exp(-Math.pow((absT-.24)/.15,2))*.013;
+          const crown=Math.exp(-Math.pow(absT/.16,2))*.007;
+          const berm=Math.exp(-Math.pow((absT-.76)/.14,2))*.016;
+          const coreLift=.046-rut+crown+berm;
+          const edgeDrop=Math.max(0,(absT-.78)/(skirtScale-.78));
+          const skirtLift=coreLift*(1-edgeDrop*edgeDrop)-.024*(edgeDrop*edgeDrop);
+          const micro=.008*Math.sin(s*2.7+tNorm*3.1)+.005*Math.cos(s*6.3-tNorm*4.9);
+          const y=clampedH+skirtLift+micro*(1-edgeDrop*.6);
+          const posZ=-v;
+          b.positions.push(u,y,posZ);
+          // Warm earthy vertex modulation: subtle darkening in worn foot tracks and slightly softer shoulders.
+          const trackAO=1-.10*Math.exp(-Math.pow((absT-.24)/.18,2));
+          const nVar=.94+.10*randomAt(Math.round(s*2)+routeIdx*100,k,960);
+          const shade=trackAO*nVar*(.94+.06*endFade);
+          b.colors.push(shade,shade,shade);
+          b.uv.push(tNorm*halfBase*.85,s*.85);
+          b.trailCoord.push(tNorm,s);
+        }
+        // Queue small half-buried 3D river pebbles & gravel stones organically along trail shoulders (emitted after ribbon indexing).
+        if(i>1 && i<samples.length-2){
+          const ps=randomAt(i,routeIdx,962);
+          if(ps>.50){
+            const side=randomAt(i,routeIdx,963)>.5?1:-1;
+            const lat=(.56+.46*randomAt(i,routeIdx,964))*halfW*side;
+            const pu=cu+nu*lat+(ps-.5)*.22;
+            const pv=cv+nv*lat+(randomAt(i,routeIdx,966)-.5)*.22;
+            const py=sampleGround(pu,pv)+.014;
+            const rad=.045+.055*randomAt(i,routeIdx,967);
+            const stretch=.75+.55*randomAt(i,routeIdx,968);
+            pebbleJobs.push([pu,pv,py,rad,rad*stretch,.024+.022*randomAt(i,routeIdx,969),ps]);
           }
         }
+      }
+      const stride=cols+1;
+      for(let i=0;i<samples.length-1;i++){
+        for(let k=0;k<cols;k++){
+          const a=baseVertex+i*stride+k;
+          const bIdx=a+stride;
+          const c=bIdx+1;
+          const d=a+1;
+          b.indices.push(a,bIdx,c);
+          b.indices.push(a,c,d);
+        }
+      }
+      for(const job of pebbleJobs)pushPebble(...job);
+    }
+  }
+  function buildCobbleFlagstones(){
+    if(!cobbleSegments.length)return;
+    let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
+    for(const seg of cobbleSegments){
+      minU=Math.min(minU,seg.minU);maxU=Math.max(maxU,seg.maxU);
+      minV=Math.min(minV,seg.minV);maxV=Math.max(maxV,seg.maxV);
+    }
+    const sampleGround=(lx,lz)=>{
+      point.set(lx,0,lz).applyMatrix4(root.matrixWorld);
+      return bedHeight(point.x,point.z)-root.position.y;
+    };
+    const envelope=(u,v)=>{
+      let best=-Infinity;
+      for(let i=0;i<cobbleSegments.length;i++){
+        const s=cobbleSegments[i];
+        if(u<s.minU||u>s.maxU||v<s.minV||v>s.maxV)continue;
+        const t=Math.max(0,Math.min(1,((u-s.x0)*s.dx+(v-s.z0)*s.dz)/s.len2));
+        const d=Math.hypot(u-(s.x0+s.dx*t),v-(s.z0+s.dz*t));
+        const margin=s.halfW-d;
+        if(margin>best)best=margin;
+      }
+      if(best===-Infinity)return -1;
+      const wave=.14*Math.sin(v*1.65+u*1.15)+.09*Math.cos(v*2.85-u*2.1);
+      return best+wave*.44;
+    };
+    const stepU=.44,stepV=.41;
+    const seeds=[],buckets=new Map();
+    const bucketKey=(gx,gz)=>gx+','+gz;
+    let row=0;
+    for(let v=minV;v<=maxV;v+=stepV,row++){
+      const uOff=(row%2)*(stepU*.5);
+      let col=0;
+      for(let u=minU+uOff;u<=maxU;u+=stepU,col++){
+        const r1=randomAt(row,col,941);
+        const r2=randomAt(row,col,942);
+        const su=u+(r1-.5)*stepU*.64;
+        const sv=v+(r2-.5)*stepV*.64;
+        const env=envelope(su,sv);
+        if(env<-.18)continue;
+        if(env<.04 && randomAt(row,col,943)>.48)continue;
+        const sx=su,sz=-sv;
+        const sy=sampleGround(sx,sz);
+        if(sy<.25)continue;
+        const idx=seeds.length;
+        seeds.push({x:sx,z:sz,y:sy,r:row,c:col});
+        const key=bucketKey(Math.floor(sx),Math.floor(sz));
+        if(!buckets.has(key))buckets.set(key,[]);
+        buckets.get(key).push(idx);
+      }
+    }
+    const palette=[
+      new Color(0xa6a9a5),
+      new Color(0xb2b3ad),
+      new Color(0x959996),
+      new Color(0xbdbcb5),
+      new Color(0x9fa19c),
+    ];
+    const b=batch('cobble');
+    b.indices=[];
+    const R=.56;
+    const baseRing=Array.from({length:8},(_,k)=>{
+      const a=(k/8)*Math.PI*2;
+      return [Math.cos(a)*R,Math.sin(a)*R];
+    });
+    for(let i=0;i<seeds.length;i++){
+      const s=seeds[i];
+      let poly=baseRing.map(([ox,oz])=>[s.x+ox,s.z+oz]);
+      const gx=Math.floor(s.x),gz=Math.floor(s.z);
+      let broken=false;
+      for(let ox=-1;ox<=1 && !broken;ox++){
+        for(let oz=-1;oz<=1;oz++){
+          const list=buckets.get(bucketKey(gx+ox,gz+oz));
+          if(!list)continue;
+          for(let n=0;n<list.length;n++){
+            const j=list[n];
+            if(j===i)continue;
+            const o=seeds[j];
+            const dx=o.x-s.x,dz=o.z-s.z;
+            const d2=dx*dx+dz*dz;
+            if(d2>1.35 || d2<1e-6)continue;
+            const d=Math.sqrt(d2);
+            poly=clipConvexPolyHalfPlane(poly,(s.x+o.x)*.5,(s.z+o.z)*.5,dx/d,dz/d);
+            if(poly.length<3){broken=true;break;}
+          }
+        }
+      }
+      if(broken || poly.length<3)continue;
+      let cx=0,cz=0,dblArea=0;
+      for(let k=0;k<poly.length;k++){
+        const [ax,az]=poly[k],[bx,bz]=poly[(k+1)%poly.length];
+        const cr=ax*bz-bx*az;
+        dblArea+=cr;
+        cx+=(ax+bx)*cr;
+        cz+=(az+bz)*cr;
+      }
+      if(dblArea<=0)continue;
+      const area=dblArea*.5;
+      if(area<.028)continue;
+      cx/=3*dblArea;
+      cz/=3*dblArea;
+      const rGap=randomAt(s.r,s.c,944);
+      const rH=randomAt(s.r,s.c,945);
+      const rTX=randomAt(s.r,s.c,946);
+      const rTZ=randomAt(s.r,s.c,947);
+      const rCol=randomAt(s.r,s.c,948);
+      const rShade=randomAt(s.r,s.c,949);
+      const gap=.019+.015*rGap;
+      const outerRing=[];
+      for(let k=0;k<poly.length;k++){
+        const vx=poly[k][0]-cx,vz=poly[k][1]-cz;
+        const len=Math.hypot(vx,vz);
+        if(len<gap+.045){outerRing.length=0;break;}
+        const sc=Math.max(.45,(len-gap)/len);
+        outerRing.push([cx+vx*sc,cz+vz*sc]);
+      }
+      if(outerRing.length<3)continue;
+      // Chamfer every corner so blocks look softly rounded & naturally worn.
+      const rounded=[];
+      for(let k=0;k<outerRing.length;k++){
+        const a=outerRing[k],next=outerRing[(k+1)%outerRing.length];
+        rounded.push([a[0]*.80+next[0]*.20,a[1]*.80+next[1]*.20]);
+        rounded.push([a[0]*.20+next[0]*.80,a[1]*.20+next[1]*.80]);
+      }
+      const nPts=rounded.length;
+      const slabH=.036+.024*rH;
+      const tiltX=(rTX-.5)*.022;
+      const tiltZ=(rTZ-.5)*.022;
+      const baseColor=palette[Math.floor(rCol*palette.length)%palette.length];
+      const shadeMul=.90+.20*rShade;
+      const cr=baseColor.r*shadeMul,cg=baseColor.g*shadeMul,cb=baseColor.b*shadeMul;
+      const uvScale=.58;
+      const baseStart=b.positions.length/3;
+      for(let k=0;k<nPts;k++){
+        const [px,pz]=rounded[k];
+        const gy=sampleGround(px,pz);
+        b.positions.push(px,gy-.048,pz);
+        b.colors.push(cr*.52,cg*.52,cb*.50);
+        b.uv.push(px*uvScale,pz*uvScale);
+      }
+      const topStart=b.positions.length/3;
+      let sumTopY=0;
+      for(let k=0;k<nPts;k++){
+        const [px,pz]=rounded[k];
+        const vx=px-cx,vz=pz-cz;
+        const len=Math.max(.001,Math.hypot(vx,vz));
+        const bevel=Math.min(.026,len*.24);
+        const tx=cx+vx*((len-bevel)/len);
+        const tz=cz+vz*((len-bevel)/len);
+        const gy=sampleGround(tx,tz);
+        const ty=gy+slabH+(tx-cx)*tiltX+(tz-cz)*tiltZ;
+        sumTopY+=ty;
+        b.positions.push(tx,ty,tz);
+        b.colors.push(cr,cg,cb);
+        b.uv.push(tx*uvScale,tz*uvScale);
+      }
+      const centerIdx=b.positions.length/3;
+      const centerGround=sampleGround(cx,cz);
+      const centerY=Math.max(centerGround+slabH,sumTopY/nPts)+.014;
+      b.positions.push(cx,centerY,cz);
+      b.colors.push(Math.min(1,cr*1.05),Math.min(1,cg*1.05),Math.min(1,cb*1.05));
+      b.uv.push(cx*uvScale,cz*uvScale);
+      // Right-handed Y-up winding: outer angle increases CW viewed from +Y, so top cap is (center, next, k) and sides face outward.
+      for(let k=0;k<nPts;k++){
+        const next=(k+1)%nPts;
+        b.indices.push(baseStart+k,topStart+k,topStart+next);
+        b.indices.push(baseStart+k,topStart+next,baseStart+next);
+        b.indices.push(centerIdx,topStart+next,topStart+k);
       }
     }
   }
@@ -705,6 +975,8 @@ export function buildVillage(forest,photos){
   path([[558,150],[574,160],[594,171],[616,184],[634,193]],1.55,false,'trail');
   path([[634,193],[656,198]],1.55,true,'trail');
   path([[656,198],[676,199],[686,200]],1.55,false,'trail');
+  buildCobbleFlagstones();
+  buildDirtTrails();
 
   // Colonial wrought-iron street lamp posts along Rua das Canoas, the churchyard, and pier entrances.
   function addLampPost(u,v,armSide=1,baseY=null){
@@ -795,39 +1067,258 @@ export function buildVillage(forest,photos){
     nightLights.push(lgt);
   }
   root.add(lightsGroup);
+  const applyAerialFog=(mat,keyName)=>{
+    if(keyName==='solid')return;
+    const prev=mat.onBeforeCompile;
+    const prevKey=mat.customProgramCacheKey?.bind(mat);
+    mat.customProgramCacheKey=()=>(prevKey?prevKey():keyName)+'-vvfog';
+    mat.onBeforeCompile=(shader,renderer)=>{
+      if(prev)prev.call(mat,shader,renderer);
+      shader.uniforms.uAerialLevel={value:sea};
+      if(!shader.vertexShader.includes('vAerialWorld')){
+        shader.vertexShader='varying vec3 vAerialWorld;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vAerialWorld=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+          #else
+            vAerialWorld=(modelMatrix*vec4(transformed,1.)).xyz;
+          #endif`
+        );
+      }
+      if(!shader.fragmentShader.includes('uniform float uAerialLevel')){
+        shader.fragmentShader='varying vec3 vAerialWorld;\nuniform float uAerialLevel;\n'+shader.fragmentShader;
+      }
+      shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',islandAerialFogGLSL);
+    };
+  };
   const batchMaterials={};
   for(const [key,b] of batches){
     const geo=new BufferGeometry();
     geo.setAttribute('position',new Float32BufferAttribute(b.positions,3));
     geo.setAttribute('color',new Float32BufferAttribute(b.colors,3));
     geo.setAttribute('uv',new Float32BufferAttribute(b.uv,2));
+    if(b.indices)geo.setIndex(b.indices);
     geo.computeVertexNormals();
     let [map,normalMap,roughnessMap]=photos?.[key]??[null,null,null];
     if(key==='cobble'){
-      const tl=typeof document!=='undefined'?new TextureLoader():null;
-      if(tl){
-        const nTex=tl.load(cobbleNormalUrl);
-        nTex.colorSpace=NoColorSpace;
-        nTex.wrapS=nTex.wrapT=RepeatWrapping;
-        nTex.anisotropy=8;
-        normalMap=nTex;
-      }
+      const [rockDiff,rockNorm,rockArm]=photos?.rock??[null,null,null];
       map=null;
-    }else if(key==='trail' && typeof document!=='undefined'){
-      const tl=new TextureLoader();
-      const loadTex=(url,srgb)=>{
-        const t=tl.load(url);
-        t.colorSpace=srgb?SRGBColorSpace:NoColorSpace;
-        t.wrapS=t.wrapT=RepeatWrapping;
-        t.anisotropy=16;
-        return t;
+      normalMap=rockNorm??null;
+      roughnessMap=null;
+      const mat=new MeshStandardMaterial({vertexColors:true,normalMap,roughness:.86,metalness:.03});
+      if(normalMap)mat.normalScale=new Vector2(.72,.72);
+      mat.onBeforeCompile=shader=>{
+        if(rockDiff)shader.uniforms.stoneTex={value:rockDiff};
+        if(rockArm)shader.uniforms.stoneArm={value:rockArm};
+        const defs=(rockDiff?'#define VV_STONE_TEX\n':'')+(rockArm?'#define VV_STONE_ARM\n':'');
+        shader.vertexShader='varying vec3 vStonePos;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvStonePos=(modelMatrix*vec4(transformed,1.)).xyz;'
+        );
+        shader.fragmentShader=defs+`
+          varying vec3 vStonePos;
+          #ifdef VV_STONE_TEX
+            uniform sampler2D stoneTex;
+          #endif
+          #ifdef VV_STONE_ARM
+            uniform sampler2D stoneArm;
+          #endif
+          float vvHash(vec2 p){vec3 n=fract(vec3(p.xyx)*vec3(.1031,.1077,.0973));n+=dot(n,n.yzx+33.33);return fract((n.x+n.y)*n.z);}
+          float vvNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(vvHash(i),vvHash(i+vec2(1.,0.)),f.x),mix(vvHash(i+vec2(0.,1.)),vvHash(i+vec2(1.,1.)),f.x),f.y);}
+          float vvFbm(vec2 p){return vvNoise(p)*.56+vvNoise(p*2.13+7.1)*.29+vvNoise(p*4.67-3.4)*.15;}
+        `+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          float sMacro=vvFbm(vStonePos.xz*1.55);
+          float sCrack=vvFbm(vStonePos.xz*4.8+sMacro*1.9);
+          float sGrain=vvNoise(vStonePos.xz*34.+vStonePos.y*14.);
+          float sMicro=vvNoise(vStonePos.xz*82.);
+          #ifdef VV_STONE_TEX
+            vec3 stA=texture2D(stoneTex,vStonePos.xz*.85).rgb;
+            vec3 stB=texture2D(stoneTex,vStonePos.xz*2.45+vec2(2.3,4.1)).rgb;
+            float stLuma=dot(stA*.58+stB*.42,vec3(.30,.58,.12));
+            float crystal=smoothstep(.55,.85,stLuma);
+            diffuseColor.rgb*=mix(.70,1.30,clamp(stLuma*1.48,0.,1.));
+            diffuseColor.rgb+=vec3(.048,.050,.046)*crystal;
+          #endif
+          float fissure=1.-smoothstep(0.,.08,abs(sCrack-.5));
+          float mica=smoothstep(.74,.94,sGrain*.6+sMicro*.4);
+          diffuseColor.rgb*=mix(1.,.64,fissure*.62);
+          diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.58,mica*.42);
+          diffuseColor.rgb*=.88+.22*sMacro+.13*(sGrain-.5);
+          #ifdef VV_STONE_ARM
+            float stoneAo=texture2D(stoneArm,vStonePos.xz*1.18).r;
+            diffuseColor.rgb*=mix(.70,1.06,stoneAo);
+          #endif
+        `).replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          #ifdef VV_STONE_ARM
+            roughnessFactor=clamp(texture2D(stoneArm,vStonePos.xz*1.18).g,.60,.94);
+          #endif
+        `);
       };
-      map=loadTex(trailUrl,true);
-      normalMap=loadTex(trailNormalUrl,false);
+      applyAerialFog(mat,key);
+      batchMaterials[key]=mat;
+      const mesh=new Mesh(geo,mat);
+      mesh.castShadow=false;
+      mesh.receiveShadow=true;
+      root.add(mesh);
+      continue;
+    }else if(key==='trail'){
+      if(b.trailCoord)geo.setAttribute('trailCoord',new Float32BufferAttribute(b.trailCoord,2));
+      if(typeof document!=='undefined'){
+        const tl=new TextureLoader();
+        const loadTex=(url,srgb)=>{
+          const t=tl.load(url);
+          t.colorSpace=srgb?SRGBColorSpace:NoColorSpace;
+          t.wrapS=t.wrapT=RepeatWrapping;
+          t.anisotropy=16;
+          return t;
+        };
+        map=loadTex(trailUrl,true);
+        normalMap=loadTex(trailNormalUrl,false);
+      }
+      const mat=new MeshStandardMaterial({vertexColors:true,map,normalMap,roughness:.92,metalness:.0});
+      if(normalMap)mat.normalScale=new Vector2(1.75,1.75);
+      mat.onBeforeCompile=shader=>{
+        shader.vertexShader='attribute vec2 trailCoord; varying vec2 vTrail; varying vec3 vTrailWorld;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvTrail=trailCoord;\nvTrailWorld=(modelMatrix*vec4(transformed,1.)).xyz;'
+        );
+        shader.fragmentShader=`
+          varying vec2 vTrail;
+          varying vec3 vTrailWorld;
+          float trHash(vec2 p){vec3 n=fract(vec3(p.xyx)*vec3(.1031,.1077,.0973));n+=dot(n,n.yzx+33.33);return fract((n.x+n.y)*n.z);}
+          float trNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(trHash(i),trHash(i+vec2(1.,0.)),f.x),mix(trHash(i+vec2(0.,1.)),trHash(i+vec2(1.,1.)),f.x),f.y);}
+          float trFbm(vec2 p){return trNoise(p)*.52+trNoise(p*2.17+5.3)*.28+trNoise(p*4.83-2.9)*.14+trNoise(p*9.71+1.7)*.06;}
+          float trFoot(vec2 p,float side){
+            p.x*=side;
+            // Rounded heel + arched midfoot + wider forefoot/sole impression
+            float heel=length((p-vec2(-0.008,-0.095))/vec2(0.044,0.056))-1.0;
+            float sole=length((p-vec2(0.012,0.058))/vec2(0.058,0.092))-1.0;
+            float arch=length((p-vec2(0.018,-0.022))/vec2(0.032,0.060))-1.0;
+            return min(min(heel,sole),arch);
+          }
+        `+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          float trIsPebble=step(4.0,vTrail.x);
+          float trBump=0.0;
+          float trWet=0.0;
+          float trFootIn=0.0;
+          if(trIsPebble>.5){
+            float pMac=trFbm(vTrailWorld.xz*2.8);
+            float pGrn=trNoise(vTrailWorld.xz*42.+vTrailWorld.y*18.);
+            diffuseColor.rgb=mix(vec3(.24,.21,.17),vec3(.48,.44,.38),pMac*.7+pGrn*.3)*(.88+.24*pGrn);
+            trBump=.018*(pMac-.5)+.009*(pGrn-.5);
+          }else{
+            float tCross=vTrail.x;
+            float sAlong=vTrail.y;
+            float xM=tCross*0.775;
+            float absT=abs(tCross);
+            float nMacro=trFbm(vTrailWorld.xz*0.62);
+            float nMed=trFbm(vTrailWorld.xz*2.65+vec2(4.1,1.9));
+            float nFine=trNoise(vTrailWorld.xz*16.0);
+            float nGrit=trNoise(vTrailWorld.xz*52.0);
+            float nBlade=trNoise(vTrailWorld.xz*26.0+vec2(nMed*2.0,-nMed*1.5));
+            // Feathered serrated grass-to-dirt edge so there is ZERO straight ruler cut!
+            float edgeWarp=(nMed-.5)*.46+(nBlade-.5)*.22+(nMacro-.5)*.24;
+            float edgeDist=absT+edgeWarp;
+            if(edgeDist>1.04)discard;
+            float grassFringe=smoothstep(.66,1.02,edgeDist);
+            // Rich Atlantic Forest clay/loam base (desaturate orange texture into authentic earth)
+            float texLuma=dot(diffuseColor.rgb,vec3(.30,.58,.12));
+            vec3 soilDeep=vec3(.19,.125,.072);
+            vec3 soilMid=vec3(.33,.225,.132);
+            vec3 soilDust=vec3(.46,.34,.21);
+            vec3 earth=mix(soilDeep,soilMid,smoothstep(.24,.74,nMacro*.55+nMed*.45));
+            earth=mix(earth,soilDust,smoothstep(.58,.90,nMed*.6+nFine*.4)*(.45+.55*smoothstep(.25,.78,absT)));
+            earth*=mix(.78,1.22,clamp(texLuma*1.35,0.,1.));
+            // Two compacted darker footpath lanes
+            float track=exp(-pow((absT-.24)/.19,2.));
+            earth*=1.-.16*track;
+            // Damp mud pockets & darker low hollows
+            trWet=smoothstep(.58,.84,nMacro*.62+nMed*.38)*(.55+.45*track)*(1.-grassFringe);
+            earth=mix(earth,earth*.58,trWet*.78);
+            // Alternating left/right human footprints pressed into the worn clay!
+            float bestIn=0.0,bestRim=0.0;
+            for(int trk=0;trk<2;trk++){
+              float trkSign=trk==0?1.0:-1.0;
+              float stride=trk==0?0.64:0.78;
+              float trkX=trk==0?0.13:-0.16;
+              float baseCell=floor(sAlong/stride);
+              for(int o=-1;o<=1;o++){
+                float cid=baseCell+float(o);
+                float h1=trHash(vec2(cid*1.31,float(trk)*17.3+3.1));
+                float h2=trHash(vec2(cid*2.17+7.7,float(trk)*31.1+1.9));
+                float skipThresh=trk==0?0.12:0.46;
+                if(h1<skipThresh)continue;
+                float footSide=mod(cid,2.0)*2.0-1.0;
+                float fcX=trkX+footSide*0.095+(h1-.5)*0.065;
+                float fcZ=(cid+0.5)*stride+(h2-.5)*0.11;
+                vec2 d=vec2(xM-fcX,(sAlong-fcZ)*trkSign);
+                if(abs(d.x)>0.16 || abs(d.y)>0.22)continue;
+                float ang=footSide*(0.15+0.08*(h2-.5));
+                float ca=cos(ang),sa=sin(ang);
+                vec2 lp=vec2(d.x*ca-d.y*sa,d.x*sa+d.y*ca);
+                float sdf=trFoot(lp,footSide);
+                float depth=(trk==0?0.88:0.62)*(0.55+0.45*h2);
+                float pIn=(1.0-smoothstep(-0.34,0.06,sdf))*depth;
+                float pRim=smoothstep(-0.04,0.18,sdf)*(1.0-smoothstep(0.18,0.48,sdf))*depth;
+                bestIn=max(bestIn,pIn);
+                bestRim=max(bestRim,pRim);
+              }
+            }
+            trFootIn=bestIn*(1.-grassFringe);
+            float fRim=bestRim*(1.-grassFringe);
+            // Pressed-in footprints darken & moisten soil; pushed-up rims catch sunlight
+            earth*=1.-.32*trFootIn+.11*fRim;
+            // Fine quartz grit, tiny gravel & embedded pebble flecks
+            float grit=smoothstep(.76,.93,nFine*.42+nGrit*.58)*(1.-.6*grassFringe);
+            vec3 gravelCol=mix(vec3(.48,.43,.36),vec3(.66,.61,.52),nGrit);
+            earth=mix(earth,gravelCol,grit*.65);
+            // Exposed small dark roots winding near the shaded trail borders
+            float rootBand=smoothstep(.35,.78,absT)*smoothstep(.76,.90,sin(sAlong*1.9+xM*6.5+nMacro*5.2)*.5+.5)*smoothstep(.45,.75,nMed);
+            earth=mix(earth,vec3(.16,.105,.060),rootBand*.68);
+            // Scattered dry forest leaf litter tucked along trail shoulders
+            float leafZone=smoothstep(.42,.82,absT)*(1.-grassFringe*.6);
+            float leafMask=smoothstep(.79,.91,trNoise(vTrailWorld.xz*14.5+3.7)*0.6+nFine*0.4)*leafZone;
+            vec3 leafCol=mix(vec3(.24,.21,.08),vec3(.44,.28,.11),nGrit);
+            earth=mix(earth,leafCol,leafMask*.72);
+            // Blend outer edge seamlessly into matching forest grass tone
+            vec3 grassCol=mix(vec3(.11,.21,.048),vec3(.22,.33,.082),nMacro*.6+nBlade*.4);
+            diffuseColor.rgb=mix(earth,grassCol,grassFringe*.82);
+            // Combined height bump driving screen-space normal perturbation
+            trBump=-0.028*trFootIn+0.013*fRim+0.014*(nMed-.5)+0.008*(nFine-.5)+0.005*(nGrit-.5)+0.012*grit+0.016*rootBand+0.009*leafMask-0.010*track;
+          }
+        `).replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          if(trIsPebble>.5){
+            roughnessFactor=.78;
+          }else{
+            roughnessFactor=mix(.94,.36,trWet*.82);
+            roughnessFactor=mix(roughnessFactor,.56,trFootIn*.70);
+          }
+        `).replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          vec3 tDpX=dFdx(vTrailWorld),tDpY=dFdy(vTrailWorld);
+          vec2 tDh=vec2(dFdx(trBump),dFdy(trBump));
+          vec3 tRx=cross(mat3(viewMatrix)*tDpY,normal);
+          vec3 tRy=cross(normal,mat3(viewMatrix)*tDpX);
+          float tDet=dot(mat3(viewMatrix)*tDpX,tRx);
+          vec3 tGrad=sign(tDet)*(tDh.x*tRx+tDh.y*tRy)/max(1e-8,abs(tDet));
+          float tFade=1.-smoothstep(22.,56.,distance(cameraPosition,vTrailWorld));
+          normal=normalize(normal-tFade*tGrad/(1.+length(tGrad)));
+        `);
+      };
+      applyAerialFog(mat,key);
+      batchMaterials[key]=mat;
+      const mesh=new Mesh(geo,mat);
+      mesh.castShadow=false;
+      mesh.receiveShadow=true;
+      root.add(mesh);
+      continue;
     }
     const mat=new MeshStandardMaterial({vertexColors:true,map,normalMap,roughnessMap});
-    if(key==='cobble'){mat.roughness=.84;mat.normalScale=new Vector2(0.85,0.85);}
-    if(key==='trail'){mat.roughness=.94;mat.normalScale=new Vector2(1.2,1.2);}
     if(key==='lamp'){
       mat.emissive.setHex(0xffc76a);
       mat.emissiveIntensity=0;
@@ -858,6 +1349,7 @@ export function buildVillage(forest,photos){
     }
     if(key==='paint')mat.side=DoubleSide;
     mat.color.multiplyScalar(key==='plaster'?1.65:key==='wood'?2.1:1);
+    applyAerialFog(mat,key);
     batchMaterials[key]=mat;
     const mesh=new Mesh(geo,mat);
     mesh.castShadow=mesh.receiveShadow=key!=='lamp' && key!=='window';
@@ -884,6 +1376,8 @@ export function buildVillage(forest,photos){
   if(buntingSpans.length)flags.instanceMatrix.needsUpdate=true;
   if(flags.instanceColor && buntingSpans.length)flags.instanceColor.needsUpdate=true;
   const caps=clayTiles(roofs),nets=ropes(lines);
+  if(caps.material)applyAerialFog(caps.material,'caps');
+  if(flags.material)applyAerialFog(flags.material,'flags');
   root.add(caps,nets,flags);
   let sign;
   if(typeof document!=='undefined'){

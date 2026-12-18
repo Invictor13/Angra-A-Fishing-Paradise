@@ -1,0 +1,14 @@
+{
+  "id": "arco-rochoso-costeiro",
+  "nome": "Arco Rochoso Costeiro",
+  "categoria": "rochas-montanhas-e-costas",
+  "arquivo": null,
+  "referencia": "referencia.jpg",
+  "alturaMetros": 15,
+  "alturaAlvoNoJogo": 15,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 750,
+  "substitui": "peça-herói procedural arch em src/world/ilha-velha-rochas.js"
+}

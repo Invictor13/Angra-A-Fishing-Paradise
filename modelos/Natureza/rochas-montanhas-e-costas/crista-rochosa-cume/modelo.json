@@ -1,0 +1,14 @@
+{
+  "id": "crista-rochosa-cume",
+  "nome": "Crista Rochosa do Cume",
+  "categoria": "rochas-montanhas-e-costas",
+  "arquivo": null,
+  "referencia": "referencia.jpg",
+  "alturaMetros": 5.5,
+  "alturaAlvoNoJogo": 5.5,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 650,
+  "substitui": "camada procedural crag em src/world/ilha-velha-rochas.js"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "paredao-costeiro-grutas",
+  "nome": "Paredão Costeiro com Grutas",
+  "categoria": "rochas-montanhas-e-costas",
+  "arquivo": null,
+  "referencia": "referencia.jpg",
+  "alturaMetros": 20,
+  "alturaAlvoNoJogo": 20,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 750,
+  "substitui": "camada procedural cliff/wall em src/world/ilha-velha-rochas.js"
+}

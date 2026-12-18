@@ -1,0 +1,14 @@
+{
+  "id": "macico-granito-pico",
+  "nome": "Maciço de Granito do Pico",
+  "categoria": "rochas-montanhas-e-costas",
+  "arquivo": null,
+  "referencia": "referencia.jpg",
+  "alturaMetros": 42,
+  "alturaAlvoNoJogo": 42,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 1200,
+  "substitui": "esporões e shader de maciço em src/world/ilha-velha.js"
+}

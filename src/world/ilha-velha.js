@@ -8,6 +8,7 @@ import {carveLake,riverRows} from './ilha-velha-aguas.js';
 import {IslandForest} from './ilha-velha-mata.js';
 import {buildRiver} from './ilha-velha-rio.js';
 import {buildVillage,street} from './ilha-velha-vila.js';
+import {buildIslandRocks} from './ilha-velha-rochas.js';
 
 // Plan coordinates U,V start at (-140,-160). Signed centimetres every two metres.
 const grid=new DataView(samples.buffer,samples.byteOffset,samples.byteLength);
@@ -505,18 +506,24 @@ export class IlhaVelha {
         // Strong dappled crown micro-contrast (dark inter-canopy gaps vs sunlit treetops)
         float canopyGrain=smoothstep(.18,.84,cCanopy.r*.58+cFine.r*.42);
         fColor*=.44+1.14*canopyGrain;
-        // Reddish-brown granite rock on steep slopes, peak outcrops (broken by mossy green gullies), and rocky shore base
-        vec3 rShadow=vec3(.052,.024,.018);
-        vec3 rRed=vec3(.145,.062,.038);
-        vec3 rLit=vec3(.225,.104,.062);
+        // Warm Angra/Serra granite rock with bedding strata, dark vertical rainwater flutes & crevice AO (matches 3D rock kit).
+        vec3 rShadow=vec3(.110,.102,.092);
+        vec3 rMid=vec3(.245,.226,.202);
+        vec3 rLit=vec3(.415,.386,.348);
         float rockTex=cWall.b*.58+cFine.b*.42;
-        vec3 rColor=mix(rShadow,mix(rRed,rLit,smoothstep(.34,.82,rockTex)),smoothstep(.18,.76,cWall.r*.5+rockTex*.5));
+        vec3 rColor=mix(rShadow,mix(rMid,rLit,smoothstep(.30,.82,rockTex)),smoothstep(.16,.76,cWall.r*.5+rockTex*.5));
+        float rStrata=1.-smoothstep(0.,.11,abs(fract(p.y*.52+cMacro.b*1.6)-.5));
+        float rFlute=smoothstep(.48,.86,sin(p.x*.17+p.z*.13+cMacro.r*3.5)*.5+.5)*smoothstep(.18,.55,steep);
+        rColor*=1.-.28*rStrata-.32*rFlute*smoothstep(12.,70.,h);
         float cliffRock=smoothstep(.20,.44,steep+(cWall.b-.5)*.12);
         float gullyMoss=smoothstep(.54,.78,cCanopy.g*.6+cFine.g*.4);
         float peakRock=smoothstep(54.,112.,h)*smoothstep(.08,.26,steep+(cMacro.b-.46)*.18)*(1.-.55*gullyMoss);
         float lowShoreRock=(1.-smoothstep(.85,3.2,h))*(1.-sandRule)*(1.-smoothstep(.24,.64,cCanopy.g*.5+cFine.g*.5));
         float rockMask=clamp(max(max(cliffRock,peakRock),lowShoreRock),0.,1.);
         rColor*=.62+.38*smoothstep(-.05,1.1,h);
+        // Subtle olive moss/lichen cap on upward-facing granite ledges.
+        float rMoss=smoothstep(.58,.86,wN.y)*smoothstep(2.5,14.,h)*smoothstep(.32,.72,cCanopy.g);
+        rColor=mix(rColor,vec3(.078,.112,.032),rMoss*.55);
         vec3 sColor=mix(vec3(.34,.25,.14),vec3(.56,.44,.26),smoothstep(.08,1.1,h)*(.75+.5*cFine.b));
         vec3 painted=mix(fColor,rColor,rockMask);
         painted=mix(painted,sColor,sandRule);
@@ -603,7 +610,7 @@ export class IlhaVelha {
           wet=beach*(wetSand*.75+dampHalo*.25);
           ridge=rippleFade*cos(ripplePhase)*.13;
         }
-        vec3 granite=mix(vec3(grit),rgbStone,.42)*1.13+vec3(.085,.071,.058);
+        vec3 granite=mix(vec3(grit),rgbStone,.52)*.82+vec3(.078,.070,.060);
         float wall=cliff*(1.-smoothstep(.45,.86,N.y));
         float fissure=abs(patches-.165+.09*(grit-.2));
         float splitShade=1.-smoothstep(.002,.024+fwidth(fissure),fissure);
@@ -663,6 +670,7 @@ export class IlhaVelha {
           this.river=null;
         }
         if(this.atmosphere){this.atmosphere.removeFromParent();this.atmosphere.dispose();this.atmosphere=null;}
+        if(this.rocks){this.rocks.dispose();this.rocks=null;}
         this.forest.clear(this.tiles);
         for(const tile of this.tiles){
           if(tile.collider)this.collision.islands.splice(this.collision.islands.indexOf(tile.collider),1);
@@ -774,6 +782,13 @@ export class IlhaVelha {
     if(this.atmosphere){
       this.atmosphere.visible=this.ready && !underwater;
       if(this.atmosphere.visible)this.atmosphere.tick(time,daylight,eye);
+    }
+    if(this.ready && !this.rocks){
+      this.rocks=buildIslandRocks(this.forest,this.photos,this.level);
+      this.scene.add(this.rocks);
+    }
+    if(this.rocks){
+      this.rocks.visible=this.ready && !underwater;
     }
     this.forest.update(this.tiles,eye,this.ready && !underwater);
     this.horizon.visible=!underwater && !this.ready && distance<2850;

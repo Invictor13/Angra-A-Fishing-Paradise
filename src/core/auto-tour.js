@@ -697,7 +697,14 @@ export class AutoTour {
         if (!this.reportModal.hidden) this.reportModal.hidden = true;
         else this.close();
       } else if (e.code === 'KeyH') {
-        this.setDrawer(!this.drawerOpen);
+        this.setUiHidden(!this.uiHidden);
+      } else if (e.code === 'KeyC') {
+        if (this.uiHidden) {
+          this.setUiHidden(false);
+          this.setDrawer(true);
+        } else {
+          this.setDrawer(!this.drawerOpen);
+        }
       } else if (e.code === 'ArrowRight') {
         this.autoCycle = false;
         this.select((this.index + 1) % tourStations.length, true);
@@ -712,11 +719,18 @@ export class AutoTour {
     return Boolean(this.drawer && !this.drawer.hidden);
   }
 
+  setUiHidden(hidden) {
+    this.uiHidden = Boolean(hidden);
+    if (this.hud) this.hud.hidden = this.uiHidden;
+    if (this.footer) this.footer.hidden = this.uiHidden;
+    if (this.uiHidden && this.reportModal) this.reportModal.hidden = true;
+  }
+
   setDrawer(open) {
     if (!this.drawer || !this.toggleBtn) return;
     this.drawer.hidden = !open;
     this.toggleBtn.setAttribute('aria-expanded', String(open));
-    this.toggleBtn.textContent = open ? '▼ Ocultar controles (H)' : '▲ Câmeras, biomas e clima (H)';
+    this.toggleBtn.textContent = open ? '▼ Ocultar controles (C)' : '▲ Câmeras, biomas e clima (C)';
   }
 
   open() {
@@ -726,8 +740,7 @@ export class AutoTour {
     this.savedDensity = this.ocean.uniforms.opticalDensity.value;
     this.savedOffset = this.ocean.uniforms.waveOffset.value.clone();
     this.ocean.uniforms.waveOffset.value.set(42, 16);
-    this.hud.hidden = false;
-    this.footer.hidden = false;
+    this.setUiHidden(false);
     this.reportModal.hidden = true;
     this.setDrawer(false);
     this.onToggle(true);

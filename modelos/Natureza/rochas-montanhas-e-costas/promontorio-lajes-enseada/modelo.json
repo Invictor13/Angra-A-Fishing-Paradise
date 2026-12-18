@@ -1,0 +1,14 @@
+{
+  "id": "promontorio-lajes-enseada",
+  "nome": "Promontório em Lajes na Enseada",
+  "categoria": "rochas-montanhas-e-costas",
+  "arquivo": null,
+  "referencia": "referencia.jpg",
+  "alturaMetros": 4.5,
+  "alturaAlvoNoJogo": 4.5,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 520,
+  "substitui": "camada procedural slab em src/world/ilha-velha-rochas.js"
+}

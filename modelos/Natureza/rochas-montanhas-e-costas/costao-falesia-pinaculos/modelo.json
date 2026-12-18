@@ -1,0 +1,14 @@
+{
+  "id": "costao-falesia-pinaculos",
+  "nome": "Costão com Falésia e Pináculos",
+  "categoria": "rochas-montanhas-e-costas",
+  "arquivo": null,
+  "referencia": "referencia.jpg",
+  "alturaMetros": 16,
+  "alturaAlvoNoJogo": 16,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 650,
+  "substitui": "camada procedural cliff/pinnacle em src/world/ilha-velha-rochas.js"
+}
