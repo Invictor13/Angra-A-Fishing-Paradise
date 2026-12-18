@@ -3,6 +3,7 @@ import { Album } from '../ui/album.js';
 import { placeThumbnail } from '../ui/place-thumbs.js';
 import { Specimen } from '../ui/specimen.js';
 import { BackpackGearUI, rarityClass } from '../ui/backpack-ui.js';
+import { SkillsUI } from '../ui/skills-ui.js';
 import { progress, upgrades, improve, addCatch, sellFish, migrateRecords, computeAttributes } from './progression.js';
 const el=id=>document.getElementById(id);
 function node(tag,text){
@@ -39,6 +40,7 @@ export class FishingJournal {
     this.bagTab='inventory';
     this.viewer=new Specimen(el('model-view'),models,getReefMaps);
     this.gearUi=new BackpackGearUI(this);
+    this.skillsUi=new SkillsUI(this);
     this.album=new Album(el('gallery'),message=>{
       const toast=el('photo-note');
       toast.textContent=message;
