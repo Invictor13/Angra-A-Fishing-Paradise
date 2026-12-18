@@ -2,6 +2,7 @@ export class Dive {
   constructor(meter) {
     this.capacity=150;
     this.strength=1;
+    this.efficiency=1;
     this.meter=meter;
     this.reset();
   }
@@ -26,7 +27,8 @@ export class Dive {
       if(toggle)this.lamp=!this.lamp;
       const effort=Math.min(1,(pace+Math.abs(movement.vertical)*2)/3);
       const before=this.air;
-      this.air=Math.max(0,this.air-dt*(1+effort*(movement.sprint ? .65 : .23))/this.capacity);
+      const burn = 1 + effort * (movement.sprint ? .65 : .23) * (this.efficiency ?? 1);
+      this.air=Math.max(0,this.air-dt*burn/this.capacity);
       this.warning=(before>.25 && this.air<=.25)||(before>.1 && this.air<=.1);
       this.breath-=dt;
       if(this.breath<=0){

@@ -11,6 +11,7 @@ export class FishingSession {
   constructor(random = Math.random) {
     this.random = random;
     this.rig = rig();
+    this.bonuses = {};
     this.reset();
   }
 
@@ -77,8 +78,12 @@ export class FishingSession {
           this.fish.cm=Math.round((lo+(hi-lo)*size**.75)*(.94+.12*this.random()));
           const favorite=bait.fav.includes(f.id);
           const climate=activity(f.id,weather);
-          this.appeal=(this.nearSchool ? .62:.36)+(favorite ? .18:0)+line.attraction+climate*.13;
-          this.waitForBite=Math.max(2.6,(this.nearSchool?2.9:3.8)+this.random()*3.8-climate*.68-(favorite ? .32:0));
+          const b = this.bonuses ?? {};
+          const lowLight = Math.max(0, 1 - (weather?.daylight ?? 1));
+          const nightExtra = lowLight * (b.nightBonus ?? 0);
+          const climateExtra = Math.max(0, climate) * (b.climateAffinity ?? 0);
+          this.appeal=(this.nearSchool ? .62:.36)+(favorite ? .18:0)+line.attraction+(b.attractionBonus ?? 0)+climate*.13+nightExtra+climateExtra;
+          this.waitForBite=Math.max(2.6,((this.nearSchool?2.9:3.8)+this.random()*3.8-climate*.68-(favorite ? .32:0))*(b.biteSpeedFactor ?? 1));
           this.inspection=0;
           this.lastSide = 0;
           this.lastStroke = -1;
@@ -117,7 +122,7 @@ export class FishingSession {
           this.jump = 0;
           this.jumpPhase = 0;
           this.nextJump = .85 + this.random() * .8;
-        } else if (this.elapsed > this.fish.window) {
+        } else if (this.elapsed > this.fish.window + (this.bonuses?.windowBonus ?? 0)) {
           this.waitForBite = 3.4 + this.random() * 2.4;
           this.interest = this.random();
           this.lastStroke = -1;
@@ -201,7 +206,10 @@ export class FishingSession {
     if (air >= 1) this.nextJump = this.elapsed + 1.5 + this.random() * 1.6;
     const power = (.91 + .18*this.fish.kilograms/this.fish.mass[1]) * this.fish.power * (.53 + .47 * this.stamina);
     const counter = -this.rod.side * this.direction;
-    const load = (held ? .30 : -.28) + power * this.surge * line.load * reel.drag + rain*.032*Math.sin(this.elapsed*5) + this.rod.lift * .25 - counter * .16;
+    const b = this.bonuses ?? {};
+    const effectiveLoad = line.load * (b.loadFactor ?? 1);
+    const effectiveReserve = line.reserve + (b.reserveBonus ?? 0);
+    const load = (held ? .30 : -.28) + power * this.surge * effectiveLoad * reel.drag + rain*.032*Math.sin(this.elapsed*5) + this.rod.lift * .25 - counter * .16;
     this.reeling = held;
     this.tension = Math.max(0, this.tension + dt * load);
     if (this.tension >= 1) {
@@ -219,8 +227,8 @@ export class FishingSession {
     }
     const retrieval = held && stable ? 2.0*reel.speed + Math.max(0,counter) * .70 - power * this.surge * 2.35 : 0;
     const run = (.18 + power * this.surge * 2.2) * (1 - Math.max(0,counter) * .63) * (towardShelter ? 1.35 : 1);
-    this.distance = clamp(this.distance + dt * (run - retrieval), this.cast.reach, this.cast.distance + line.reserve);
-    if (this.distance >= this.cast.distance + line.reserve-.05) this.change('ranOut');
+    this.distance = clamp(this.distance + dt * (run - retrieval), this.cast.reach, this.cast.distance + effectiveReserve);
+    if (this.distance >= this.cast.distance + effectiveReserve-.05) this.change('ranOut');
     else if (this.distance <= this.cast.reach + .01 && this.stamina <= .18) {
       this.caught++;
       this.change('landed');

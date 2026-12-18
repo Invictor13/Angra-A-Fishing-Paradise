@@ -67,7 +67,7 @@ async function start() {
   const chapel=new Chapel(scene,bonfim.model,collision);
   const weather = new Weather(renderer, lighting);
   const coast = bakeCoastMap(renderer, scene, markers.datum.y);
-  const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast, renderer.userData.limited);
+  const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast, renderer.userData.limited, renderer.userData.light);
   const shoreline=new ShoreWetness();
   ocean.shoreline=shoreline;
   ocean.stoneMaps=photos?.rock;
@@ -121,7 +121,7 @@ async function start() {
   underwater.shadeScene(playerBody.root);
   underwater.shadeScene(playerBody.compass);
   underwater.shadeScene(playerBody.handCamera);
-  journal.equip(fishing.session,dive,player);
+  journal.equip(fishing.session,dive,player,boat);
   const clock=installClock(journal,weather);
   let mode = 'menu';
   let firstPlay = true;
@@ -315,7 +315,8 @@ async function start() {
     const dt = previousTime === undefined ? 0 : Math.min((now - previousTime) / 1000, 0.067);
     previousTime = now;
     if (mode === 'journal') {
-      if(clock.preview){
+      const mapOpen = journal.chartPanel.open;
+      if(clock.preview || mapOpen){
         adjustResolution(dt);
         // Animate the preview without advancing fishing, physiology or world time.
         ocean.uniforms.time.value+=dt; ocean.updateTide(dt);
@@ -323,6 +324,20 @@ async function start() {
         ocean.follow(camera);
         rain.update();
         chapel.illuminate(weather.uniforms.daylight.value);
+        if (mapOpen) {
+          playerBody.update(dt, {
+            mode,
+            holdingMap: true,
+            mapRect: journal.chartPanel.getBoundingClientRect(),
+            player,
+            boat,
+            gear,
+            slot: 0,
+            fishing,
+            chart: journal.chart,
+            oceanTime: ocean.time,
+          });
+        }
         mirror.update(renderer,camera,now);
         renderer.render(scene,camera);
         finishFrame?.();
@@ -558,7 +573,7 @@ async function start() {
     if(ocean.uniforms.immersed.value>.34)preview.queue.length=0;
     else if(mode==='menu' || (dt>0 && dt<=.021))preview.draw(activeCamera);
     if (mode === 'play' && ocean.uniforms.immersed.value < 0.98) {
-      const shadowPeriod = renderer.userData.limited ? 3 : 2;
+      const shadowPeriod = renderer.userData.light ? 4 : renderer.userData.limited ? 3 : 2;
       shadowFrame = (shadowFrame + 1) % shadowPeriod;
       if (shadowFrame === 0) {
         const texel = 54 / lighting.sun.shadow.mapSize.width;
