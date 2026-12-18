@@ -1,7 +1,10 @@
 import { DiveChart } from '../ui/dive-chart.js';
 import { Album } from '../ui/album.js';
+import { placeThumbnail } from '../ui/place-thumbs.js';
 import { Specimen } from '../ui/specimen.js';
-import { progress, upgrades, improve, addCatch, sellFish } from './progression.js';
+import { BackpackGearUI, rarityClass } from '../ui/backpack-ui.js';
+import { SkillsUI } from '../ui/skills-ui.js';
+import { progress, upgrades, improve, addCatch, sellFish, migrateRecords, computeAttributes } from './progression.js';
 const el=id=>document.getElementById(id);
 function node(tag,text){
   const n=document.createElement(tag);
@@ -14,15 +17,36 @@ import { species } from './species.js';
 const key = 'angra-fishing-journal-v1';
 const weight = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+const PLACES=[
+  {id:'Igrejinha da Bonfim'},
+  {id:'Recife de referência'},
+  {id:'Estacas do píer'},
+  {id:'Banco de areia da Bonfim'},
+  {id:'Ilha Velha'},
+  {id:'Lago da Mata'},
+  {id:'Cachoeira Alta'},
+  {id:'Rio da Ilha Velha'}
+];
+
 export class FishingJournal {
   constructor(models, getReefMaps) {
     this.records = {};
     try { this.records = JSON.parse(localStorage.getItem(key)) ?? {}; } catch { /* File storage can be disabled. */ }
+    migrateRecords(this.records);
+    globalThis.window?.addEventListener?.('angra-save-deleted', () => {
+      this.records = {};
+      migrateRecords(this.records);
+      this.album.photos = [];
+      this.album.page = 0;
+    });
     this.panel = el('fishing-journal');
     this.backpackPanel = el('backpack-modal');
     this.chartPanel = el('chart-modal');
     this.page='species';
+    this.bagTab='inventory';
     this.viewer=new Specimen(el('model-view'),models,getReefMaps);
+    this.gearUi=new BackpackGearUI(this);
+    this.skillsUi=new SkillsUI(this);
     this.album=new Album(el('gallery'),message=>{
       const toast=el('photo-note');
       toast.textContent=message;
@@ -35,27 +59,34 @@ export class FishingJournal {
     }
     for(const f of species)el('specimen').add(new Option(f.name,f.id));
     el('specimen').onchange=()=>this.specimen();
+    for(const btn of this.backpackPanel.querySelectorAll('[data-bag-tab]')){
+      btn.onclick=()=>{this.bagTab=btn.dataset.bagTab;this.renderBackpack();};
+    }
     this.status='Progresso local';
     this.close = el('journal-close');
     this.backpackClose = el('backpack-close');
     this.chartClose = el('chart-close');
   }
 
-  equip(session,dive,player){
+  equip(session,dive,player,boat=null){
     this.dive=dive;
     this.player=player;
-    this.applyMods();
+    this.boat=boat;
     this.session=session;
+    this.applyMods();
     this.controls=document.getElementById('tackle');
     this.hint=document.getElementById('tackle-hint');
     const setup=this.records.setup??{};
     const refresh=()=>{
       session.rig=rig(setup);
+      this.applyMods();
       const names=session.rig.bait.fav.map(id=>species.find(f=>f.id===id).name);
-      this.hint.textContent='Atrai '+names.join(' e ')+' · '+session.rig.reel.reach.toLocaleString('pt-BR')+' m';
+      const reach=computeAttributes(this.records).reach;
+      if(this.hint)this.hint.textContent='Atrai '+names.join(' e ')+' · '+reach.toLocaleString('pt-BR')+' m';
     };
     for(const [id,choices] of Object.entries({bait:baits,line:lines,reel:reels})){
       const select=document.getElementById(id);
+      if(!select)continue;
       choices.forEach((choice,i)=>select.add(new Option(choice.name,i)));
       select.selectedIndex=choices[setup[id]]?Number(setup[id]):0;
       select.onchange=()=>{
@@ -63,9 +94,18 @@ export class FishingJournal {
         setup[id]=select.selectedIndex;
         this.records.setup=setup;
         refresh();
+        this.gearUi?.renderAttrsOnly?.();
         this.save();
       };
     }
+    this.syncTackleSelects=()=>{
+      const cur=this.records.setup??{};
+      for(const [id,choices] of Object.entries({bait:baits,line:lines,reel:reels})){
+        const select=document.getElementById(id);
+        if(select && 'selectedIndex' in select)select.selectedIndex=choices[cur[id]]?Number(cur[id]):0;
+      }
+      refresh();
+    };
     refresh();
   }
 
@@ -84,10 +124,33 @@ export class FishingJournal {
   }
 
   applyMods(){
-    const [capacity,speed,strength]=upgrades.map(u=>u.values[this.records.mods?.[u.id]??0]);
-    this.dive.capacity=capacity;
-    this.dive.strength=strength/100;
-    this.player.finSpeed=speed/100;
+    const attrs=computeAttributes(this.records);
+    if(this.dive){
+      this.dive.capacity=attrs.airCapacity;
+      this.dive.strength=attrs.lightStrength;
+      this.dive.efficiency=attrs.airEfficiency;
+    }
+    if(this.player)this.player.finSpeed=attrs.finSpeed;
+    if(this.boat){
+      this.boat.mods={
+        speedScale:attrs.boatSpeedScale,
+        stability:attrs.boatStability,
+        turnScale:attrs.boatTurnScale,
+      };
+    }
+    if(this.session){
+      const baseRig=this.session.rig??rig(this.records.setup??{});
+      this.session.bonuses={
+        reachBonus:Number((attrs.reach-baseRig.reel.reach).toFixed(2)),
+        loadFactor:Number((attrs.lineLoad/baseRig.line.load).toFixed(3)),
+        reserveBonus:Number((attrs.lineReserve-baseRig.line.reserve).toFixed(2)),
+        attractionBonus:Number((attrs.lureAttraction-baseRig.line.attraction).toFixed(3)),
+        windowBonus:attrs.biteWindowBonus,
+        biteSpeedFactor:attrs.biteSpeedFactor,
+        nightBonus:attrs.nightBonus,
+        climateAffinity:attrs.climateAffinity,
+      };
+    }
   }
 
   discover(site) {
@@ -123,6 +186,28 @@ export class FishingJournal {
         node('p','Maior peso · '+weight.format(record.best)+' kg · '+record.recordAt),
         node('p',record.longest?'Maior comprimento · '+record.longest+' cm · '+record.longestAt:'Comprimento disponível na próxima captura'));
     }else box.append(node('p','Ainda sem captura'));
+    const dex=el('species-dex');
+    if(dex){
+      dex.replaceChildren();
+      for(const item of species){
+        const known=Boolean(this.records[item.id]);
+        const card=document.createElement('button');
+        card.type='button';
+        card.className='dex-card'+(item.id===f.id?' is-active':'')+(known?'':' is-unknown');
+        const thumb=this.viewer.thumbnail(item.id);
+        if(thumb){
+          const img=new Image();
+          img.src=thumb;
+          img.alt=known?item.name:'Espécie desconhecida';
+          card.append(img);
+        }
+        const name=node('span',known?item.name:'???');
+        name.className='dex-name';
+        card.append(name);
+        card.onclick=()=>{el('specimen').value=item.id;this.specimen();};
+        dex.append(card);
+      }
+    }
     try{this.viewer.show(f.id);}
     catch{box.append(node('small','Visualização 3D indisponível neste navegador.'));}
   }
@@ -140,32 +225,23 @@ export class FishingJournal {
       this.specimen();
     }else if(this.page==='album')this.album.show();
     else{
-      el('points').textContent='Pontos disponíveis · '+stats.available;
-      const mods=el('mods');
-      mods.replaceChildren();
-      for(const u of upgrades){
-        const tier=this.records.mods?.[u.id]??0;
-        const row=node('div','');
-        row.className='log-row';
-        const btn=node('button',tier===2?'Máximo':'Melhorar · 1 pt');
-        btn.disabled=tier===2 || stats.available<1;
-        btn.onclick=()=>{
-          if(improve(this.records,u.id)){this.applyMods();this.save();this.render();}
-        };
-        const label=node('strong',u.name);
-        label.append(node('small',u.values[tier]+(tier<2?' → '+u.values[tier+1]:'')+' '+u.unit));
-        row.append(label,btn);
-        mods.append(row);
-      }
+      const discovered=new Set(this.records.discoveries??[]);
+      const foundCount=PLACES.filter(p=>discovered.has(p.id)).length;
+      const countEl=el('places-count');
+      if(countEl)countEl.textContent=foundCount+' / '+PLACES.length+' descobertos';
       const habitats=el('journal-habitats');
-      const discoveries=this.records.discoveries??[];
-      if(discoveries.length){
-        habitats.replaceChildren(...discoveries.map(name=>{
-          const chip=node('span',name);
-          chip.className='habitat-chip';
-          return chip;
-        }));
-      }else habitats.textContent='Mergulhe para registrar habitats.';
+      habitats.replaceChildren(...PLACES.map(p=>{
+        const known=discovered.has(p.id);
+        const card=document.createElement('article');
+        card.className='place-card'+(known?'':' is-unknown');
+        const img=new Image();
+        img.src=placeThumbnail(p.id);
+        img.alt=p.id;
+        img.className='place-thumb';
+        const title=node('strong',p.id);
+        card.append(img,title);
+        return card;
+      }));
     }
   }
 
@@ -173,41 +249,49 @@ export class FishingJournal {
     const stats=progress(this.records);
     if(this.controls)this.controls.disabled=Boolean(this.session?.controlsRod);
     el('backpack-save').textContent=this.status;
+    for(const btn of this.backpackPanel.querySelectorAll('[data-bag-tab]')){
+      btn.setAttribute('aria-pressed',String(btn.dataset.bagTab===this.bagTab));
+    }
+    const invPane=el('bag-inventory');
+    const gearPane=el('bag-gear');
+    const skillsPane=el('bag-skills');
+    if(invPane)invPane.hidden=this.bagTab!=='inventory';
+    if(gearPane)gearPane.hidden=this.bagTab!=='gear';
+    if(skillsPane)skillsPane.hidden=this.bagTab!=='skills';
     const kept=this.keptCount();
     el('stock-title').textContent='Viveiro · '+kept+(kept===1?' peixe guardado':' peixes guardados');
     el('stock-hint').textContent=stats.catches+' capturas no total · Soltar preserva recordes e XP';
     el('backpack-title').textContent=this.trading?'Venda do Pescador':'Mochila';
     this.backpackPanel.querySelector('header small').textContent=this.trading?'ANGRA · ILHA VELHA':'ANGRA';
     if(this.trading)el('stock-hint').textContent=stats.canSell
-      ?'5 peixes por 1 ponto de melhoria · '+stats.sold%5+'/5 · '+stats.available+' pontos disponíveis no caderno (J)'
-      :'Você já tem pontos suficientes para todas as melhorias.';
+      ?'5 peixes por 1 ponto de habilidade · '+stats.sold%5+'/5 · '+stats.available+' pontos disponíveis na mochila (B)'
+      :'Todos os pontos de habilidade já foram alcançados.';
     const stock=el('stock');
     stock.replaceChildren();
     for(const f of species){
       const r=this.records[f.id];
       if(!r?.kept)continue;
+      const rarityLabel=f.rarity??'Comum';
       const card=document.createElement('article');
-      card.className='fish-card';
+      card.className='rpg-slot '+rarityClass(rarityLabel);
+      const count=node('span','×'+r.kept);
+      count.className='slot-badge';
+      card.append(count);
       const thumb=this.viewer.thumbnail(f.id);
       if(thumb){
         const img=new Image();
         img.src=thumb;
         img.alt=f.name;
-        img.className='fish-thumb';
+        img.className='slot-thumb';
         card.append(img);
       }
-      const head=document.createElement('div');
-      head.className='fish-card-head';
       const title=node('strong',f.name);
-      const count=node('span','× '+r.kept);
-      count.className='fish-count';
-      head.append(title,count);
-      const meta=node('small',
-        [f.rarity, r.best?weight.format(r.best)+' kg':null, r.longest?r.longest+' cm':null].filter(Boolean).join(' · ')
-      );
+      const meta=node('small',rarityLabel);
+      const rec=node('small',r.best?'Recorde · '+weight.format(r.best)+' kg':'Sem peso registrado');
+      rec.className='slot-record';
       const release=node('button','Soltar um');
       release.onclick=()=>{r.kept--;this.save();this.renderBackpack();};
-      card.append(head,meta,release);
+      card.append(title,meta,rec,release);
       if(this.trading){
         release.textContent='Vender um';
         release.disabled=!stats.canSell;
@@ -218,10 +302,12 @@ export class FishingJournal {
       stock.append(card);
     }
     if(!stock.children.length){
-      const empty=node('p','Viveiro vazio · Os peixes que você pescar aparecerão aqui com os modelos do mar.');
+      const empty=node('p','Viveiro vazio · Os peixes que você pescar aparecerão aqui.');
       empty.className='stock-empty';
       stock.append(empty);
     }
+    if(this.bagTab==='gear')this.gearUi?.render();
+    if(this.bagTab==='skills')this.skillsUi?.render();
   }
 
   show(camera){

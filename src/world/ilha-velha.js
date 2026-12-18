@@ -1,4 +1,5 @@
-import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,Group,InstancedMesh,Mesh,MeshBasicMaterial,MeshLambertMaterial,MeshStandardMaterial,MathUtils,Object3D,Points,ShaderMaterial,Vector3} from 'three';
+import { getTurfCarpetTexture } from './bonfim-pbr.js';
+import {BufferGeometry,CanvasTexture,Color,DoubleSide,Float32BufferAttribute,Group,InstancedMesh,LinearFilter,LinearMipmapLinearFilter,Mesh,MeshBasicMaterial,MeshLambertMaterial,MeshStandardMaterial,MathUtils,NoColorSpace,Object3D,Points,RepeatWrapping,ShaderMaterial,Vector3} from 'three';
 import samples from '../../modelos/Ambientes/ilha-velha/3-Topografia/ilha-velha-2m.bin';
 import {bedVertex,installIslandHeight,noise} from './seabed-field.js';
 import {IslandCollision} from './collision.js';
@@ -46,6 +47,68 @@ for(let v=262;v<=444;v+=2)for(let u=244;u<=390;u+=2){
 const read=i=>heights[i]*.01;
 const forest=new Color('#385732'), canopy=new Color('#84934c');
 const rock=new Color('#897962'), sand=new Color('#e1c58f');
+
+let cachedCanopy=null;
+function paintCanopyCanvas(canvas){
+  const size=canvas.width,ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  let state=0x6d2b79f5;
+  const rnd=()=>{
+    state=(state+0x6d2b79f5)|0;
+    let t=Math.imul(state^(state>>>15),1|state);
+    t=(t+Math.imul(t^(t>>>7),61|t))^t;
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+  ctx.fillStyle='rgb(112,126,118)';
+  ctx.fillRect(0,0,size,size);
+  const stamp=(x,y,r,fill)=>{
+    for(let ox=-size;ox<=size;ox+=size)for(let oy=-size;oy<=size;oy+=size){
+      const px=x+ox,py=y+oy;
+      if(px+r<0||px-r>size||py+r<0||py-r>size)continue;
+      ctx.fillStyle=fill;
+      ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();
+    }
+  };
+  for(let i=0;i<90;i++){
+    const x=rnd()*size,y=rnd()*size,r=14+rnd()*22;
+    const g=Math.round(55+rnd()*175),b=Math.round(70+rnd()*130),lum=Math.round(92+rnd()*78);
+    stamp(x,y,r,`rgba(${lum},${g},${b},0.34)`);
+  }
+  for(let i=0;i<520;i++){
+    const x=rnd()*size,y=rnd()*size,r=4.2+rnd()*6.5;
+    const shade=Math.round(45+rnd()*45),warm=Math.round(85+rnd()*145),minr=Math.round(65+rnd()*110);
+    stamp(x+1.4,y+1.4,r*1.04,`rgba(${shade},${warm},${minr},0.48)`);
+    const lit=Math.round(145+rnd()*105);
+    stamp(x-.8,y-.8,r*.78,`rgba(${lit},${Math.min(255,warm+22)},${minr},0.55)`);
+  }
+  for(let i=0;i<1800;i++){
+    const x=rnd()*size,y=rnd()*size,r=1.2+rnd()*2.4;
+    const lum=Math.round(50+rnd()*195),g=Math.round(60+rnd()*180),b=Math.round(45+rnd()*200);
+    stamp(x,y,r,`rgba(${lum},${g},${b},0.28)`);
+  }
+}
+function getCanopyTexture(){
+  if(cachedCanopy)return cachedCanopy;
+  if(typeof document==='undefined')return null;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const texture=new CanvasTexture(canvas);
+  texture.wrapS=texture.wrapT=RepeatWrapping;
+  texture.magFilter=LinearFilter;
+  texture.minFilter=LinearMipmapLinearFilter;
+  texture.generateMipmaps=true;
+  texture.colorSpace=NoColorSpace;
+  texture.userData={painted:false,paint(){
+    if(this.painted)return;
+    this.painted=true;
+    paintCanopyCanvas(canvas);
+    texture.needsUpdate=true;
+  }};
+  // Scheduled off critical boot/menu path; painted before or at first render.
+  setTimeout(()=>texture.userData.paint(),0);
+  cachedCanopy=texture;
+  return texture;
+}
 
 // Grade the main street (west to Porto das Canoas), dock ramps, south stairway, and building terraces.
 const grades=[7.6,6.8,6.1,5.45,4,2.12,1.8,1.72,1.65];
@@ -155,13 +218,34 @@ export function islandSurvey(markers){
   };
 }
 
-function terrain(x,z,width,length,step,material,level,survey){
+function terrain(x,z,width,length,step,material,level,survey,isHorizon=false){
   const layers=material.isMeshStandardMaterial?[]:null;
-  const vertices=[],colors=[],indices=[],tint=new Color();
-  const stride=width/step+1;
-  for(let j=0;j<=length/step;j++)for(let i=0;i<=width/step;i++){
+  const vertices=[],colors=[],shores=[],indices=[],tint=new Color();
+  const cols=Math.round(width/step),rows=Math.round(length/step);
+  const stride=cols+1;
+  let hGrid=null;
+  if(isHorizon){
+    hGrid=new Float32Array((cols+1)*(rows+1));
+    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
+      hGrid[j*stride+i]=bedVertex(x+i*step,z+j*step);
+    }
+    // Localized summit smoothing on distant mesh only: rounds low-poly peak facets
+    // without altering bedVertex/collision heights or close-up terrain tiles.
+    const tmp=new Float32Array(hGrid.length);
+    for(let pass=0;pass<2;pass++){
+      tmp.set(hGrid);
+      for(let j=1;j<rows;j++)for(let i=1;i<cols;i++){
+        const idx=j*stride+i,h=tmp[idx];
+        if(h<=42)continue;
+        const w=MathUtils.smoothstep(h,42,98)*.56;
+        const avg=(tmp[idx-1]+tmp[idx+1]+tmp[idx-stride]+tmp[idx+stride])*.25;
+        hGrid[idx]=h+(avg-h)*w;
+      }
+    }
+  }
+  for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const px=x+i*step,pz=z+j*step;
-    const h=bedVertex(px,pz);
+    const h=hGrid?hGrid[j*stride+i]:bedVertex(px,pz);
     vertices.push(i*step,h,j*step);
     const slope=Math.hypot(bedVertex(px+2,pz)-bedVertex(px-2,pz),
       bedVertex(px,pz+2)-bedVertex(px,pz-2))*.25;
@@ -172,6 +256,7 @@ function terrain(x,z,width,length,step,material,level,survey){
     const sandCover=beach*(1-MathUtils.smoothstep(h,2.2,5))*
       (1-MathUtils.smoothstep(slope,.32,.86));
     if(layers)layers.push(sandCover,granite);
+    shores.push(beach);
     tint.copy(forest).lerp(canopy,shade*.83).lerp(rock,granite);
     if(beach>0){
       tint.lerp(sand,sandCover);
@@ -205,6 +290,7 @@ function terrain(x,z,width,length,step,material,level,survey){
       const index=vertices.length/3;
       vertices.push(u,bedVertex(x+u,z+v),v);
       if(layers)layers.push(layers[source*2],layers[source*2+1]);
+      shores.push(shores[source]);
       colors.push(...colors.slice(source*3,source*3+3));
       return index;
     }
@@ -226,34 +312,10 @@ function terrain(x,z,width,length,step,material,level,survey){
       }
     }
   }
-  // Distant canopy silhouettes share the horizon draw and its atmospheric haze.
-  if(step>10 && !layers){
-    for(let i=8;i<width-8;i+=12)for(let j=8;j<length-8;j+=12){
-      const u=i+8*noise(i,j,961),v=j+8*noise(i,j,962);
-      const h=survey(x+u,z+v);
-      if(!(h>4))continue;
-      const grade=Math.hypot(survey(x+u+6,z+v)-survey(x+u-6,z+v),
-        survey(x+u,z+v+6)-survey(x+u,z+v-6))/12;
-      if(grade>1.15)continue;
-      const cover=noise(u/45,v/45,963);
-      const r=8+6*noise(i,j,964),top=h+7+7*cover+4*noise(i,j,965);
-      const base=vertices.length/3;
-      tint.copy(forest).lerp(canopy,.04+.62*cover).multiplyScalar(.78+.34*noise(i,j,967));
-      vertices.push(u+1.5,top,v);
-      colors.push(tint.r*1.23,tint.g*1.23,tint.b*1.23);
-      for(let k=0;k<5;k++){
-        const a=k*Math.PI*.4+cover,b=base+1+k,c=base+1+(k+1)%5;
-        vertices.push(u+r*Math.cos(a),top-r*(.38+.28*noise(i+k,j,966)),v+r*Math.sin(a));
-        colors.push(tint.r*.7,tint.g*.7,tint.b*.7);
-        indices.push(base,c,b,b,c,base+6);
-      }
-      vertices.push(u,h-5,v);
-      colors.push(tint.r*.4,tint.g*.4,tint.b*.4);
-    }
-  }
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
   geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
+  geometry.setAttribute('shore',new Float32BufferAttribute(shores,1));
   if(layers)geometry.setAttribute('layers',new Float32BufferAttribute(layers,2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
@@ -385,27 +447,106 @@ export class IlhaVelha {
     this.scene=scene;
     this.collision=collision;
     this.level=markers.datum.y;
+    this.canopyMap=getCanopyTexture();
     this.material=new MeshLambertMaterial({vertexColors:true});
     this.material.onBeforeCompile=shader=>{
-      shader.vertexShader='varying vec3 islandPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.uniforms.canopyMap={value:this.canopyMap};
+      shader.uniforms.islandLevel={value:this.level};
+      shader.uniforms.hasCanopy={value:this.canopyMap?1:0};
+      shader.uniforms.turfMap={value:getTurfCarpetTexture()};
+      shader.uniforms.hasTurf={value:getTurfCarpetTexture()?1:0};
+      shader.vertexShader='attribute float shore;\nvarying vec3 islandPoint;\nvarying vec3 islandNormal;\nvarying float islandShore;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         islandPoint=(modelMatrix*vec4(position,1.)).xyz;
+        islandNormal=normalize(mat3(modelMatrix)*objectNormal);
+        islandShore=shore;
       `);
-      shader.fragmentShader='varying vec3 islandPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.fragmentShader=`
+        varying vec3 islandPoint;
+        varying vec3 islandNormal;
+        varying float islandShore;
+        uniform sampler2D canopyMap;
+        uniform float islandLevel;
+        uniform float hasCanopy;
+        uniform sampler2D turfMap;
+        uniform float hasTurf;
+      `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 p=islandPoint;
+        vec3 wN=normalize(islandNormal);
+        float h=p.y-islandLevel;
+        float steep=1.-clamp(wN.y,0.,1.);
+        float distView=length(vViewPosition);
+        // World-space multi-scale sampling tuned so tree-crown granularity resolves cleanly from ~1.5 km
+        vec3 cMacro=vec3(.5),cCanopy=vec3(.5),cFine=vec3(.5),cWall=vec3(.5);
+        if(hasCanopy>.5){
+          vec2 uvMacro=p.xz*.0048+vec2(.13,.41);
+          vec2 uvCanopy=p.xz*.0115+vec2(.67,.23);
+          vec2 uvFine=vec2(p.x*.8-p.z*.6,p.x*.6+p.z*.8)*.024;
+          vec2 uvWall=vec2((p.x+p.z)*.016,p.y*.022);
+          cMacro=texture2D(canopyMap,uvMacro).rgb;
+          cCanopy=texture2D(canopyMap,uvCanopy).rgb;
+          cFine=texture2D(canopyMap,uvFine).rgb;
+          cWall=texture2D(canopyMap,uvWall).rgb;
+        }
+        // Short irregular sand pockets only on low flat beaches; elsewhere rock/forest reach the water
+        float sandBreak=smoothstep(.46,.74,cMacro.r*.56+cFine.g*.44);
+        float sandRule=islandShore*sandBreak*(1.-smoothstep(.9,2.5,h))*(1.-smoothstep(.07,.17,steep));
+        // 4+ Atlantic Forest greens (rich deep valleys, dense mid olive, sunlit canopies, golden-green spots)
+        vec3 fDark=vec3(.009,.031,.007);
+        vec3 fMid=vec3(.021,.072,.012);
+        vec3 fLight=vec3(.048,.132,.018);
+        vec3 fYellow=vec3(.135,.185,.020);
+        float sunAspect=clamp(dot(wN,vec3(.46,.74,-.38)),0.,1.);
+        float toneSeed=clamp(cMacro.g*.48+cCanopy.g*.30+cFine.g*.22+sunAspect*.18-.12*smoothstep(45.,115.,h),0.,1.);
+        vec3 fColor=mix(fDark,fMid,smoothstep(.16,.45,toneSeed));
+        fColor=mix(fColor,fLight,smoothstep(.44,.73,toneSeed));
+        fColor=mix(fColor,fYellow,smoothstep(.65,.90,toneSeed)*smoothstep(.38,.78,cCanopy.g));
+        // Strong dappled crown micro-contrast (dark inter-canopy gaps vs sunlit treetops)
+        float canopyGrain=smoothstep(.18,.84,cCanopy.r*.58+cFine.r*.42);
+        fColor*=.44+1.14*canopyGrain;
+        // Reddish-brown granite rock on steep slopes, peak outcrops (broken by mossy green gullies), and rocky shore base
+        vec3 rShadow=vec3(.052,.024,.018);
+        vec3 rRed=vec3(.145,.062,.038);
+        vec3 rLit=vec3(.225,.104,.062);
+        float rockTex=cWall.b*.58+cFine.b*.42;
+        vec3 rColor=mix(rShadow,mix(rRed,rLit,smoothstep(.34,.82,rockTex)),smoothstep(.18,.76,cWall.r*.5+rockTex*.5));
+        float cliffRock=smoothstep(.20,.44,steep+(cWall.b-.5)*.12);
+        float gullyMoss=smoothstep(.54,.78,cCanopy.g*.6+cFine.g*.4);
+        float peakRock=smoothstep(54.,112.,h)*smoothstep(.08,.26,steep+(cMacro.b-.46)*.18)*(1.-.55*gullyMoss);
+        float lowShoreRock=(1.-smoothstep(.85,3.2,h))*(1.-sandRule)*(1.-smoothstep(.24,.64,cCanopy.g*.5+cFine.g*.5));
+        float rockMask=clamp(max(max(cliffRock,peakRock),lowShoreRock),0.,1.);
+        rColor*=.62+.38*smoothstep(-.05,1.1,h);
+        vec3 sColor=mix(vec3(.34,.25,.14),vec3(.56,.44,.26),smoothstep(.08,1.1,h)*(.75+.5*cFine.b));
+        vec3 painted=mix(fColor,rColor,rockMask);
+        painted=mix(painted,sColor,sandRule);
+        // Preserve close-range PBR handoff (<174 m) while painting distant island slopes cleanly
+        float distRule=smoothstep(68.,180.,distView);
+        diffuseColor.rgb=mix(diffuseColor.rgb,painted,distRule);
+        if(hasTurf>0.5 && distView<130.){
+          vec3 turfCol=texture2D(turfMap,p.xz*0.65).rgb;
+          float flatLawn=smoothstep(0.35,0.68,wN.y)*smoothstep(0.85,1.7,h)*(1.-smoothstep(85.,130.,distView));
+          float isGreen=smoothstep(-0.02,0.03,diffuseColor.g-diffuseColor.r*0.85)*smoothstep(0.02,0.08,diffuseColor.g-diffuseColor.b);
+          diffuseColor.rgb=mix(diffuseColor.rgb,turfCol*0.95,flatLawn*isGreen*0.92);
+        }
         float veins=sin(p.y*1.6+p.x*.68+p.z*.28+2.7*sin(p.z*.61+p.y*.33)+2.*sin(p.x*.34+p.z*.52));
         float stone=smoothstep(.75,1.15,diffuseColor.r/max(.001,diffuseColor.g));
         float lines=smoothstep(.76,.98,veins)*(1.-smoothstep(.3,1.3,fwidth(veins)));
-        diffuseColor.rgb*=1.-.105*lines*stone*smoothstep(2.,8.,p.y)*(1.-smoothstep(28.,78.,length(vViewPosition)));
+        diffuseColor.rgb*=1.-.105*lines*stone*smoothstep(2.,8.,p.y)*(1.-smoothstep(28.,78.,distView));
       `).replace('#include <fog_fragment>',`
-        float haze=.00028+.065*max(0.,fogDensity-.0032);
+        // Distance-proportional blueish aerial haze starting beyond ~45 m (zero near-field obfuscation at Bonfim/village)
+        float dFog=max(0.,vFogDepth-45.);
+        float baseHaze=.00054+.048*max(0.,fogDensity-.0022);
+        float altClear=1.-.24*smoothstep(25.,130.,islandPoint.y-islandLevel);
         float ridgeMist=1.-smoothstep(0.,36.,abs(islandPoint.y-48.-10.*sin(islandPoint.z*.031)));
-        haze+=.00015*ridgeMist*smoothstep(360.,1050.,vFogDepth);
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-haze*haze*vFogDepth*vFogDepth));
+        float effHaze=baseHaze*altClear+.00014*ridgeMist*smoothstep(360.,1050.,vFogDepth);
+        float fogAmt=clamp(1.-exp(-effHaze*effHaze*dFog*dFog),0.,.94);
+        float isDayBlue=smoothstep(.05,.22,fogColor.b-fogColor.r)*(1.-smoothstep(.0022,.0036,fogDensity));
+        vec3 aerialTint=mix(fogColor,clamp(fogColor*vec3(.84,.96,1.15),0.,1.),.55*isDayBlue*(1.-fogAmt*.45));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,aerialTint,fogAmt);
       `);
     };
-    this.horizon=terrain(1152,-448,704,1024,12.8,this.material,this.level,this.survey);
+    this.horizon=terrain(1152,-448,704,1024,6.4,this.material,this.level,this.survey,true);
     scene.add(this.horizon);
     this.tiles=[];
     for(let x=1152;x<1856;x+=64)for(let z=-448;z<576;z+=64){
@@ -475,7 +616,8 @@ export class IlhaVelha {
         float lichen=smoothstep(.45,1.5,heightAbove)*smoothstep(.44,.76,patches+grit+.2*N.y);
         granite=mix(granite,vec3(.26,.28,.115)*(.62+grit),lichen*.56);
         granite*=mix(vec3(1.),vec3(.39,.47,.44),wash);
-        vec3 scrub=mix(vec3(.041,.092,.024),vec3(.25,.32,.082),
+        vec3 turfTile=hasTurf>0.5?texture2D(turfMap,q.xz*1.45).rgb:vec3(.18,.32,.08);
+        vec3 scrub=turfTile*mix(vec3(.68,.78,.64),vec3(1.16,1.10,.78),
           clamp(.1+patches*1.7+grit*.75,0.,1.));
         vec3 surface=dry*beach+granite*cliff+scrub*plants;
         diffuseColor.rgb=mix(diffuseColor.rgb,surface,fadeNear);
@@ -505,6 +647,7 @@ export class IlhaVelha {
       if(index>=0)this.collision.islands.splice(index,1);
       this.village=null;
     }
+    if(!underwater && !this.ready && distance<2850)this.canopyMap?.userData?.paint?.();
     this.horizon.visible=!underwater && !this.ready && distance<2850;
     if(!close){
       this.horizon.visible=!underwater && distance<2850;
@@ -556,6 +699,48 @@ export class IlhaVelha {
       }
       tile.mesh=terrain(tile.x,tile.z,64,64,step,step<=2 && this.detail?this.detail:this.material,this.level,this.survey);
       tile.step=step;
+      if(step===1 && tile.mesh.geometry.index?.count){
+        if(!this.turfMap)this.turfMap=getTurfCarpetTexture();
+        if(this.turfMap && !this.turfShellMats){
+          this.turfShellMats=[
+            {dy:0.015,alphaTest:0.44,lift:0.96},
+            {dy:0.032,alphaTest:0.62,lift:1.04},
+            {dy:0.050,alphaTest:0.78,lift:1.12},
+          ].map(layer=>{
+            const m=new MeshStandardMaterial({map:this.turfMap,alphaTest:layer.alphaTest,transparent:false,roughness:0.88,metalness:0.0});
+            m.onBeforeCompile=s=>{
+              s.uniforms.uDy={value:layer.dy};
+              s.uniforms.uLift={value:layer.lift};
+              s.uniforms.uLevel={value:this.level};
+              s.vertexShader='attribute vec2 layers;\nvarying vec2 vLayers;\nvarying vec3 vTurfP;\nvarying vec3 vTurfN;\nuniform float uDy;\n'+s.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                vLayers=layers;
+                vTurfP=(modelMatrix*vec4(position,1.0)).xyz;
+                vTurfN=normalize(mat3(modelMatrix)*objectNormal);
+                transformed.y+=uDy;`
+              );
+              s.fragmentShader='varying vec2 vLayers;\nvarying vec3 vTurfP;\nvarying vec3 vTurfN;\nuniform float uLift,uLevel;\n'+s.fragmentShader.replace(
+                '#include <map_fragment>',
+                `if(vLayers.x>0.35 || vLayers.y>0.35 || vTurfN.y<0.52 || vTurfP.y<uLevel+0.9)discard;
+                vec4 sampledDiffuseColor=texture2D(map,vTurfP.xz*1.45);
+                sampledDiffuseColor.rgb*=uLift;
+                diffuseColor*=sampledDiffuseColor;`
+              );
+            };
+            m.customProgramCacheKey=()=>`ilha-turf-shell-${layer.dy}`;
+            return m;
+          });
+        }
+        if(this.turfShellMats){
+          for(const m of this.turfShellMats){
+            const sh=new Mesh(tile.mesh.geometry,m);
+            sh.castShadow=false;
+            sh.receiveShadow=true;
+            tile.mesh.add(sh);
+          }
+        }
+      }
       if(!tile.plants)this.forest.seed(tile);
       this.loaded=true;
       this.scene.add(tile.mesh);

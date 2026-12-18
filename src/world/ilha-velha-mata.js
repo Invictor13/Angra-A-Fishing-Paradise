@@ -4,7 +4,8 @@ import {BufferGeometry,Color,DoubleSide,Float32BufferAttribute,
 import {noise,randomAt,bedHeight} from './seabed-field.js';
 import {granite} from './ilha-velha-rio.js';
 import {riverRows} from './ilha-velha-aguas.js';
-import {villageReserve,villageGardens} from './ilha-velha-vila.js';
+import {villageReserve,villageGardens,streetVAtCoord,onVillageFootprint} from './ilha-velha-vila.js';
+import {carregarEspecie,obterEspecieCarregada,obterGeometriaPorLod} from './natureza/carregador.js';
 
 const river=[[315,425],[323,385],[307,346],[331,309],[302,273],[274,259],[246,220],
   [198,205],[154,206],[114,189],[92,185]];
@@ -40,7 +41,7 @@ function riverBank(u,v){
 }
 
 // One shared model per species and distance. All dimensions in metres.
-function model(kind,lod){
+export function model(kind,lod){
   const points=[],colors=[],color=new Color(),uv=[];
   const {sin,cos}=Math;
   function tri(a,b,c,tint,light=1){
@@ -56,55 +57,95 @@ function model(kind,lod){
     uv.length-=12;
     uv.push(l,v,l,w,r,w,l,v,r,w,r,v);
   }
-  const palm=kind==='palm',banana=kind==='banana',bush=kind==='scrub';
-  const height=palm?8.6:banana?2.3:bush?.45:6.8;
-  const lean=palm?1.65:.28;
+  const palm=kind==='palm',banana=kind==='banana',bush=kind==='scrub',grass=kind==='grass',restinga=kind==='restinga';
+  if(grass){
+    const tufts=lod?4:7;
+    for(let i=0;i<tufts;i++){
+      const a=i*2.399+0.4,r=0.06+0.16*(i/tufts);
+      const h=(0.24+0.18*((i*7)%5)/4);
+      const leanX=cos(a)*0.14,leanZ=sin(a)*0.14;
+      const w=0.042;
+      const px=r*cos(a),pz=r*sin(a);
+      const tint=i%3===0?0x7fb052:i%2?0x689e46:0x8ebd5c;
+      tri([px-w*sin(a),0,pz+w*cos(a)],[px+w*sin(a),0,pz-w*cos(a)],[px+leanX,h,pz+leanZ],tint);
+    }
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new Float32BufferAttribute(points,3));
+    geo.setAttribute('color',new Float32BufferAttribute(colors,3));
+    geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+  if(restinga){
+    const fans=lod?5:10;
+    for(let i=0;i<fans;i++){
+      const angle=i*2.399,w=0.58;
+      const r=i%3===0?0.08:0.28;
+      const cx=r*cos(angle),cz=r*sin(angle);
+      const cy=0.22+0.09*sin(i*3.1);
+      const tint=i%3===0?0xa2be74:i%2?0x84a85e:0xb4c780;
+      function edge(side,t){
+        const off=t*0.18;
+        return [cx+off*cos(angle)-side*w*sin(angle),cy+(t-0.38)*0.54,cz+off*sin(angle)+side*w*cos(angle)];
+      }
+      blade(edge(-1,0),edge(-1,1),edge(1,1),edge(1,0),i%4===0?1:0,0,1,0,1,tint);
+    }
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new Float32BufferAttribute(points,3));
+    geo.setAttribute('color',new Float32BufferAttribute(colors,3));
+    geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const height=palm?8.6:banana?2.5:bush?.45:6.8;
+  const lean=palm?1.65:banana?.18:.28;
   const axis=t=>lean*t*(2-t);
   if(lod<2 && !bush){
     const sides=lod?4:8, rings=lod?2:6;
     function trunk(i,j){
-      const t=j/rings,a=i*6.283185/sides,r=(banana?.15:palm?.21:.36)*(1.3-.68*t);
+      const t=j/rings,a=i*6.283185/sides,r=(banana?.20:palm?.21:.36)*(1.38-.66*t);
       return [axis(t)+r*cos(a),t*(height+1)-1,r*sin(a)];
     }
     for(let j=0;j<rings;j++)for(let i=0;i<sides;i++){
       const a=trunk(i,j),b=trunk(i+1,j),c=trunk(i+1,j+1),d=trunk(i,j+1);
-      const bark=banana?0x889246:j%2?0x86684a:0x75573e;
+      const bark=banana?(j<2?0x6d613b:0x768a3e):j%2?0x86684a:0x75573e;
       tri(a,d,c,bark);tri(a,c,b,bark);
     }
   }
-  // Ground rosettes + upright scarlet heliconia stalks on close shrubs.
+  // Ground rosettes + softer natural heliconia stalks on close shrubs.
   if(bush && !lod){
-    for(let i=0;i<16;i++){
-      const angle=i*2.4,outer=i/16;
+    for(let i=0;i<18;i++){
+      const angle=i*2.4,outer=i/18;
       function tip(t,k){
-        const r=t*(.16+.63*outer),width=.105*k;
-        return [.71+r*cos(angle)-width*sin(angle),
-          .16+t*(.89-.5*outer)-.36*t*t*outer,.52+r*sin(angle)+width*cos(angle)];
+        const r=t*(.18+.62*outer),width=.105*k;
+        return [.45+r*cos(angle)-width*sin(angle),
+          .14+t*(.78-.44*outer)-.34*t*t*outer,.35+r*sin(angle)+width*cos(angle)];
       }
       for(let j=0;j<3;j++){
         const t=j/3,u=(j+1)/3;
-        blade(tip(t,-1),tip(u,-1),tip(u,1),tip(t,1),3,t,u,0,1,i<5?0xff6037:0xcadf9a);
+        blade(tip(t,-1),tip(u,-1),tip(u,1),tip(t,1),3,t,u,0,1,i%3===0?0x9ec77a:0x7ea85d);
       }
     }
     for(let h=0;h<2;h++){
-      const bx=.52+h*.34,bz=.38+h*.28;
-      tri([bx-.03,.1,bz],[bx+.03,.1,bz],[bx,.95+h*.15,bz+.02],0x486d28);
-      for(let b=0;b<4;b++){
-        const by=.64+b*.11,dir=b%2?1:-1;
-        tri([bx,by,bz],[bx+dir*.14,by+.09,bz+.03],[bx,by+.13,bz],b%2?0xe63b1f:0xff6624);
+      const bx=.36+h*.26,bz=.28+h*.22;
+      tri([bx-.025,.08,bz],[bx+.025,.08,bz],[bx,.78+h*.12,bz+.02],0x426625);
+      for(let b=0;b<3;b++){
+        const by=.54+b*.09,dir=b%2?1:-1;
+        tri([bx,by,bz],[bx+dir*.10,by+.07,bz+.02],[bx,by+.10,bz],b%2?0xb83324:0xd44b2a);
       }
     }
   }
   if(palm || banana){
-    const count=lod?9:14,steps=lod?4:10;
+    const count=banana?(lod?8:11):(lod?9:14),steps=lod?4:10;
     for(let i=0;i<count;i++){
-      const a=i*2.4,f=i/count,L=(palm?4.6:2.35)*(.6+.4*f);
-      const tint=f>.86?0xe1b375:i%2?0xf7ffe4:0xcce5bc;
+      const a=i*2.399,f=i/count,L=(palm?4.6:2.25)*(.65+.35*f);
+      const tint=banana?(i%3===0?0xa6cf82:i%2?0xc4e29d:0x8eb86b):(f>.86?0xe1b375:i%2?0xf7ffe4:0xcce5bc);
       function leaf(t,k){
-        const r=L*t,width=(palm?1.08:.61);
-        return [lean+r*cos(a)-k*width*sin(a),
-          height+L*t*(1.4-.83*f-t*(.64+.58*f))-Math.abs(k)*width*.45,
-          r*sin(a)+k*width*cos(a)];
+        const r=L*t,width=(palm?1.08:.72)*(banana?Math.sin(Math.min(1,t*1.12)*Math.PI)*.78+.22:1);
+        const yOff=banana
+          ? height-.18*f+L*t*(1.05-.42*f-t*(.78+.38*f))-Math.abs(k)*width*.24
+          : height+L*t*(1.4-.83*f-t*(.64+.58*f))-Math.abs(k)*width*.45;
+        return [lean+r*cos(a)-k*width*sin(a),yOff,r*sin(a)+k*width*cos(a)];
       }
       for(let j=0;j<steps;j++){
         const t=j/steps,u=(j+1)/steps;
@@ -203,6 +244,12 @@ export class IslandForest{
 
   seed(tile){
     const {cos,sin}=Math;
+    if(!this.natureRequested){
+      this.natureRequested=true;
+      for(const kind of ['banana','palm','tree','scrub','restinga','grass','shoreStones']){
+        carregarEspecie(kind).then(d=>{if(d)this.last=null;});
+      }
+    }
     if(this.url && !this.atlas){
       this.atlas=new TextureLoader().load(this.url,texture=>{
         if(texture!==this.atlas)return;
@@ -233,9 +280,45 @@ export class IslandForest{
       const dx=x-this.origin.x,dz=z-this.origin.z;
       const u=429-F.z*dx+F.x*dz,v=46+F.x*dx+F.z*dz;
       if(riverBank(u,v) || onTrail(u,v))continue;
-      if(u>370 && u<546 && v>52 && v<170 && villageReserve(u,v))continue;
       const slope=Math.hypot(this.survey(x+2,z)-this.survey(x-2,z),
         this.survey(x,z+2)-this.survey(x,z-2))*.25;
+      const sand=this.survey(x,z,null,true);
+      const inVillageZone=u>370 && u<546 && v>52 && v<170;
+      const reserved=inVillageZone && villageReserve(u,v);
+      const footprint=inVillageZone && onVillageFootprint(u,v);
+      const sv=inVillageZone?streetVAtCoord(u):0;
+      // Village lawn 3D grass tufts & coastal slope restinga + boulders (matching 02-chegada-de-barco / 05-vista-aerea).
+      if(inVillageZone && !footprint && v>sv+1.8 && slope<.75 && h>1.3 && sand<.48 && rnd(71)<.88){
+        for(let g=0;g<3;g++){
+          const gx=x+(rnd(72+g)-.5)*2.8,gz=z+(rnd(74+g)-.5)*2.8;
+          const gdx=gx-this.origin.x,gdz=gz-this.origin.z;
+          const gu=429-F.z*gdx+F.x*gdz,gv=46+F.x*gdx+F.z*gdz;
+          if(onVillageFootprint(gu,gv))continue;
+          const gh=this.survey(gx,gz);
+          if(gh>1.3)plants.push({x:gx,z:gz,y:this.sea+gh-.04,kind:'grass',scale:.85+.55*rnd(76+g),
+            angle:rnd(78+g)*6.283,tint:new Color().setHSL(.22+.05*rnd(80+g),.42,.56+.18*rnd(82+g))});
+        }
+      }
+      if(inVillageZone && !footprint && v>56 && v<sv-2.0 && h>.40 && h<4.8 && (slope>.18 || u<394 || u>522)){
+        const nearDock=[406,438,478,536].some(du=>Math.abs(u-du)<4.2) || (Math.abs(u-385)<4.2 && v<105);
+        if(!nearDock){
+          if(sand<=.95 && rnd(84)<.78){
+            for(let k=0;k<3;k++){
+              const ang=rnd(85+k)*6.283,ox=x+k*.65*cos(ang),oz=z+k*.65*sin(ang);
+              const oh=this.survey(ox,oz);
+              if(oh<.30 || this.survey(ox,oz,null,true)>.95)continue;
+              const sc=.38+.24*rnd(87+k);
+              tile.stones.push({x:ox,y:this.sea+oh-.08*sc,z:oz,angle:ang,scale:sc,
+                tint:new Color(oh<1.2?0x7d766b:0xaba18e).multiplyScalar(.84+.26*rnd(89+k))});
+            }
+          }
+          if(h>.95 && rnd(88)<.70){
+            plants.push({x,z,y:this.sea+h-.08,kind:'restinga',scale:.68+.58*rnd(89),
+              angle:rnd(90)*6.283,tint:new Color().setHSL(.20+.06*rnd(91),.36,.58+.16*rnd(92))});
+          }
+        }
+      }
+      if(reserved)continue;
       if(slope>1.85)continue;
       // Compact crowns occupy ledges. Keep continuous granite faces clear.
       if(slope>.92){
@@ -244,7 +327,6 @@ export class IslandForest{
           angle:rnd(6)*6.283,tint:new Color(0x99b87a).multiplyScalar(.77+.45*rnd(8))});
         continue;
       }
-      const sand=this.survey(x,z,null,true);
       if(h<4.6 && sand>.025 && sand<.94 && rnd(20)<.82){
         // Small scree fans, with progressively finer fragments toward open sand.
         for(let k=0;k<5;k++){
@@ -291,7 +373,7 @@ export class IslandForest{
   }
 
   update(tiles,eye,visible){
-    for(const {mesh} of this.groups.values())mesh.visible=visible;
+    for(const g of this.groups.values())for(const m of (g.meshes??[g.mesh]))if(m)m.visible=visible;
     if(!visible || (this.last && this.last.distanceToSquared(eye)<64))return;
     this.last=eye.clone();
     for(const group of this.groups.values())group.list.length=0;
@@ -299,7 +381,17 @@ export class IslandForest{
       if(Math.abs(tile.x+32-eye.x)<100 && Math.abs(tile.z+32-eye.z)<100){
         for(const stone of tile.stones){
           if((stone.x-eye.x)**2+(stone.z-eye.z)**2>(22+stone.scale*78)**2)continue;
-          if(!this.groups.has('shoreStones'))this.groups.set('shoreStones',{...granite(this.maps,true),list:[]});
+          const existingStone=this.groups.get('shoreStones');
+          const loadedStone=obterEspecieCarregada('shoreStones');
+          if(!existingStone || (!existingStone.glb && loadedStone)){
+            const st=existingStone?.material?{material:existingStone.material}:granite(this.maps,true);
+            if(existingStone && !existingStone.glb){
+              for(const m of (existingStone.meshes??[existingStone.mesh])){m?.removeFromParent();m?.dispose();}
+              existingStone.geo?.dispose();
+            }
+            const geo=loadedStone?.parts[0]?.geometria??granite(this.maps,true).geo;
+            this.groups.set('shoreStones',{parts:[{geometria:geo,material:st.material}],geo,material:st.material,scaleNorm:loadedStone?.scaleNorm??1,usarTint:true,glb:Boolean(loadedStone),meshes:[],mesh:null,list:[]});
+          }
           this.groups.get('shoreStones').list.push(stone);
         }
       }
@@ -307,42 +399,64 @@ export class IslandForest{
         const {x,y,z,kind}=plant;
         const d=(x-eye.x)**2+(z-eye.z)**2+(y-eye.y)**2;
         if(kind==='scrub' && d>70**2 || kind==='banana' && d>92**2 || kind==='palm' && d>360**2)continue;
+        if((kind==='grass' || kind==='restinga') && d>58**2)continue;
+    if(kind==='grass')continue;
         if(kind==='tree' && d>340**2 && plant.scale<.85)continue;
-        const lod=d<(kind==='palm'?38:21)**2?0:kind==='tree' && d>68**2?2:1;
+        const lod=(kind==='grass' || kind==='restinga')?(d<24**2?0:1):(d<(kind==='palm'?38:21)**2?0:kind==='tree' && d>68**2?2:1);
         const key=kind+lod;
-        if(!this.groups.has(key))this.groups.set(key,{geo:model(kind,lod),list:[]});
+        const existing=this.groups.get(key);
+        if(!existing || (lod===0 && !existing.glb && obterEspecieCarregada(kind))){
+          if(existing && !existing.glb){
+            for(const m of (existing.meshes??[existing.mesh])){m?.removeFromParent();m?.dispose();}
+            existing.geo?.dispose();
+          }
+          const spec=obterGeometriaPorLod(kind,lod,model);
+          this.groups.set(key,{parts:spec.parts,geo:spec.parts[0].geometria,scaleNorm:spec.scaleNorm,usarTint:spec.usarTint,glb:!spec.procedural,meshes:[],mesh:null,list:[]});
+        }
         this.groups.get(key).list.push(plant);
       }
     }
     const obj=new Object3D();
     for(const [key,group] of this.groups){
-      const {list,geo}=group;
-      let mesh=group.mesh;
-      if(!mesh || list.length>mesh.instanceMatrix.count){
-        mesh?.removeFromParent();
-        mesh?.dispose();
-        mesh=group.mesh=new InstancedMesh(geo,group.material??(geo.attributes.uv?this.leaves:this.material),2**Math.ceil(Math.log2(Math.max(16,list.length))));
-        mesh.castShadow=mesh.receiveShadow=key.endsWith('0');
-        if(mesh.castShadow)mesh.customDepthMaterial=this.depth;
-        mesh.name='Ilha Velha · '+key;
-        this.scene.add(mesh);
+      const {list,parts}=group;
+      const cap=2**Math.ceil(Math.log2(Math.max(16,list.length)));
+      if(!group.meshes.length || list.length>group.meshes[0].instanceMatrix.count){
+        for(const m of group.meshes){m.removeFromParent();m.dispose();}
+        group.meshes=[];
+        for(let pIdx=0;pIdx<parts.length;pIdx++){
+          const part=parts[pIdx];
+          const mat=part.material??group.material??(part.geometria.attributes.uv?this.leaves:this.material);
+          const m=new InstancedMesh(part.geometria,mat,cap);
+          m.castShadow=m.receiveShadow=key.endsWith('0');
+          if(m.castShadow)m.customDepthMaterial=part.depthMaterial??this.depth;
+          m.name=parts.length>1?`Ilha Velha · ${key}[${pIdx}]`:'Ilha Velha · '+key;
+          this.scene.add(m);
+          group.meshes.push(m);
+        }
+        group.mesh=group.meshes[0]??null;
       }
-      mesh.count=list.length;
+      const normScale=group.scaleNorm??1;
+      for(const m of group.meshes)m.count=list.length;
       for(let i=0;i<list.length;i++){
         const p=list[i];
         obj.position.set(p.x,p.y,p.z);
         obj.rotation.y=p.angle;
         // Alternate tall, narrow crowns with lower spreading trees.
         const aspect=p.kind==='tree'?1+.23*Math.sin(p.angle*3):1;
-        obj.scale.set(p.scale/aspect,p.scale*aspect,p.scale/aspect);
-        if(group.material)obj.scale.set(p.scale,p.scale*(.39+.16*Math.cos(p.angle)),p.scale*.74);
+        const s=p.scale*normScale;
+        obj.scale.set(s/aspect,s*aspect,s/aspect);
+        if(group.material)obj.scale.set(s,s*(.39+.16*Math.cos(p.angle)),s*.74);
         obj.updateMatrix();
-        mesh.setMatrixAt(i,obj.matrix);
-        mesh.setColorAt(i,p.tint);
+        for(const m of group.meshes){
+          m.setMatrixAt(i,obj.matrix);
+          if(group.usarTint!==false)m.setColorAt(i,p.tint);
+        }
       }
-      mesh.instanceMatrix.needsUpdate=true;
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-      mesh.computeBoundingSphere();
+      for(const m of group.meshes){
+        m.instanceMatrix.needsUpdate=true;
+        if(m.instanceColor)m.instanceColor.needsUpdate=true;
+        m.computeBoundingSphere();
+      }
     }
   }
 
@@ -357,11 +471,13 @@ export class IslandForest{
       }
     }
     for(const tile of tiles)tile.plants=tile.stones=null;
-    for(const {mesh,geo,material} of this.groups.values()){
-      material?.dispose();
-      mesh.removeFromParent();
-      mesh.dispose();
-      geo.dispose();
+    for(const group of this.groups.values()){
+      if(!group.glb)group.material?.dispose();
+      for(const m of (group.meshes??[group.mesh])){
+        m?.removeFromParent();
+        m?.dispose();
+      }
+      if(!group.glb)group.geo?.dispose();
     }
     this.groups.clear();
     this.last=null;

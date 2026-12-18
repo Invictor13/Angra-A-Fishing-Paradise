@@ -1,0 +1,13 @@
+{
+  "id": "pedra-praia",
+  "nome": "Pedra de Praia",
+  "categoria": "pedras",
+  "arquivo": "pedra-praia.glb",
+  "alturaMetros": 1.755,
+  "alturaAlvoNoJogo": 1.755,
+  "origem": "base",
+  "triangulos": 80,
+  "sombra": false,
+  "distanciaMaxima": 100,
+  "substitui": "shoreStones procedural (tile.stones + granite(maps, true) em src/world/ilha-velha-mata.js)"
+}

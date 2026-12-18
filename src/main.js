@@ -1,8 +1,11 @@
+import { atualizarVentoNatureza } from './world/natureza/carregador.js';
+import { FreeFlight } from './player/free-flight.js';
+import { Vector3 } from 'three';
 import { installClock } from './ui/sea-clock.js';
 import { IlhaVelha } from './world/ilha-velha.js';
 import {riverChart} from './world/ilha-velha-aguas.js';
 import foliageUrl from '../modelos/Ambientes/ilha-velha/folhagem.webp';
-import cottonUrl from '../modelos/Ambientes/ilha-velha/fabric_pattern_07_col_1_1k.jpg';
+import cottonUrl from '../modelos/Ambientes/ilha-velha/fabric_pattern_07_col_1_1k.webp';
 import facesUrl from '../modelos/Ambientes/ilha-velha/rostos.webp';
 import {crossing,villagePort} from './navigation/crossing.js';
 import { SandTracks } from './world/sand-tracks.js';
@@ -67,7 +70,7 @@ async function start() {
   const chapel=new Chapel(scene,bonfim.model,collision);
   const weather = new Weather(renderer, lighting);
   const coast = bakeCoastMap(renderer, scene, markers.datum.y);
-  const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast, renderer.userData.limited);
+  const ocean = new Ocean(scene, markers.datum.y, camera.far, weather, coast, renderer.userData.limited, renderer.userData.light);
   const shoreline=new ShoreWetness();
   ocean.shoreline=shoreline;
   ocean.stoneMaps=photos?.rock;
@@ -121,7 +124,7 @@ async function start() {
   underwater.shadeScene(playerBody.root);
   underwater.shadeScene(playerBody.compass);
   underwater.shadeScene(playerBody.handCamera);
-  journal.equip(fishing.session,dive,player);
+  journal.equip(fishing.session,dive,player,boat);
   const clock=installClock(journal,weather);
   let mode = 'menu';
   let firstPlay = true;
@@ -135,9 +138,11 @@ async function start() {
   let reply='',replyUntil=0;
   let habitatUntil = 0;
   let photoHintUntil = 0;
+  let modalReturnMode = 'play';
 
   function openModal(openFn) {
-    if (mode !== 'play') return;
+    if (mode !== 'play' && mode !== 'flight') return;
+    modalReturnMode = mode;
     mode = 'journal';
     input.setActive(false);
     touchControls?.sync({ mode });
@@ -182,6 +187,14 @@ async function start() {
 
   function pause() {
     if(mode==='crossing')return;
+    if (mode === 'flight') {
+      mode = 'menu';
+      document.body.classList.remove('modal-open');
+      input.setActive(false);
+      touchControls?.sync({ mode });
+      hud.flying(false);
+      return;
+    }
     if (mode === 'menu' || mode === 'journal' || mode === 'tour') return;
     mode = 'menu';
     offeredInteraction = null;
@@ -236,7 +249,8 @@ async function start() {
         return;
       }
       input.capture();
-      mode = 'play';
+      mode = modalReturnMode;
+      if (mode === 'flight') hud.flying(true);
       elapsed = 0;
       input.setActive(true);
     });
@@ -260,6 +274,8 @@ async function start() {
   habitats.model.visible = habitats.reference.visible = seabed.group.visible = false;
   savePlayAtmosphere();
   const tourOpen = document.getElementById('tour-open');
+  const flightOpen = document.getElementById('flight-open');
+  const freeFlight = new FreeFlight(camera, new Vector3(0, 4, 0), ocean.seaLevel);
   const autoTour = new AutoTour(camera, ocean, weather, renderer, active => {
     if (active && !firstPlay) savePlayAtmosphere();
     mode = active ? 'tour' : 'menu';
@@ -271,6 +287,17 @@ async function start() {
     }
   });
   tourOpen?.addEventListener('click', () => autoTour.open());
+  flightOpen?.addEventListener('click', () => {
+    if (mode !== 'menu') return;
+    if (firstPlay) restorePlayAtmosphere();
+    freeFlight.reset();
+    mode = 'flight';
+    showcase.active = false;
+    playerBody.root.visible = false;
+    hud.flying(true);
+    input.setActive(true);
+    input.capture();
+  });
   window.dispatchEvent(new Event('afp:ready'));
   hud.ready(() => {
     audio.start();
@@ -315,14 +342,30 @@ async function start() {
     const dt = previousTime === undefined ? 0 : Math.min((now - previousTime) / 1000, 0.067);
     previousTime = now;
     if (mode === 'journal') {
-      if(clock.preview){
+      const mapOpen = journal.chartPanel.open;
+      if(clock.preview || mapOpen){
         adjustResolution(dt);
         // Animate the preview without advancing fishing, physiology or world time.
         ocean.uniforms.time.value+=dt; ocean.updateTide(dt);
         weather.advanceSky(dt,camera,true);
         ocean.follow(camera);
         rain.update();
+    atualizarVentoNatureza(ocean.time);
         chapel.illuminate(weather.uniforms.daylight.value);
+        if (mapOpen) {
+          playerBody.update(dt, {
+            mode,
+            holdingMap: true,
+            mapRect: journal.chartPanel.getBoundingClientRect(),
+            player,
+            boat,
+            gear,
+            slot: 0,
+            fishing,
+            chart: journal.chart,
+            oceanTime: ocean.time,
+          });
+        }
         mirror.update(renderer,camera,now);
         renderer.render(scene,camera);
         finishFrame?.();
@@ -331,7 +374,7 @@ async function start() {
     }
     let photograph=false;
     if (mode === 'play'||mode==='crossing') weather.advance(dt, camera);
-    else if (mode === 'tour' || (mode === 'menu' && firstPlay)) weather.advanceSky(dt, camera, true);
+    else if (mode === 'tour' || mode === 'flight' || (mode === 'menu' && firstPlay)) weather.advanceSky(dt, mode === 'flight' ? freeFlight.camera : camera, true);
     ocean.advance(dt);
     mixer.update(dt);
     school.update(dt, weather);
@@ -466,6 +509,16 @@ async function start() {
         fishing,
         slot: hud.selectedSlot,
       });
+    } else if (mode === 'flight') {
+      const look = input.look(dt, false);
+      const commands = input.commands();
+      if (commands.slot === 4) {
+        openModal(() => clock.open());
+        return;
+      }
+      freeFlight.update(dt, look, input.movement());
+      boat.pose(dt);
+      touchControls.sync({ mode });
     } else {
       boat.pose(dt);
       touchControls.sync({ mode });
@@ -499,7 +552,9 @@ async function start() {
 
     const activeCamera = mode === 'tour'
       ? autoTour.frame(now, dt)
-      : (mode === 'menu' && firstPlay ? showcase.frame(dt) : camera);
+      : mode === 'flight'
+        ? freeFlight.camera
+        : (mode === 'menu' && firstPlay ? showcase.frame(dt) : camera);
     updateCoast(activeCamera.position);
     ocean.trackBoat(boat.model.position, boat.renderYaw, boat.speed, boat.model);
     ocean.trackSchool(school.center);
@@ -547,6 +602,7 @@ async function start() {
       habitatUntil = ocean.time + 3;
     }
     rain.update();
+    atualizarVentoNatureza(ocean.time);
     const strike=weather.strike;
     if(strike && !strike.heard && weather.stormTime>=strike.at+1.85){
       strike.heard=true;
@@ -558,7 +614,7 @@ async function start() {
     if(ocean.uniforms.immersed.value>.34)preview.queue.length=0;
     else if(mode==='menu' || (dt>0 && dt<=.021))preview.draw(activeCamera);
     if (mode === 'play' && ocean.uniforms.immersed.value < 0.98) {
-      const shadowPeriod = renderer.userData.limited ? 3 : 2;
+      const shadowPeriod = renderer.userData.light ? 4 : renderer.userData.limited ? 3 : 2;
       shadowFrame = (shadowFrame + 1) % shadowPeriod;
       if (shadowFrame === 0) {
         const texel = 54 / lighting.sun.shadow.mapSize.width;

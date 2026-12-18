@@ -56,6 +56,7 @@ export class Boat {
     this.sight = new Raycaster();
     this.hullRay = new Ray();
     this.dockTarget = new Sphere(new Vector3(), 1.32);
+    this.mods = { speedScale: 1, stability: 1, turnScale: 1 };
     this.reset();
   }
 
@@ -216,11 +217,13 @@ export class Boat {
       }
       return;
     }
-    const desired = brake ? 0 : forward * (forward > 0 ? 7.2 : 2.55);
+    const speedScale = this.mods?.speedScale ?? 1;
+    const turnScale = this.mods?.turnScale ?? 1;
+    const desired = brake ? 0 : forward * (forward > 0 ? 7.2 * speedScale : 2.55);
     this.speed = MathUtils.damp(this.speed, desired, brake ? 2.6 : forward === 0 ? 0.85 : 1.1, dt);
     const reverse = this.speed < -0.17 ? -1 : 1;
     const pace = Math.min(1, Math.abs(this.speed) / 3.8);
-    const steering = -strafe * reverse * (0.27 + 0.43 * pace);
+    const steering = -strafe * reverse * (0.27 + 0.43 * pace) * turnScale;
     this.turnRate = MathUtils.damp(this.turnRate, steering, 2.15, dt);
     this.trim = MathUtils.damp(this.trim, brake ? -0.092 * pace * reverse : 0, 4, dt);
     const nextYaw = this.yaw + this.turnRate * dt;
@@ -257,10 +260,11 @@ export class Boat {
     const left = this.ocean.surface(x + fz * 0.70, z - fx * 0.70);
     // Average the waterplane to reject short chop. Keep long swell and lateral heel.
     const rough=this.ocean.uniforms.seaState.value**2;
+    const stability = this.mods?.stability ?? 1;
     const pace=Math.min(1,Math.abs(this.speed)/6);
     const height=.44*level+.14*(bow+stern+left+right)-.018+.045*rough*pace;
-    const pitch=MathUtils.clamp(Math.atan2(bow-stern,2.7)+this.trim+.046*rough*pace,-.30,.32);
-    const roll=MathUtils.clamp(Math.atan2(right-left,1.4)*(1+.14*rough)+this.turnRate*.085*Math.min(1,Math.abs(this.speed)/3.2),-.35,.35);
+    const pitch=MathUtils.clamp((Math.atan2(bow-stern,2.7)+this.trim+.046*rough*pace)*stability,-.30,.32);
+    const roll=MathUtils.clamp((Math.atan2(right-left,1.4)*(1+.14*rough))*stability+this.turnRate*.085*Math.min(1,Math.abs(this.speed)/3.2),-.35,.35);
     this.model.position.set(x, dt > 0 ? MathUtils.damp(this.model.position.y, height, 11+rough*(3+pace*6), dt) : height, z);
     this.model.rotation.set(
       dt > 0 ? MathUtils.damp(this.model.rotation.x, pitch, 8+4*pace, dt) : pitch,

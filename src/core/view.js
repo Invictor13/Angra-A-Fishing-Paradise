@@ -1,4 +1,6 @@
 import { createSmaa } from './smaa.js';
+import { readSavedVideoMode, renderProfile } from './video-profile.js';
+export { renderProfile };
 import {
   Box3, ACESFilmicToneMapping, Color, DirectionalLight, FogExp2, HemisphereLight, Frustum, Matrix4,
   Group, PerspectiveCamera, Scene, Vector4, WebGLRenderer,
@@ -179,20 +181,12 @@ export function shoreVisibility(model){
   };
 }
 
-export function renderProfile(search,hardware){
-  const mode=new URLSearchParams(search).get('modo');
-  const light=mode==='leve',fullHD=mode==='1080p';
-  const limited=!fullHD&&(light||hardware.deviceMemory<=4||hardware.hardwareConcurrency<=4);
-  return {limited,light,fullHD,budget:fullHD?1920*1080:light?960*540:limited?1280*720:2560*1440,
-    textureLimit:light?1024:limited?1536:Infinity};
-}
-
 export function createView(canvas) {
-  const {limited,light,fullHD,budget,textureLimit}=renderProfile(location.search,navigator);
+  const {quality,limited,light,fullHD,budget,textureLimit}=renderProfile(location.search,navigator,readSavedVideoMode());
   const smaa=new URLSearchParams(location.search).get('aa')==='smaa';
   const renderer = new WebGLRenderer({ canvas, antialias: !limited && !smaa, powerPreference: 'high-performance' });
   const finishFrame=smaa?createSmaa(renderer):null;
-  renderer.userData={limited,light,textureLimit:Math.min(renderer.capabilities.maxTextureSize,textureLimit)};
+  renderer.userData={quality,limited,light,textureLimit:Math.min(renderer.capabilities.maxTextureSize,textureLimit)};
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
@@ -209,15 +203,16 @@ export function createView(canvas) {
   sun.position.set(-19, 34, 24);
   sun.target.position.set(3, 0, 0);
   sun.castShadow = true;
-  const shadowSize=limited?1024:2048;
+  const shadowSize=light?512:limited?1024:2048;
+  const shadowScale=2048/shadowSize;
   sun.shadow.mapSize.set(shadowSize,shadowSize);
   sun.shadow.camera.left = -27;
   sun.shadow.camera.right = 27;
   sun.shadow.camera.top = 29;
   sun.shadow.camera.bottom = -29;
   sun.shadow.camera.far = 95;
-  sun.shadow.bias = -0.00042;
-  sun.shadow.normalBias = 0.028;
+  sun.shadow.bias = -0.00042 * shadowScale;
+  sun.shadow.normalBias = 0.032 * shadowScale;
   scene.add(sun, sun.target);
 
   const camera = new PerspectiveCamera(64, 1, 0.045, 2400);

@@ -1,0 +1,13 @@
+{
+  "id": "manaca",
+  "nome": "Manacá-da-Serra",
+  "categoria": "arvores",
+  "arquivo": "manaca.glb",
+  "alturaMetros": 0.723,
+  "alturaAlvoNoJogo": 0.723,
+  "origem": "base",
+  "triangulos": 24,
+  "sombra": true,
+  "distanciaMaxima": 180,
+  "substitui": "buildManacaTree em src/world/bonfim-pbr.js"
+}

@@ -56,7 +56,8 @@ const digits = ['Index','Middle','Ring','Pinky'];
 const fingerWeights = {
   rodL:[.92,1,1.03,1.04], rodR:[1.01,.97,.82,.75],
   cameraL:[.82,.94,1,1.05], cameraR:[.56,1.03,1.08,1.09],
-  compassR:[.72,.94,1.1,1.22], tillerR:[.9,1,1.04,1.06]
+  compassR:[.72,.94,1.1,1.22], tillerR:[.9,1,1.04,1.06],
+  mapL:[.78,.92,1,1.06], mapR:[.78,.92,1,1.06]
 };
 const _rodY = new Vector3();
 const _rodZ = new Vector3();
@@ -394,7 +395,7 @@ export class PlayerBody {
 
     // Pivot around the grip and solve the elbow again after limiting wrist flexion.
     const rod=this.tool==='rod';
-    if((rod || this.tool==='compass' || this.tool==='camera') && pass<3){
+    if((rod || this.tool==='compass' || this.tool==='camera' || this.tool==='map') && pass<3){
       const excess=handDirWorld.angleTo(_foreDir)-(rod ? .24 : .45);
       if(excess>.005 || (rod && side==='R')){
         _bendAxis.crossVectors(handDirWorld,_foreDir).normalize();
@@ -441,8 +442,9 @@ export class PlayerBody {
     bone.updateMatrixWorld(false);
   }
 
-  update(dt, { mode, player, boat = this.boat, gear = this.gear, slot, fishing, chart, oceanTime = 0, takingPhoto = false }) {
-    const visible = mode === 'play';
+  update(dt, { mode, player, boat = this.boat, gear = this.gear, slot, fishing, chart, oceanTime = 0, takingPhoto = false, holdingMap = false, mapRect = null }) {
+    const holdingMapActive = Boolean(holdingMap);
+    const visible = mode === 'play' || holdingMapActive;
     this.root.visible = visible;
     if (!visible) {
       this.compass.visible = false;
@@ -465,11 +467,11 @@ export class PlayerBody {
     const activeBoat = boat ?? this.boat;
     const aboard = Boolean(activeBoat?.aboard || player.aboard);
     const swimming = Boolean(player.swimming && !aboard);
-    const holdingRod = Boolean(gear?.rod?.visible && (slot === 1 || fishing?.session?.controlsRod || gear.draw>0));
-    const holdingCompass = Boolean(!holdingRod && slot === 2);
-    const holdingCamera = Boolean(!holdingRod && slot === 3);
-    const holdingTool = holdingRod || holdingCompass || holdingCamera;
-    const tool=holdingRod?'rod':holdingCompass?'compass':holdingCamera?'camera':aboard?'tiller':'';
+    const holdingRod = Boolean(!holdingMapActive && gear?.rod?.visible && (slot === 1 || fishing?.session?.controlsRod || gear.draw>0));
+    const holdingCompass = Boolean(!holdingMapActive && !holdingRod && slot === 2);
+    const holdingCamera = Boolean(!holdingMapActive && !holdingRod && slot === 3);
+    const holdingTool = holdingRod || holdingCompass || holdingCamera || holdingMapActive;
+    const tool=holdingRod?'rod':holdingCompass?'compass':holdingCamera?'camera':holdingMapActive?'map':aboard?'tiller':'';
     if(tool!==this.tool){
       this.tool=tool;
       this.equip=0;
@@ -668,6 +670,35 @@ export class PlayerBody {
 
       this.solveArmIK('L', _wristTargetL, _poleL, _handDirL, _dorsumL, 0.92, 0.01, 0.18);
       this.solveArmIK('R', _wristTargetR, _poleR, _handDirR, _dorsumR, 0.92, 0.01, 0.18);
+    } else if (holdingMapActive) {
+      // Anchor both Blender hands directly onto the lower-left and lower-right edges of the chart modal.
+      const raise = (1 - grip) * 0.14;
+      const dist = 0.36;
+      const halfH = dist * Math.tan(MathUtils.degToRad((this.camera.fov || 64) * 0.5));
+      const halfW = halfH * (this.camera.aspect || 16 / 9);
+      let lx = -0.195, rx = 0.195, ly = -0.095;
+      if (mapRect && mapRect.width > 0 && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const ndcL = ((mapRect.left + 6) / vw) * 2 - 1;
+        const ndcR = ((mapRect.right - 6) / vw) * 2 - 1;
+        const ndcY = -((mapRect.bottom - 38) / vh) * 2 + 1;
+        lx = ndcL * halfW;
+        rx = ndcR * halfW;
+        ly = ndcY * halfH;
+      }
+      _gripWorldL.set(lx + drift * 0.4, ly + bob - raise, -dist).applyMatrix4(this.camera.matrixWorld);
+      _gripWorldR.set(rx + drift * 0.4, ly + bob - raise, -dist).applyMatrix4(this.camera.matrixWorld);
+
+      _handDirL.copy(_camUp).multiplyScalar(0.72).addScaledVector(_camFwd, 0.55).addScaledVector(_camRight, 0.35).normalize();
+      _dorsumL.copy(_camRight).multiplyScalar(-0.65).addScaledVector(_camFwd, -0.70).addScaledVector(_camUp, -0.15).normalize();
+      _wristTargetL.copy(_gripWorldL).addScaledVector(_handDirL, -0.056).addScaledVector(_dorsumL, 0.018);
+
+      _handDirR.copy(_camUp).multiplyScalar(0.72).addScaledVector(_camFwd, 0.55).addScaledVector(_camRight, -0.35).normalize();
+      _dorsumR.copy(_camRight).multiplyScalar(0.65).addScaledVector(_camFwd, -0.70).addScaledVector(_camUp, -0.15).normalize();
+      _wristTargetR.copy(_gripWorldR).addScaledVector(_handDirR, -0.056).addScaledVector(_dorsumR, 0.018);
+
+      this.solveArmIK('L', _wristTargetL, _poleL, _handDirL, _dorsumL, 0.72, 0.02, 0.15);
+      this.solveArmIK('R', _wristTargetR, _poleR, _handDirR, _dorsumR, 0.72, 0.02, 0.15);
     } else if (holdingCompass) {
       this.compass.position.set(.142+drift, -.107 + bob - lift + .115*lookingDown, -.345).applyMatrix4(this.camera.matrixWorld);
       this.compass.quaternion.copy(this.camera.quaternion);

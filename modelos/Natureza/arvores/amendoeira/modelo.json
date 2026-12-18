@@ -1,0 +1,13 @@
+{
+  "id": "amendoeira",
+  "nome": "Amendoeira",
+  "categoria": "arvores",
+  "arquivo": "amendoeira.glb",
+  "alturaMetros": 1.139,
+  "alturaAlvoNoJogo": 1.139,
+  "origem": "base",
+  "triangulos": 24,
+  "sombra": true,
+  "distanciaMaxima": 180,
+  "substitui": "buildAmendoeiraAt / buildChapelAlmond em src/world/bonfim-pbr.js"
+}

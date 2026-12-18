@@ -30,7 +30,7 @@ export class FreeFlight {
     const cos = Math.cos(camera.rotation.y);
     const { forward, strafe, vertical, sprint } = movement;
     this.desired.set(-sin * forward + cos * strafe, vertical, -cos * forward - sin * strafe)
-      .clampLength(0, 1).multiplyScalar(sprint ? 32 : 9);
+      .clampLength(0, 1).multiplyScalar(sprint ? 75 : 14);
     this.velocity.lerp(this.desired, 1 - Math.exp(-9 * dt));
     camera.position.addScaledVector(this.velocity, dt);
     if (camera.position.y < this.minimumHeight) {

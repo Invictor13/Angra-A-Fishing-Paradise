@@ -1,0 +1,13 @@
+{
+  "id": "arvore-copa",
+  "nome": "Árvore de Copa",
+  "categoria": "arvores",
+  "arquivo": "arvore-copa.glb",
+  "alturaMetros": 12.768,
+  "alturaAlvoNoJogo": 12.768,
+  "origem": "base",
+  "triangulos": 193,
+  "sombra": true,
+  "distanciaMaxima": 340,
+  "substitui": "tree procedural (model 'tree' em src/world/ilha-velha-mata.js)"
+}

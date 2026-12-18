@@ -54,7 +54,8 @@ export class Fishing {
     const { x: pitch, y: yaw } = player.camera.rotation;
     const direction = new Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const afloat = this.platform === 'boat';
-    const distance = MathUtils.clamp((player.eye.y - this.level) / Math.max(0.16, -Math.tan(pitch)), afloat ? 4.5 : 3.9, this.session.rig.reel.reach);
+    const reachBonus = this.session.bonuses?.reachBonus ?? 0;
+    const distance = MathUtils.clamp((player.eye.y - this.level) / Math.max(0.16, -Math.tan(pitch)), afloat ? 4.5 : 3.9, this.session.rig.reel.reach + reachBonus);
     const origin = player.eye.clone();
     origin.y = this.level;
     const probe = new Vector3();

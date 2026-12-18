@@ -10,7 +10,7 @@ import { diveSite, chunkSize } from './seabed-field.js';
 import { Vector3, Vector4, PointLight } from 'three';
 import { submergedLight, waterColumn } from './water-column.js';
 import { reefLighting, reefLibrary, reefPigment, reefNormal, reefLight, reefKind } from './reef-light.js';
-import { bonfimKind, bonfimLibrary, bonfimPigment, bonfimRoughness, bonfimNormal, porchLight, bounceLight } from './bonfim-pbr.js';
+import { bonfimKind, bonfimLibrary, bonfimPigment, bonfimRoughness, bonfimNormal, porchLight, bounceLight, getTurfCarpetTexture } from './bonfim-pbr.js';
 import { Plankton } from './plankton.js';
 import { sandBank } from './seabed-field.js';
 
@@ -359,6 +359,7 @@ export class Underwater {
       }
       if(reef==='STONE')shader.uniforms.slopeRock={value:this.reefMaps?.albedo ?? null};
       if(hasRockTex)shader.uniforms.bonfimRockAlbedo={value:this.reefMaps.albedo};
+      if(bonfim==='turf')shader.uniforms.bonfimTurfMap={value:getTurfCarpetTexture()};
       if(bonfim==='shore'||bonfim==='walkstone'){
         const maps=this.ocean.stoneMaps??(this.reefMaps?[this.reefMaps.albedo,this.reefMaps.normal,this.reefMaps.arm]:[]);
         if(maps[0])shader.uniforms.bonfimRockAlbedo={value:maps[0]};
@@ -530,6 +531,7 @@ export class Underwater {
         ${needWorldNormal ? 'varying vec3 waterWorldNormal;' : ''}
         ${reef==='STONE'?'uniform sampler2D slopeRock;':''}
         ${hasRockTex?'uniform sampler2D bonfimRockAlbedo;':''}
+        ${bonfim==='turf'?'uniform sampler2D bonfimTurfMap;':''}
         ${bonfim==='shore'?'uniform sampler2D bonfimRockAlbedo, shoreRelief, shoreArm, highWaterMap;':bonfim==='walkstone'&&((this.ocean.stoneMaps?.[1]??this.reefMaps?.normal)&&(this.ocean.stoneMaps?.[2]??this.reefMaps?.arm))?'#define BONFIM_ROCK_RELIEF\nuniform sampler2D shoreRelief, shoreArm;':''}
         uniform vec4 wreckSite,caveRoof,kelpSite,rayPose,octPose,glowSite,glowWake;
         ${reef==='SAND'?'uniform sampler2D rootShade,slopeShade,siltPhoto,shoreNormal,sandAtlas;':''}

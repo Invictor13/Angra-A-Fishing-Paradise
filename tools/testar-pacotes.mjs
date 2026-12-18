@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 const intro=readFileSync('play/intro.js','utf8');
 const seen=new Set();
 let total=Buffer.byteLength(intro);
-for(const name of ['game','island','environment','textures','fauna','chapel']){
+for(const name of ['game','island','environment','natureza','textures','fauna','chapel']){
   const bytes=readFileSync('play/'+name+'.js');
   total+=bytes.length;
   assert(bytes.length<50*1024*1024,name);
