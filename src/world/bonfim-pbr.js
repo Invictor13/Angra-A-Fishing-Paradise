@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { carregarEspecie } from './natureza/carregador.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 // Local horizontal coordinates in metres, relative to the portico centre.
@@ -821,7 +822,7 @@ function createOysterClusterGeometry() {
  * Creates a crossed botanical foliage cluster geometry with softly spherical,
  * upward-biased normals so shaded undersides never collapse to pure black.
  */
-function createCrossCardGeometry(w, h) {
+export function createCrossCardGeometry(w, h) {
   const p1 = new THREE.PlaneGeometry(w, h, 2, 2);
   const p2 = new THREE.PlaneGeometry(w, h, 2, 2);
   const p3 = new THREE.PlaneGeometry(w, h * 0.9, 2, 2);
@@ -852,7 +853,7 @@ function createCrossCardGeometry(w, h) {
  * Builds a true 3D pinnate coconut palm frond (`Cocos nucifera`) with a tapered arched
  * rachis spine and 26 pairs of slender drooping 3D leaflets (no billboard planes).
  */
-function createCoconutFrond3DGeometry() {
+export function createCoconutFrond3DGeometry() {
   const positions = [];
   const normals = [];
   const colors = [];
@@ -2045,6 +2046,25 @@ export function populateBonfimNature(model, ocean, underwater) {
   }
 
   underwater?.shadeScene?.(natureGroup);
+  // Fase 3: associa as geometrias instanciadas do Bonfim aos GLBs do catálogo (com fallback procedural).
+  const bonfimBindings = [
+    ['tufo-grama-bonfim', m => m.name === 'Bonfim_Patio_Grass'],
+    ['coqueiro-fronde', m => m.name === 'Bonfim_Coqueiros_Fronds'],
+    ['amendoeira', m => m.name.endsWith('_Leaves') && m.name.includes('Amendoeira')],
+    ['manaca', m => m.name === 'Bonfim_Manaca_Blossoms'],
+  ];
+  for (const [id, match] of bonfimBindings) {
+    carregarEspecie(id).then(data => {
+      const geo = data?.parts?.[0]?.geometria;
+      if (!geo) return;
+      for (const child of natureGroup.children) {
+        if (!child.isInstancedMesh || !match(child) || child.geometry === geo) continue;
+        const old = child.geometry;
+        child.geometry = geo;
+        old?.dispose();
+      }
+    });
+  }
   const details=[];
   for(const mesh of natureGroup.children){
     const range=mesh.name==='Bonfim_Coastal_Oysters'?14:mesh.name==='Bonfim_Patio_Grass'?19:0;

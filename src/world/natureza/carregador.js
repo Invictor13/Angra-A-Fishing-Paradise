@@ -68,6 +68,31 @@ function splitSceneIntoParts(scene, meta) {
     if (material.map) {
       material.needsUpdate = true;
     }
+    if (meta?.id === 'bananeira' && !meta?.materialCompartilhado) {
+      material.metalness = 0.0;
+      material.roughness = Math.max(material.roughness ?? 0.85, 0.84);
+      if (material.name === 'FolhaMat') {
+        material.roughness = 0.90;
+        material.onBeforeCompile = shader => {
+          shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+            #include <begin_vertex>
+            float rH = length(transformed.xz);
+            float above = smoothstep(1.35, 2.35, transformed.y);
+            transformed.y -= pow(smoothstep(0.32, 2.15, rH), 1.6) * 0.64 * above;
+          `);
+          shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+            #include <map_fragment>
+            // Boost leaf vein contrast and match the deeper olive-forest green of Ilha Velha
+            float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+            diffuseColor.rgb = clamp(diffuseColor.rgb + (diffuseColor.rgb - lum) * 0.65, 0.0, 1.0);
+            float gLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 desat = mix(vec3(gLum), diffuseColor.rgb, 0.62);
+            diffuseColor.rgb = desat * vec3(0.42, 0.50, 0.34);
+          `);
+        };
+        material.customProgramCacheKey = () => 'bananeira-folha-mata-v1';
+      }
+    }
     const shared = Boolean(meta?.materialCompartilhado);
     parts.push({
       geometria,

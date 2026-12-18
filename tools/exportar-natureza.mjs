@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { model } from '../src/world/ilha-velha-mata.js';
 import { granite } from '../src/world/ilha-velha-rio.js';
-import { createGrassTuftGeometry } from '../src/world/bonfim-pbr.js';
+import { createCoconutFrond3DGeometry, createCrossCardGeometry, createGrassTuftGeometry } from '../src/world/bonfim-pbr.js';
 
 const root = process.cwd();
 
@@ -123,6 +123,10 @@ const specs = [
   { folder: 'gramas/tufo-grama', arquivo: 'tufo-grama.glb', build: () => model('grass', 0) },
   { folder: 'pedras/pedra-praia', arquivo: 'pedra-praia.glb', build: () => granite({}, true).geo },
   { folder: 'pedras/pedra-granito', arquivo: 'pedra-granito.glb', build: () => granite({}, false).geo },
+  { folder: 'arvores/amendoeira', arquivo: 'amendoeira.glb', build: () => createCrossCardGeometry(1.12, 1.04) },
+  { folder: 'arvores/manaca', arquivo: 'manaca.glb', build: () => createCrossCardGeometry(0.68, 0.66) },
+  { folder: 'gramas/tufo-grama', arquivo: 'tufo-grama-bonfim.glb', noMeta: true, build: () => createGrassTuftGeometry() },
+  { folder: 'arvores/palmeira', arquivo: 'coqueiro-fronde.glb', noMeta: true, build: () => createCoconutFrond3DGeometry() },
 ];
 
 const report = [];
@@ -132,13 +136,15 @@ for (const spec of specs) {
   const outPath = resolve(dir, spec.arquivo);
   const stats = writeGlb(geo, outPath, spec.arquivo.replace('.glb', ''));
   geo.dispose();
-  const metaPath = resolve(dir, 'modelo.json');
-  const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
-  meta.arquivo = spec.arquivo;
-  meta.alturaMetros = stats.alturaMetros;
-  meta.alturaAlvoNoJogo = stats.alturaMetros;
-  meta.triangulos = stats.triangles;
-  writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+  if (!spec.noMeta) {
+    const metaPath = resolve(dir, 'modelo.json');
+    const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+    meta.arquivo = spec.arquivo;
+    meta.alturaMetros = stats.alturaMetros;
+    meta.alturaAlvoNoJogo = stats.alturaMetros;
+    meta.triangulos = stats.triangles;
+    writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+  }
   report.push({ ...spec, ...stats });
 }
 
