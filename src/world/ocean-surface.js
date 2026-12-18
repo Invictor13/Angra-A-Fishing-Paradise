@@ -191,6 +191,7 @@ export const oceanFragment = `
   ${surf}
   uniform sampler2D oceanAtlas;
   uniform sampler2D bathymetry;
+  uniform sampler2D islandBathymetry;
   uniform sampler2D mirrorMap;
   uniform mat4 mirrorVP;
   uniform float mirrorStrength, mirrorLevel;
@@ -498,6 +499,23 @@ export const oceanFragment = `
       float seaDepth = min(bathUV.x, bathUV.y) > 0.0 && max(bathUV.x, bathUV.y) < 1.0
         ? texture2D(bathymetry, bathUV).r * 36.0 + tide
         : 24.0;
+      vec2 islandUV = vec2(p.x - 1120.0, p.y + 480.0) / vec2(768.0, 1088.0);
+      bool inIslandShelf = min(islandUV.x, islandUV.y) > 0.0 && max(islandUV.x, islandUV.y) < 1.0;
+      float islandShoreDist = 130.0;
+      float islandSand = 0.0;
+      float islandShallow = 0.0;
+      float islandEmerald = 0.0;
+      if (inIslandShelf) {
+        vec3 ic = texture2D(islandBathymetry, islandUV).rgb;
+        float iDepth = ic.r * 24.0;
+        islandShoreDist = ic.g * 130.0;
+        islandSand = ic.b;
+        float edgeFade = smoothstep(0.0, 0.05, min(min(islandUV.x, 1.0 - islandUV.x), min(islandUV.y, 1.0 - islandUV.y)));
+        float iWaterDepth = mix(24.0, max(0.20, min(iDepth + 0.15, 0.22 + islandShoreDist * 0.14)), edgeFade);
+        seaDepth = min(seaDepth, iWaterDepth);
+        islandShallow = edgeFade * (1.0 - smoothstep(0.04, 0.42, ic.g));
+        islandEmerald = edgeFade * (1.0 - smoothstep(0.28, 0.90, ic.g));
+      }
       float waterDepth = min(depth, max(0.15, seaDepth));
 
       // Beer-Lambert wavelength attenuation (red dies quickly, green lasts mid-depth, blue deepest)
@@ -556,6 +574,14 @@ export const oceanFragment = `
       }
 
       above = mix(pigment, reflection, fresnel);
+      if (islandEmerald > 0.001 && range > 75.0) {
+        float farVis = smoothstep(75.0, 220.0, range);
+        vec3 emeraldCol = mix(deepAtlantic * 1.15, vec3(0.014, 0.42, 0.44), islandEmerald);
+        vec3 aquaShallow = vec3(0.055, 0.78, 0.68) * (0.92 + 0.24 * islandSand);
+        vec3 haloCol = mix(emeraldCol, aquaShallow, clamp(islandShallow * 1.18, 0.0, 1.0));
+        vec3 litHalo = haloCol * (0.28 + 0.92 * daylight) * (1.0 - rain * 0.55);
+        above = mix(above, litHalo, farVis * islandEmerald * (0.56 + 0.36 * islandShallow));
+      }
 
       // Signature Sea-of-Thieves / Ref 06 Wave-Crest Subsurface Scattering (SSS)
       float daySpecular = (1.0 - shade * 0.76) * (1.0 - rain * 0.86) * smoothstep(-0.03, 0.26, sun.y);
@@ -712,6 +738,12 @@ export const oceanFragment = `
         foam += chine * motor * (0.32 + 0.68 * atlasB.g) * 0.65;
       }
       if (rain > 0.07 && range < 20.0) foam += rainImpact.z * rain * 0.24 * (1.0 - smoothstep(8.0, 20.0, range));
+      // Subtle static/low-cost coastal surf ring around Ilha Velha when seen from afar
+      if (inIslandShelf && range > 65.0 && islandShoreDist < 14.0) {
+        float ringBand = (1.0 - smoothstep(1.6, 8.2 + 2.4 * seaState, islandShoreDist));
+        float ringBreak = 0.50 + 0.50 * smoothstep(0.20, 0.64, atlasA.g * 0.60 + atlasB.b * 0.40);
+        foam += ringBand * ringBreak * (0.44 + 0.36 * seaState) * smoothstep(65.0, 150.0, range);
+      }
 
       // Shaded volumetric foam lighting (crisp white in sun, clear moonlit silver-white at night)
       float foamLight = clamp(dot(normal, sun) * 0.42 + 0.66, 0.48, 1.08);
@@ -723,7 +755,10 @@ export const oceanFragment = `
 
       vec2 heading = ray.xz / max(0.001, length(ray.xz));
       vec3 horizon = skyGradient(vec3(heading.x, 0.0, heading.y));
-      float haze = 1.0 - exp(-range * (0.0032 + rain * 0.0022 + mist * 0.0032));
+      float clearSeaHaze = 1.0 - exp(-pow(range * 0.00056, 1.85));
+      float weatherSeaHaze = 1.0 - exp(-range * (rain * 0.0026 + mist * 0.0034));
+      float horizonEdge = smoothstep(1550.0, 2280.0, range);
+      float haze = clamp(max(max(clearSeaHaze, weatherSeaHaze), horizonEdge), 0.0, 1.0);
       above = mix(above, horizon, haze);
     }
 

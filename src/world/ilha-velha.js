@@ -523,10 +523,16 @@ export class IlhaVelha {
         float lines=smoothstep(.76,.98,veins)*(1.-smoothstep(.3,1.3,fwidth(veins)));
         diffuseColor.rgb*=1.-.105*lines*stone*smoothstep(2.,8.,p.y)*(1.-smoothstep(28.,78.,distView));
       `).replace('#include <fog_fragment>',`
-        float haze=.00028+.065*max(0.,fogDensity-.0032);
+        // Distance-proportional blueish aerial haze starting beyond ~45 m (zero near-field obfuscation at Bonfim/village)
+        float dFog=max(0.,vFogDepth-45.);
+        float baseHaze=.00054+.048*max(0.,fogDensity-.0022);
+        float altClear=1.-.24*smoothstep(25.,130.,islandPoint.y-islandLevel);
         float ridgeMist=1.-smoothstep(0.,36.,abs(islandPoint.y-48.-10.*sin(islandPoint.z*.031)));
-        haze+=.00015*ridgeMist*smoothstep(360.,1050.,vFogDepth);
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-haze*haze*vFogDepth*vFogDepth));
+        float effHaze=baseHaze*altClear+.00014*ridgeMist*smoothstep(360.,1050.,vFogDepth);
+        float fogAmt=clamp(1.-exp(-effHaze*effHaze*dFog*dFog),0.,.94);
+        float isDayBlue=smoothstep(.05,.22,fogColor.b-fogColor.r)*(1.-smoothstep(.0022,.0036,fogDensity));
+        vec3 aerialTint=mix(fogColor,clamp(fogColor*vec3(.84,.96,1.15),0.,1.),.55*isDayBlue*(1.-fogAmt*.45));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,aerialTint,fogAmt);
       `);
     };
     this.horizon=terrain(1152,-448,704,1024,6.4,this.material,this.level,this.survey,true);

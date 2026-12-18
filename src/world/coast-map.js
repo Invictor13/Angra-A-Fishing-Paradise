@@ -1,6 +1,6 @@
 import {
   Box3, FloatType, DataTexture, DepthTexture, DoubleSide, LinearFilter, Mesh, NearestFilter,
-  OrthographicCamera, RedFormat, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType,
+  OrthographicCamera, RedFormat, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, UnsignedIntType,
   Vector2, Vector4, WebGLRenderTarget,
 } from 'three';
 
@@ -124,12 +124,69 @@ export function bakeCoastMap(renderer, scene, seaLevel) {
     coastDistance: { value: shorelineDistance(heightData, w, h, waterline, 1 / resolution) },
     coastBounds: { value: new Vector4(bounds.min.x, bounds.max.z, width, length) },
     coastRange: { value: new Vector2(bounds.max.y - camera.near, camera.far - camera.near) },
+    islandBathymetry: { value: new DataTexture(new Uint8Array([255, 255, 0, 255]), 1, 1, RGBAFormat, UnsignedByteType) },
   };
+}
+
+function bakeIslandCoastTexture(survey){
+  const w=256,h=256,x0=1120,z0=-480,spanX=768,spanZ=1088;
+  const dx=spanX/w,dz=spanZ/h,diag=Math.hypot(dx,dz),maxDist=130;
+  const dist=new Float32Array(w*h);
+  const depths=new Float32Array(w*h);
+  const sands=new Float32Array(w*h);
+  for(let row=0;row<h;row++){
+    const wz=z0+((row+.5)/h)*spanZ;
+    for(let col=0;col<w;col++){
+      const wx=x0+((col+.5)/w)*spanX;
+      const i=row*w+col;
+      const elev=survey(wx,wz)??-24;
+      depths[i]=Math.max(0,-elev);
+      sands[i]=elev<6?(survey(wx,wz,null,true)??0):0;
+      if(elev>=-.05){dist[i]=0;continue;}
+      let best=maxDist;
+      if(col>0)best=Math.min(best,dist[i-1]+dx);
+      if(row>0){
+        best=Math.min(best,dist[i-w]+dz);
+        if(col>0)best=Math.min(best,dist[i-w-1]+diag);
+        if(col+1<w)best=Math.min(best,dist[i-w+1]+diag);
+      }
+      dist[i]=best;
+    }
+  }
+  for(let row=h-1;row>=0;row--){
+    for(let col=w-1;col>=0;col--){
+      const i=row*w+col;
+      let best=dist[i];
+      if(col+1<w)best=Math.min(best,dist[i+1]+dx);
+      if(row+1<h){
+        best=Math.min(best,dist[i+w]+dz);
+        if(col>0)best=Math.min(best,dist[i+w-1]+diag);
+        if(col+1<w)best=Math.min(best,dist[i+w+1]+diag);
+      }
+      dist[i]=best;
+    }
+  }
+  const pixels=new Uint8Array(w*h*4);
+  for(let i=0;i<w*h;i++){
+    const o=i*4;
+    pixels[o]=Math.min(255,Math.round(Math.min(1,depths[i]/24)*255));
+    pixels[o+1]=Math.min(255,Math.round(Math.min(1,dist[i]/maxDist)*255));
+    pixels[o+2]=Math.min(255,Math.round(Math.min(1,Math.max(0,sands[i]))*255));
+    pixels[o+3]=255;
+  }
+  const tex=new DataTexture(pixels,w,h,RGBAFormat,UnsignedByteType);
+  tex.minFilter=LinearFilter;
+  tex.magFilter=LinearFilter;
+  tex.needsUpdate=true;
+  return tex;
 }
 
 // Reuse the ocean's shore uniforms. Sample only the nearby coast, on a fixed
 // world grid so moving the window preserves the phase of breaking waves.
 export function trackIslandCoast(ocean,survey){
+  const islandTex=bakeIslandCoastTexture(survey);
+  if(ocean.uniforms.islandBathymetry)ocean.uniforms.islandBathymetry.value=islandTex;
+  if(ocean.mesh?.material?.uniforms?.islandBathymetry)ocean.mesh.material.uniforms.islandBathymetry.value=islandTex;
   const {coastBounds,coastRange,coastDistance,coastDepth}=ocean.uniforms;
   const home=[coastBounds.value,coastRange.value,coastDistance.value,coastDepth.value];
   const n=161,m=n*2;
