@@ -52,7 +52,7 @@ export class SeaMirror {
     this.boat=boat;
     this.scene=new Scene();
     this.cam=new PerspectiveCamera();
-    const res=ocean.limited ? [384, 216] : [512, 288];
+    const res=ocean.light ? [256, 144] : ocean.limited ? [384, 216] : [512, 288];
     this.target=new WebGLRenderTarget(res[0], res[1]);
     this.color=new Color();
     this.dir=new Vector3();
@@ -95,6 +95,8 @@ export class SeaMirror {
       return;
     }
     u.mirrorStrength.value=Math.min(1,(130-dist)/32);
+    if(this.ocean.light){this.skip=!this.skip;if(this.skip && this.readyOnce)return;}
+    this.readyOnce=true;
     this.land.visible=p.length()<135;
     this.boat.updateWorldMatrix(true,false);
     this.hull.matrix.copy(this.boat.matrixWorld);

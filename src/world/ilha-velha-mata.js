@@ -400,6 +400,7 @@ export class IslandForest{
         const d=(x-eye.x)**2+(z-eye.z)**2+(y-eye.y)**2;
         if(kind==='scrub' && d>70**2 || kind==='banana' && d>92**2 || kind==='palm' && d>360**2)continue;
         if((kind==='grass' || kind==='restinga') && d>58**2)continue;
+    if(kind==='grass')continue;
         if(kind==='tree' && d>340**2 && plant.scale<.85)continue;
         const lod=(kind==='grass' || kind==='restinga')?(d<24**2?0:1):(d<(kind==='palm'?38:21)**2?0:kind==='tree' && d>68**2?2:1);
         const key=kind+lod;

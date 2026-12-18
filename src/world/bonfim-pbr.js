@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { carregarEspecie } from './natureza/carregador.js';
+import turfMapUrl from '../../modelos/Natureza/gramas/tufo-grama/texturas/gramado-tapete.webp';
+
+let cachedTurfTex = null;
+export function getTurfCarpetTexture() {
+  if (cachedTurfTex || typeof document === 'undefined') return cachedTurfTex;
+  const loader = new THREE.TextureLoader();
+  const tex = loader.load(turfMapUrl);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 16;
+  cachedTurfTex = tex;
+  return tex;
+}
 
 const UP = new THREE.Vector3(0, 1, 0);
 // Local horizontal coordinates in metres, relative to the portico centre.
@@ -216,16 +230,13 @@ export function bonfimPigment(kind) {
       float bonfimBump = 0.0;
       float gfMacro = bfFbm2(waterWorld.xz * 0.26);
       float gfMed = bfFbm2(waterWorld.xz * 1.35 + 4.2);
-      // Include elevation so fine detail follows the steep banks.
       vec2 gfUV = waterWorld.xz + vec2(-.52,.31)*waterWorld.y;
       float gfClump = bfNoise2(gfUV*8.7 + gfMed*2.0);
       float gfBlade = bfNoise2(gfUV * 27.0);
-      float gfNear = 1.0-smoothstep(.009,.038,length(fwidth(gfUV)));
-      float gfFibre = bfNoise2(vec2(gfUV.x+gfUV.y*.58,gfUV.y-gfUV.x*.58)*vec2(115.,32.)+gfClump*3.);
-      gfFibre = mix(.5,gfFibre,gfNear);
       float gfDry = smoothstep(.36,.72,.34*gfMacro+.38*gfMed+.28*gfClump);
-      vec3 lush = mix(vec3(.064,.14,.033),vec3(.25,.296,.076),gfDry);
-      lush *= .47+.36*gfBlade+.28*gfClump+.42*gfFibre;
+      vec3 turfSample = texture2D(bonfimTurfMap, waterWorld.xz * 1.45).rgb;
+      vec3 macroTone = mix(vec3(0.68, 0.78, 0.64), vec3(1.16, 1.10, 0.78), 1.0 - gfDry * 0.78);
+      vec3 lush = turfSample * macroTone;
       vec2 porchD = (waterWorld.xz - vec2(-0.6, 6.2)) / vec2(2.6, 3.2);
       float porchDist = length(porchD) + (gfMed - 0.5) * 0.34;
       float wornPatch = 1.0 - smoothstep(0.62, 1.18, porchDist);
@@ -244,9 +255,9 @@ export function bonfimPigment(kind) {
       float gfCover = smoothstep(.38,1.04,gfEdge);
       vec3 gfSand = mix(vec3(.24,.182,.105),vec3(.63,.54,.37),1.-smoothstep(.22,.73,gfEdge));
       vec3 gfBank = mix(gfSand,vec3(.122,.107,.079),smoothstep(.52,1.15,gfEdge));
-      gfBank *= .56+.52*gfBlade+.34*gfFibre;
+      gfBank *= .56+.52*gfBlade;
       diffuseColor.rgb=mix(gfBank,diffuseColor.rgb,gfSlope*gfCover);
-      bonfimBump = .006*gfBlade+.009*gfClump+.002*gfFibre;
+      bonfimBump = .008*(turfSample.g - 0.35) + .006*gfClump;
     `;
   }
   if (kind === 'tuft') {
@@ -997,7 +1008,9 @@ function hideLegacyVegetation(model) {
       obj.name.startsWith('Pátio_|_caminho_lateral') ||
       obj.name.startsWith('Passagem_|_ligação') ||
       obj.name.includes('Caminho_lateral_|_pedras') ||
-      obj.name.includes('pedras_do_acesso')
+      obj.name.includes('pedras_do_acesso') ||
+      obj.name.includes('touceiras_baixas') ||
+      obj.name.includes('touceiras baixas')
     ) {
       obj.visible = false;
       return;
@@ -1189,13 +1202,13 @@ function buildChapelStoneWalkway(group, targets, raycaster, seaLevel) {
       const bevel = Math.min(0.016, len * 0.22);
       const tx = cx + vx * ((len - bevel) / len);
       const tz = cz + vz * ((len - bevel) / len);
-      const ty = s.y + slabH + (tx - cx) * tiltX + (tz - cz) * tiltZ;
+      const ty = s.y + slabH + 0.035 + (tx - cx) * tiltX + (tz - cz) * tiltZ;
       positions.push(tx, ty, tz);
       normals.push(0, 1, 0);
       colors.push(cr, cg, cb);
     }
     const centerIdx = positions.length / 3;
-    positions.push(cx, s.y + slabH + 0.004, cz);
+    positions.push(cx, s.y + slabH + 0.042, cz);
     normals.push(0, 1, 0);
     colors.push(Math.min(1, cr * 1.04), Math.min(1, cg * 1.04), Math.min(1, cb * 1.04));
 
@@ -1252,6 +1265,100 @@ function buildChapelStoneWalkway(group, targets, raycaster, seaLevel) {
     }
     return false;
   };
+}
+
+function buildTurfShells(group, model) {
+  const turfTex = getTurfCarpetTexture();
+  if (!turfTex) return;
+  const lawnMeshes = [];
+  model.traverse(obj => {
+    if (!obj.isMesh || !obj.geometry) return;
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    const mName = mat?.name ?? '';
+    if (mName.startsWith('Gramado |') || mName === 'BonfimGrass') {
+      lawnMeshes.push(obj);
+    }
+  });
+  if (!lawnMeshes.length) return;
+
+  const layers = [
+    { dy: 0.015, alphaTest: 0.44, lift: 0.96 },
+    { dy: 0.032, alphaTest: 0.62, lift: 1.04 },
+    { dy: 0.050, alphaTest: 0.78, lift: 1.12 },
+  ];
+  const worldMat = new THREE.Matrix4();
+  const invParent = new THREE.Matrix4();
+  if (model.parent) invParent.copy(model.parent.matrixWorld).invert();
+  else invParent.copy(model.matrixWorld).invert();
+
+  for (const layer of layers) {
+    const geos = [];
+    for (const src of lawnMeshes) {
+      const g = src.geometry.index ? src.geometry.toNonIndexed() : src.geometry.clone();
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      }
+      worldMat.multiplyMatrices(invParent, src.matrixWorld);
+      g.applyMatrix4(worldMat);
+      geos.push(g);
+    }
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    if (!merged) continue;
+
+    // Offset shell slightly upward along Y for plush 3D turf carpet depth
+    const pos = merged.attributes.position;
+    const norm = merged.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      if (!norm || norm.getY(i) > 0.35) pos.setY(i, pos.getY(i) + layer.dy);
+      if (norm) norm.setXYZ(i, 0, 1, 0);
+    }
+    pos.needsUpdate = true;
+    if (norm) norm.needsUpdate = true;
+
+    const mat = new THREE.MeshStandardMaterial({
+      name: `Bonfim_Turf_Shell_${layer.dy}`,
+      map: turfTex,
+      alphaTest: layer.alphaTest,
+      transparent: false,
+      roughness: 0.88,
+      metalness: 0.0,
+    });
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.uTurfLift = { value: layer.lift };
+      shader.vertexShader = 'varying vec3 turfWorld;\nvarying vec3 turfNormal;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        turfWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+        turfNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+      shader.fragmentShader = 'varying vec3 turfWorld;\nvarying vec3 turfNormal;\nuniform float uTurfLift;\n' + bonfimLibrary +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `vec4 sampledDiffuseColor = texture2D(map, turfWorld.xz * 1.45);
+          float gfMed = bfFbm2(turfWorld.xz * 1.35 + 4.2);
+          float gfMacro = bfFbm2(turfWorld.xz * 0.26);
+          vec2 porchD = (turfWorld.xz - vec2(-0.6, 6.2)) / vec2(2.6, 3.2);
+          float wornPatch = 1.0 - smoothstep(0.58, 1.12, length(porchD) + (gfMed - 0.5) * 0.34);
+          float walkZ = clamp((turfWorld.z + 9.6) / 16.4, 0.0, 1.0);
+          float walkX = 0.60 + 0.92 * walkZ + 1.65 * walkZ * walkZ;
+          float gateFlare = exp(-pow((turfWorld.z + 4.9) / 1.15, 2.0));
+          float walkSpan = 1.24 + 1.10 * gateFlare;
+          float walkDist = abs(turfWorld.x - (walkX + 0.85 * gateFlare)) - walkSpan + (gfMed - 0.5) * 0.30;
+          float walkMask = (1.0 - smoothstep(-0.25, 0.35, walkDist)) * smoothstep(-10.4, -8.5, turfWorld.z) * (1.0 - smoothstep(6.2, 7.8, turfWorld.z));
+          if (walkMask > 0.22 || wornPatch > 0.45 || turfNormal.y < 0.38) discard;
+          float gfDry = smoothstep(0.36, 0.72, 0.34 * gfMacro + 0.66 * gfMed);
+          sampledDiffuseColor.rgb *= mix(vec3(0.68, 0.78, 0.64), vec3(1.16, 1.10, 0.78), 1.0 - gfDry * 0.78) * uTurfLift;
+          diffuseColor *= sampledDiffuseColor;`
+        );
+    };
+    mat.customProgramCacheKey = () => `bonfim-turf-shell-${layer.dy}`;
+    const shell = new THREE.Mesh(merged, mat);
+    shell.name = `Bonfim_Turf_Shell_${layer.dy}`;
+    shell.castShadow = false;
+    shell.receiveShadow = true;
+    group.add(shell);
+  }
 }
 
 function buildPatioGrass(group, model, seaLevel, rng, isOnStone) {
@@ -2023,7 +2130,7 @@ export function populateBonfimNature(model, ocean, underwater) {
   const blossomTex = createManacaBlossomTexture();
 
   const isOnStone = buildChapelStoneWalkway(natureGroup, targets, raycaster, seaLevel);
-  buildPatioGrass(natureGroup, model, seaLevel, rng, isOnStone);
+  buildTurfShells(natureGroup, model);
   buildIntertidalOysters(natureGroup, model, seaLevel, rng);
   buildChapelAlmond(natureGroup, targets, raycaster, barkMat, almondTex, rng);
   buildAmendoeiraAt(natureGroup, targets, raycaster, barkMat, almondTex, rng, {
@@ -2055,19 +2162,26 @@ export function populateBonfimNature(model, ocean, underwater) {
   ];
   for (const [id, match] of bonfimBindings) {
     carregarEspecie(id).then(data => {
-      const geo = data?.parts?.[0]?.geometria;
-      if (!geo) return;
+      const part = data?.parts?.[0];
+      if (!part?.geometria) return;
       for (const child of natureGroup.children) {
-        if (!child.isInstancedMesh || !match(child) || child.geometry === geo) continue;
+        if (!child.isInstancedMesh || !match(child) || child.geometry === part.geometria) continue;
         const old = child.geometry;
-        child.geometry = geo;
+        child.geometry = part.geometria;
+        if (part.material) {
+          const oldMat = child.material;
+          child.material = part.material;
+          if (part.depthMaterial) child.customDepthMaterial = part.depthMaterial;
+          if (id === 'tufo-grama-bonfim') child.castShadow = false;
+          oldMat?.dispose();
+        }
         old?.dispose();
       }
     });
   }
   const details=[];
   for(const mesh of natureGroup.children){
-    const range=mesh.name==='Bonfim_Coastal_Oysters'?14:mesh.name==='Bonfim_Patio_Grass'?19:0;
+    const range=mesh.name==='Bonfim_Coastal_Oysters'?14:mesh.name==='Bonfim_Patio_Grass'?42:0;
     if(!range)continue;
     mesh.computeBoundingSphere();
     details.push({mesh,range,poses:mesh.instanceMatrix.array.slice(),colors:mesh.instanceColor.array.slice()});

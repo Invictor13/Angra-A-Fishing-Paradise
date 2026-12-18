@@ -12,11 +12,11 @@ const deepWater = new Color('#07356b');
 const nightWater = new Color('#152334');
 const stormWater = new Color('#254f60');
 
-function oceanGrid(radius, limited = false) {
+function oceanGrid(radius, limited = false, light = false) {
   // High-resolution world-snapped Cartesian inner surf grid (0.55 m cells -> crisp sculpted breaking waves,
   // zero vertex swimming while walking) + seamless watertight outer rings to the horizon.
-  const cell = limited ? 0.75 : 0.55;
-  const n = limited ? 100 : 128;
+  const cell = light ? 0.95 : limited ? 0.75 : 0.55;
+  const n = light ? 80 : limited ? 100 : 128;
   const half = (n * cell) * 0.5;
   const stride = n + 1;
   const vertices = [];
@@ -48,7 +48,7 @@ function oceanGrid(radius, limited = false) {
     perimXY.push([vertices[idx * 3], vertices[idx * 3 + 2]]);
   }
 
-  const outerRings = limited ? 16 : 20;
+  const outerRings = light ? 13 : limited ? 16 : 20;
   const growth = Math.log(1 + Math.max(1, radius - half) * 0.35);
   const perimLen = prevRing.length;
   for (let r = 1; r <= outerRings; r++) {
@@ -83,12 +83,13 @@ function oceanGrid(radius, limited = false) {
 }
 
 export class Ocean {
-  constructor(scene, seaLevel, far, weather, coast, limited = false) {
+  constructor(scene, seaLevel, far, weather, coast, limited = false, light = false) {
     this.baseSeaLevel = seaLevel;
     this.seaLevel = seaLevel;
     this.tide = 0;
     this.tideRate = 0;
     this.limited = limited;
+    this.light = light;
     this.time = 0;
     this.weather = weather;
     this.wake = new Wake();
@@ -128,7 +129,7 @@ export class Ocean {
     this.nextBoatSpray = 0;
     this.nextSwimSpray = 0;
     this.sky = createSky(far, this.uniforms);
-    const grid = oceanGrid(far * 1.3, limited);
+    const grid = oceanGrid(far * 1.3, limited, light);
     this.snapStep = grid.snapStep;
     this.mesh = new Mesh(grid.geometry, new ShaderMaterial({
       uniforms: this.uniforms,

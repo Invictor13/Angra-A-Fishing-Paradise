@@ -44,6 +44,13 @@
       <canvas id="viewport" tabindex="-1" aria-label="Visão em primeira pessoa"></canvas>
 
       <section id="menu" class="menubar" aria-labelledby="menu-title">
+        <button type="button" id="video-settings-btn" class="menu-gear-btn" aria-label="Configurações de vídeo e saves" title="Configurações (Vídeo e Saves)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span id="video-current-label" class="menu-pill">Máxima</span>
+        </button>
         <div class="menu-content">
           <div class="brand-lockup">
             <h1 id="menu-title"><span class="brand-prefix">Angra-A</span> <em>Fishing Paradise</em></h1>
@@ -51,7 +58,7 @@
           <div class="menu-actions">
             <button id="play" disabled>Carregando…</button>
             <button id="tour-open" class="secondary-button" disabled>Tour Automático</button>
-            <button type="button" id="video-settings-btn" class="secondary-button" title="Escolher qualidade gráfica (Máxima, Mediana ou Leve)">Configurações de Vídeo <span id="video-current-label" class="menu-pill">Máxima</span></button>
+            <button type="button" id="flight-open" class="secondary-button" disabled>Voo Livre</button>
           </div>
           <p id="load-error" role="alert" hidden></p>
         </div>
@@ -289,16 +296,39 @@
 
       <dialog id="video-modal" class="game-modal video-modal" aria-labelledby="video-title">
         <header class="log-title">
-          <div><small>QUALIDADE GRÁFICA · ANGRA</small><h2 id="video-title">Configurações de Vídeo</h2></div>
+          <div><small>SISTEMA · ANGRA</small><h2 id="video-title">Configurações</h2></div>
           <form method="dialog"><button id="video-close" class="modal-close" aria-label="Fechar">×</button></form>
         </header>
-        <p class="video-intro">Escolha o equilíbrio entre fidelidade visual e desempenho para o seu dispositivo.</p>
-        <div id="video-presets" class="video-presets" role="radiogroup" aria-label="Qualidade de vídeo"></div>
-        <small id="video-note" role="status"></small>
-        <footer>
-          <button type="button" id="video-apply">Aplicar</button>
-          <small>Esc · Voltar</small>
-        </footer>
+        <div class="settings-tabs" role="tablist" aria-label="Seções de configurações">
+          <button type="button" id="settings-tab-video" role="tab" aria-selected="true" aria-controls="settings-pane-video">Vídeo</button>
+          <button type="button" id="settings-tab-saves" role="tab" aria-selected="false" aria-controls="settings-pane-saves">Saves</button>
+        </div>
+        <section id="settings-pane-video" role="tabpanel" aria-labelledby="settings-tab-video">
+          <p class="video-intro">Escolha o equilíbrio entre fidelidade visual e desempenho para o seu dispositivo.</p>
+          <div id="video-presets" class="video-presets" role="radiogroup" aria-label="Qualidade de vídeo"></div>
+          <small id="video-note" role="status"></small>
+          <footer>
+            <button type="button" id="video-apply">Aplicar</button>
+            <small>Esc · Voltar</small>
+          </footer>
+        </section>
+        <section id="settings-pane-saves" role="tabpanel" aria-labelledby="settings-tab-saves" hidden>
+          <p class="video-intro">Verifique o progresso armazenado localmente neste navegador ou apague o save para recomeçar.</p>
+          <div id="save-summary" class="save-summary"></div>
+          <details id="save-raw-wrap" class="save-raw-wrap" hidden>
+            <summary>Ver dados brutos do save (JSON)</summary>
+            <pre id="save-raw" class="save-raw"></pre>
+          </details>
+          <small id="save-note" class="save-note" role="status"></small>
+          <footer class="save-footer">
+            <div class="save-actions">
+              <button type="button" id="save-delete-btn" class="danger-button">Excluir save</button>
+              <button type="button" id="save-confirm-btn" class="danger-button confirm" hidden>Confirmar exclusão</button>
+              <button type="button" id="save-cancel-btn" class="secondary-button" hidden>Cancelar</button>
+            </div>
+            <small>Esc · Voltar</small>
+          </footer>
+        </section>
       </dialog>
       <div id="crossing" hidden><small></small><strong></strong><progress max="1" value="0"></progress></div>
       <p id="flight-controls" class="flight-controls" hidden>
@@ -306,6 +336,7 @@
         <span><kbd>Espaço</kbd> subir</span>
         <span><kbd>C</kbd> descer</span>
         <span><kbd>Shift</kbd> acelerar</span>
+        <span><kbd>4</kbd> hora / clima</span>
         <span><kbd>Esc</kbd> menu</span>
       </p>
 

@@ -78,7 +78,7 @@ const village=island.village;
   follow(markers.fishing);
   assert.equal(uniforms.coastBounds.value,null);
 }
-assert.equal(village.root.children.length,12);
+assert.equal(village.root.children.length,14);
 const locals=village.root.getObjectByName('Moradores da Ilha Velha');
 village.detail(20,1,10);
 const morning=locals.count;

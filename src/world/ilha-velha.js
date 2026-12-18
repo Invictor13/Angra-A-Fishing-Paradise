@@ -1,3 +1,4 @@
+import { getTurfCarpetTexture } from './bonfim-pbr.js';
 import {BufferGeometry,CanvasTexture,Color,DoubleSide,Float32BufferAttribute,Group,InstancedMesh,LinearFilter,LinearMipmapLinearFilter,Mesh,MeshBasicMaterial,MeshLambertMaterial,MeshStandardMaterial,MathUtils,NoColorSpace,Object3D,Points,RepeatWrapping,ShaderMaterial,Vector3} from 'three';
 import samples from '../../modelos/Ambientes/ilha-velha/3-Topografia/ilha-velha-2m.bin';
 import {bedVertex,installIslandHeight,noise} from './seabed-field.js';
@@ -452,6 +453,8 @@ export class IlhaVelha {
       shader.uniforms.canopyMap={value:this.canopyMap};
       shader.uniforms.islandLevel={value:this.level};
       shader.uniforms.hasCanopy={value:this.canopyMap?1:0};
+      shader.uniforms.turfMap={value:getTurfCarpetTexture()};
+      shader.uniforms.hasTurf={value:getTurfCarpetTexture()?1:0};
       shader.vertexShader='attribute float shore;\nvarying vec3 islandPoint;\nvarying vec3 islandNormal;\nvarying float islandShore;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         islandPoint=(modelMatrix*vec4(position,1.)).xyz;
@@ -465,6 +468,8 @@ export class IlhaVelha {
         uniform sampler2D canopyMap;
         uniform float islandLevel;
         uniform float hasCanopy;
+        uniform sampler2D turfMap;
+        uniform float hasTurf;
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 p=islandPoint;
@@ -518,6 +523,12 @@ export class IlhaVelha {
         // Preserve close-range PBR handoff (<174 m) while painting distant island slopes cleanly
         float distRule=smoothstep(68.,180.,distView);
         diffuseColor.rgb=mix(diffuseColor.rgb,painted,distRule);
+        if(hasTurf>0.5 && distView<130.){
+          vec3 turfCol=texture2D(turfMap,p.xz*0.65).rgb;
+          float flatLawn=smoothstep(0.35,0.68,wN.y)*smoothstep(0.85,1.7,h)*(1.-smoothstep(85.,130.,distView));
+          float isGreen=smoothstep(-0.02,0.03,diffuseColor.g-diffuseColor.r*0.85)*smoothstep(0.02,0.08,diffuseColor.g-diffuseColor.b);
+          diffuseColor.rgb=mix(diffuseColor.rgb,turfCol*0.95,flatLawn*isGreen*0.92);
+        }
         float veins=sin(p.y*1.6+p.x*.68+p.z*.28+2.7*sin(p.z*.61+p.y*.33)+2.*sin(p.x*.34+p.z*.52));
         float stone=smoothstep(.75,1.15,diffuseColor.r/max(.001,diffuseColor.g));
         float lines=smoothstep(.76,.98,veins)*(1.-smoothstep(.3,1.3,fwidth(veins)));
@@ -605,7 +616,8 @@ export class IlhaVelha {
         float lichen=smoothstep(.45,1.5,heightAbove)*smoothstep(.44,.76,patches+grit+.2*N.y);
         granite=mix(granite,vec3(.26,.28,.115)*(.62+grit),lichen*.56);
         granite*=mix(vec3(1.),vec3(.39,.47,.44),wash);
-        vec3 scrub=mix(vec3(.041,.092,.024),vec3(.25,.32,.082),
+        vec3 turfTile=hasTurf>0.5?texture2D(turfMap,q.xz*1.45).rgb:vec3(.18,.32,.08);
+        vec3 scrub=turfTile*mix(vec3(.68,.78,.64),vec3(1.16,1.10,.78),
           clamp(.1+patches*1.7+grit*.75,0.,1.));
         vec3 surface=dry*beach+granite*cliff+scrub*plants;
         diffuseColor.rgb=mix(diffuseColor.rgb,surface,fadeNear);
@@ -687,6 +699,48 @@ export class IlhaVelha {
       }
       tile.mesh=terrain(tile.x,tile.z,64,64,step,step<=2 && this.detail?this.detail:this.material,this.level,this.survey);
       tile.step=step;
+      if(step===1 && tile.mesh.geometry.index?.count){
+        if(!this.turfMap)this.turfMap=getTurfCarpetTexture();
+        if(this.turfMap && !this.turfShellMats){
+          this.turfShellMats=[
+            {dy:0.015,alphaTest:0.44,lift:0.96},
+            {dy:0.032,alphaTest:0.62,lift:1.04},
+            {dy:0.050,alphaTest:0.78,lift:1.12},
+          ].map(layer=>{
+            const m=new MeshStandardMaterial({map:this.turfMap,alphaTest:layer.alphaTest,transparent:false,roughness:0.88,metalness:0.0});
+            m.onBeforeCompile=s=>{
+              s.uniforms.uDy={value:layer.dy};
+              s.uniforms.uLift={value:layer.lift};
+              s.uniforms.uLevel={value:this.level};
+              s.vertexShader='attribute vec2 layers;\nvarying vec2 vLayers;\nvarying vec3 vTurfP;\nvarying vec3 vTurfN;\nuniform float uDy;\n'+s.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                vLayers=layers;
+                vTurfP=(modelMatrix*vec4(position,1.0)).xyz;
+                vTurfN=normalize(mat3(modelMatrix)*objectNormal);
+                transformed.y+=uDy;`
+              );
+              s.fragmentShader='varying vec2 vLayers;\nvarying vec3 vTurfP;\nvarying vec3 vTurfN;\nuniform float uLift,uLevel;\n'+s.fragmentShader.replace(
+                '#include <map_fragment>',
+                `if(vLayers.x>0.35 || vLayers.y>0.35 || vTurfN.y<0.52 || vTurfP.y<uLevel+0.9)discard;
+                vec4 sampledDiffuseColor=texture2D(map,vTurfP.xz*1.45);
+                sampledDiffuseColor.rgb*=uLift;
+                diffuseColor*=sampledDiffuseColor;`
+              );
+            };
+            m.customProgramCacheKey=()=>`ilha-turf-shell-${layer.dy}`;
+            return m;
+          });
+        }
+        if(this.turfShellMats){
+          for(const m of this.turfShellMats){
+            const sh=new Mesh(tile.mesh.geometry,m);
+            sh.castShadow=false;
+            sh.receiveShadow=true;
+            tile.mesh.add(sh);
+          }
+        }
+      }
       if(!tile.plants)this.forest.seed(tile);
       this.loaded=true;
       this.scene.add(tile.mesh);

@@ -33,6 +33,7 @@ export function createHud() {
   const title = el('menu-title');
   const play = el('play');
   const tourOpen = el('tour-open');
+  const flightOpen = el('flight-open');
   const flightControls = el('flight-controls');
   const hud = el('hud');
   const prompt = el('interaction');
@@ -124,12 +125,14 @@ export function createHud() {
       play.textContent = 'Modo História';
       play.addEventListener('click', start);
       if (tourOpen) tourOpen.disabled = false;
+      if (flightOpen) flightOpen.disabled = false;
     },
     error(message) {
       el('load-error').textContent = message;
       el('load-error').hidden = false;
       play.hidden = true;
       if (tourOpen) tourOpen.hidden = true;
+      if (flightOpen) flightOpen.hidden = true;
     },
     playing(on) {
       menu.hidden = on;
@@ -142,7 +145,9 @@ export function createHud() {
     },
     flying(on) {
       menu.hidden = on;
+      hud.hidden = true;
       flightControls.hidden = !on;
+      if (!on) flightOpen?.focus({ preventScroll: true });
     },
     select(slot) {
       if (slot === selectedSlot) return;
@@ -226,22 +231,12 @@ export function createHud() {
 
       const showCompass = !active && selectedSlot === 2;
       if (compassHud) {
-        compassHud.hidden = !showCompass;
-        if (showCompass) {
-          const guide = chart?.guidance(camera);
-          const heading = guide ? guide.yaw : (chart?.heading(camera) ?? 0);
-          compassNorth.style.transform = `rotate(${-heading}rad) translateY(-16px) rotate(${heading}rad)`;
-          if (guide) {
-            compassHud.dataset.guided = guide.arrived ? 'arrived' : 'active';
-            compassNeedle.style.transform = guide.arrived ? 'rotate(0rad) scale(0.85)' : `rotate(${guide.turn}rad)`;
-            compassTitle.textContent = guide.target.name;
-            compassDist.textContent = guide.arrived ? 'Você chegou ao local' : `${Math.round(guide.distance)} m`;
-          } else {
-            compassHud.dataset.guided = 'idle';
-            compassNeedle.style.transform = `rotate(${-heading}rad)`;
-            compassTitle.textContent = 'Bússola';
-            compassDist.textContent = touchUi ? 'Marque um destino no Mapa' : 'Marque um destino no Mapa (M)';
-          }
+        const guide = showCompass ? chart?.guidance(camera) : null;
+        compassHud.hidden = !guide;
+        if (guide) {
+          compassHud.dataset.guided = guide.arrived ? 'arrived' : 'active';
+          compassDist.textContent = guide.arrived ? 'Chegou' : `${Math.round(guide.distance)} m`;
+          compassTitle.textContent = guide.target.name;
         }
       }
 

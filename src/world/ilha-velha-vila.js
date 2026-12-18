@@ -3,8 +3,12 @@ import {Group,Mesh,BoxGeometry,BufferGeometry,Float32BufferAttribute,Color,MeshS
 import {IslandCollision} from './collision.js';
 import {residents} from './ilha-velha-moradores.js';
 import {randomAt,bedHeight} from './seabed-field.js';
-import {DoubleSide,CanvasTexture,PlaneGeometry,MeshBasicMaterial,SRGBColorSpace} from 'three';
+import {DoubleSide,CanvasTexture,PlaneGeometry,MeshBasicMaterial,SRGBColorSpace,NoColorSpace,RepeatWrapping,TextureLoader,Vector2} from 'three';
 import {clayTiles,fishingNet,ropes,canoe,ageWalls} from './ilha-velha-oficios.js';
+import cobbleUrl from '../../modelos/Ambientes/ilha-velha/paralelepipedo-cinza.webp';
+import cobbleNormalUrl from '../../modelos/Ambientes/ilha-velha/paralelepipedo-normal.webp';
+import trailUrl from '../../modelos/Ambientes/ilha-velha/trilha-barro.webp';
+import trailNormalUrl from '../../modelos/Ambientes/ilha-velha/trilha-barro-normal.webp';
 
 // Survey coordinates: U runs along the beach, V inland. Model Z points seaward.
 const plots=[
@@ -520,9 +524,8 @@ export function buildVillage(forest,photos){
   // Stagger the paving joints and sample the same triangular floor as the player.
   // Also clamp excessive cross-slope so flagstones lie flush without twisting or burying edges.
   const joints=[];
-  function path(nodes,width,stepped=false){
-    const b=batch('rock');
-    while(joints.length<b.uv.length)joints.push(.5,.5);
+  function path(nodes,width,stepped=false,kind='cobble'){
+    const b=batch(kind);
     for(let j=1;j<nodes.length;j++){
       const [x,z]=nodes[j-1],[a,c]=nodes[j],len=Math.hypot(a-x,c-z);
       if(len<.05)continue;
@@ -532,18 +535,16 @@ export function buildVillage(forest,photos){
           const t0=i/midSteps,t1=(i+1)/midSteps,tm=(t0+t1)*.5;
           const u=x+(a-x)*tm,v=z+(c-z)*tm;
           point.set(u,0,-v).applyMatrix4(root.matrixWorld);
-          const py=bedHeight(point.x,point.z)+.06;
+          const py=bedHeight(point.x,point.z)+.085;
           const yaw=Math.atan2(a-x,-(c-z));
-          const seed=randomAt(Math.round(u*10),i,868);
           const tileLen=len/midSteps+.05;
-          box('rock',u,py-.22,v,width,.44,tileLen,seed>.7?0xd6a67d:0xe0d2bc,0,0,-yaw);
+          box(kind,u,py-.22,v,width,.44,tileLen,kind==='trail'?0xd9b38c:0xd8dbdf,0,0,-yaw);
           box('solid',u,py-.22,v,width,.44,tileLen,white,0,0,-yaw);
         }
-        while(joints.length<b.uv.length)joints.push(.5,.5);
         continue;
       }
       const n=midSteps,cols=Math.max(2,Math.round(width/.37));
-      function vertex(i,k){
+      function vertex(i,k,liftOverride=null){
         const offset=(k/cols-.5)*width;
         const t=Math.min(1,Math.max(0,i/n));
         const cu=x+(a-x)*t,cv=z+(c-z)*t;
@@ -553,22 +554,78 @@ export function buildVillage(forest,photos){
         point.set(cu,0,-cv).applyMatrix4(root.matrixWorld);
         const mid=bedHeight(point.x,point.z);
         const h=mid+Math.max(-.16,Math.min(.16,raw-mid));
-        return [u,h+.046+(width===3?.014:0),-v];
+        const lift=liftOverride!==null?liftOverride:(kind==='trail'?(k===0||k===cols?.048:.088):.062);
+        return [u,h+lift,-v];
       }
+      const uvScale=kind==='trail'?.65:.72;
       for(let i=0;i<=n;i++)for(let k=0;k<cols;k++){
         const shift=k%2*.5;
         if(i===n && !shift)continue;
         const l=i-shift,r=l+1;
         const corners=[vertex(l,k),vertex(r,k),vertex(r,k+1),vertex(l,k+1)];
         const seed=randomAt(x+i,k,868);
-        const brick=Math.sin((x+i)*.57+k*.43)+seed>.98;
-        tint.setHex(brick?0xd38254:0xe0d2bc).multiplyScalar(.75+.48*seed);
+        tint.setHex(kind==='trail'?0xf2e4d4:0x2c2f33).multiplyScalar(kind==='trail'?.90+.12*seed:.85+.25*seed);
         for(const id of [0,1,2,0,2,3]){
           const p=corners[id];
           b.positions.push(...p);
           b.colors.push(tint.r,tint.g,tint.b);
-          b.uv.push(p[0]*.64+seed,p[2]*.64);
-          joints.push(id===1||id===2?1:0,id>1?1:0);
+          b.uv.push(p[0]*uvScale,p[2]*uvScale);
+        }
+      }
+      if(kind==='cobble'){
+        // Real 3D beveled grey granite cobblestones (pé-de-moleque) over the dark mortar bed
+        const rowStep=0.28, colStep=0.24;
+        const nRows=Math.max(1,Math.round(len/rowStep));
+        const nCols=Math.max(2,Math.round((width-0.12)/colStep));
+        const dirU=(a-x)/len, dirV=(c-z)/len;
+        const sideU=-dirV, sideV=dirU;
+        const tones=[0x8c9096,0x7b8086,0x999da3,0x6e7379,0x83888e];
+        for(let ri=0;ri<nRows;ri++){
+          const stag=(ri%2)*0.5;
+          for(let ci=0;ci<nCols;ci++){
+            const tRow=(ri+0.5)/nRows;
+            const sOff=(ci+0.5+stag-0.25)/nCols-0.5;
+            if(Math.abs(sOff)>0.48)continue;
+            const s1=randomAt(Math.round(x*10)+ri,ci*17+3,911);
+            const s2=randomAt(Math.round(z*10)+ci,ri*19+7,912);
+            const cu=x+(a-x)*tRow+sideU*(sOff*width+(s1-0.5)*0.03);
+            const cv=z+(c-z)*tRow+sideV*(sOff*width+(s2-0.5)*0.03);
+            point.set(cu,0,-cv).applyMatrix4(root.matrixWorld);
+            const baseH=bedHeight(point.x,point.z)+0.062;
+            const hw=(colStep*0.41)*(0.86+0.24*s1);
+            const hd=(rowStep*0.41)*(0.86+0.24*s2);
+            const ch=0.028+0.014*s1;
+            const tiltX=(s1-0.5)*0.016, tiltZ=(s2-0.5)*0.016;
+            const colHex=tones[Math.floor(s1*tones.length)%tones.length];
+            tint.setHex(colHex).multiplyScalar(0.88+0.22*s2);
+            const basePts=[
+              [cu-sideU*hw-dirU*hd, baseH-0.008, -(cv-sideV*hw-dirV*hd)],
+              [cu+sideU*hw-dirU*hd, baseH-0.008, -(cv+sideV*hw-dirV*hd)],
+              [cu+sideU*hw+dirU*hd, baseH-0.008, -(cv+sideV*hw+dirV*hd)],
+              [cu-sideU*hw+dirU*hd, baseH-0.008, -(cv-sideV*hw+dirV*hd)],
+            ];
+            const bev=0.72;
+            const topPts=[
+              [cu-sideU*hw*bev-dirU*hd*bev, baseH+ch-tiltX-tiltZ, -(cv-sideV*hw*bev-dirV*hd*bev)],
+              [cu+sideU*hw*bev-dirU*hd*bev, baseH+ch+tiltX-tiltZ, -(cv+sideV*hw*bev-dirV*hd*bev)],
+              [cu+sideU*hw*bev+dirU*hd*bev, baseH+ch+tiltX+tiltZ, -(cv+sideV*hw*bev+dirV*hd*bev)],
+              [cu-sideU*hw*bev+dirU*hd*bev, baseH+ch-tiltX+tiltZ, -(cv-sideV*hw*bev+dirV*hd*bev)],
+            ];
+            const pushTri=(p0,p1,p2,mul)=>{
+              b.positions.push(...p0,...p1,...p2);
+              for(let m=0;m<3;m++)b.colors.push(tint.r*mul,tint.g*mul,tint.b*mul);
+              b.uv.push(p0[0]*1.8,p0[2]*1.8,p1[0]*1.8,p1[2]*1.8,p2[0]*1.8,p2[2]*1.8);
+            };
+            // Top face
+            pushTri(topPts[0],topPts[1],topPts[2],1.04);
+            pushTri(topPts[0],topPts[2],topPts[3],1.02);
+            // 4 beveled sides
+            for(let e=0;e<4;e++){
+              const ne=(e+1)%4;
+              pushTri(basePts[e],basePts[ne],topPts[ne],0.76);
+              pushTri(basePts[e],topPts[ne],topPts[e],0.76);
+            }
+          }
         }
       }
     }
@@ -641,13 +698,13 @@ export function buildVillage(forest,photos){
     path([[x,z],[x,topV]],2.3,false);
   }
   // Trilha do Rio: shaded jungle footpath from Rua das Canoas (382,105) to the Ponte Rústica & Cachoeiras (165,199).
-  path([[382,105],[368,110],[352,116],[334,124],[312,135],[288,149],[262,165],[236,178],[212,188],[192,190]],1.55,false);
-  path([[192,190],[182,196],[172,199],[165,199]],1.55,true);
+  path([[382,105],[368,110],[352,116],[334,124],[312,135],[288,149],[262,165],[236,178],[212,188],[192,190]],1.55,false,'trail');
+  path([[192,190],[182,196],[172,199],[165,199]],1.55,true,'trail');
   // Trilha Leste: stepped climb out of Porto das Canoas (536,136) over the coastal ridge to the eastern beach cove (686,200).
-  path([[536,136],[547,143],[558,150]],1.55,true);
-  path([[558,150],[574,160],[594,171],[616,184],[634,193]],1.55,false);
-  path([[634,193],[656,198]],1.55,true);
-  path([[656,198],[676,199],[686,200]],1.55,false);
+  path([[536,136],[547,143],[558,150]],1.55,true,'trail');
+  path([[558,150],[574,160],[594,171],[616,184],[634,193]],1.55,false,'trail');
+  path([[634,193],[656,198]],1.55,true,'trail');
+  path([[656,198],[676,199],[686,200]],1.55,false,'trail');
 
   // Colonial wrought-iron street lamp posts along Rua das Canoas, the churchyard, and pier entrances.
   function addLampPost(u,v,armSide=1,baseY=null){
@@ -745,8 +802,32 @@ export function buildVillage(forest,photos){
     geo.setAttribute('color',new Float32BufferAttribute(b.colors,3));
     geo.setAttribute('uv',new Float32BufferAttribute(b.uv,2));
     geo.computeVertexNormals();
-    const [map,normalMap,roughnessMap]=photos?.[key]??[null,null,null];
+    let [map,normalMap,roughnessMap]=photos?.[key]??[null,null,null];
+    if(key==='cobble'){
+      const tl=typeof document!=='undefined'?new TextureLoader():null;
+      if(tl){
+        const nTex=tl.load(cobbleNormalUrl);
+        nTex.colorSpace=NoColorSpace;
+        nTex.wrapS=nTex.wrapT=RepeatWrapping;
+        nTex.anisotropy=8;
+        normalMap=nTex;
+      }
+      map=null;
+    }else if(key==='trail' && typeof document!=='undefined'){
+      const tl=new TextureLoader();
+      const loadTex=(url,srgb)=>{
+        const t=tl.load(url);
+        t.colorSpace=srgb?SRGBColorSpace:NoColorSpace;
+        t.wrapS=t.wrapT=RepeatWrapping;
+        t.anisotropy=16;
+        return t;
+      };
+      map=loadTex(trailUrl,true);
+      normalMap=loadTex(trailNormalUrl,false);
+    }
     const mat=new MeshStandardMaterial({vertexColors:true,map,normalMap,roughnessMap});
+    if(key==='cobble'){mat.roughness=.84;mat.normalScale=new Vector2(0.85,0.85);}
+    if(key==='trail'){mat.roughness=.94;mat.normalScale=new Vector2(1.2,1.2);}
     if(key==='lamp'){
       mat.emissive.setHex(0xffc76a);
       mat.emissiveIntensity=0;

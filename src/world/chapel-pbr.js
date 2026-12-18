@@ -17,7 +17,7 @@ async function photoSources(){
   }
   const files={plaster:'white_plaster_rough_01',wood:'wood_table_worn',tile:'clay_roof_tiles',rock:'rock_01'};
   return Object.fromEntries(Object.entries(files).map(([key,id])=>[key,
-    ['diff','nor_gl','arm'].map(channel=>'./modelos/Ambientes/igreja-bonfim/pbr/'+id+'_'+channel+'_1k.jpg')]));
+    ['diff','nor_gl','arm'].map(channel=>'./modelos/Ambientes/igreja-bonfim/pbr/'+id+'_'+channel+'_1k.webp')]));
 }
 
 // Project once in metres. UVs remain attached when the doors swing.

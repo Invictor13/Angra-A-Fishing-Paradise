@@ -33,6 +33,12 @@ export class FishingJournal {
     this.records = {};
     try { this.records = JSON.parse(localStorage.getItem(key)) ?? {}; } catch { /* File storage can be disabled. */ }
     migrateRecords(this.records);
+    globalThis.window?.addEventListener?.('angra-save-deleted', () => {
+      this.records = {};
+      migrateRecords(this.records);
+      this.album.photos = [];
+      this.album.page = 0;
+    });
     this.panel = el('fishing-journal');
     this.backpackPanel = el('backpack-modal');
     this.chartPanel = el('chart-modal');

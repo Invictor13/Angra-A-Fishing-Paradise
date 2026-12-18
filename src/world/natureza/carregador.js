@@ -7,6 +7,11 @@ const cache = new Map();
 const resolved = new Map();
 const loader = new GLTFLoader();
 const sharedOpaqueDepth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide });
+const ventoGrama = { value: 0 };
+
+export function atualizarVentoNatureza(tempo) {
+  ventoGrama.value = tempo;
+}
 
 function normalizeGeometry(source, matrix) {
   const src = source.index ? source.toNonIndexed() : source.clone();
@@ -92,6 +97,35 @@ function splitSceneIntoParts(scene, meta) {
         };
         material.customProgramCacheKey = () => 'bananeira-folha-mata-v1';
       }
+    }
+    if ((meta?.id === 'tufo-grama' || meta?.id === 'tufo-grama-bonfim') && !meta?.materialCompartilhado) {
+      const nAttr = geometria.attributes.normal;
+      if (nAttr) {
+        for (let i = 0; i < nAttr.count; i++) nAttr.setXYZ(i, 0, 1, 0);
+        nAttr.needsUpdate = true;
+      }
+      material.alphaTest = 0.36;
+      material.transparent = false;
+      material.side = DoubleSide;
+      material.roughness = 0.88;
+      material.metalness = 0.0;
+      material.onBeforeCompile = shader => {
+        shader.uniforms.uWindTime = ventoGrama;
+        shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float swayH = smoothstep(0.02, 0.22, transformed.y);
+          #ifdef USE_INSTANCING
+            float windPhase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.37;
+          #else
+            float windPhase = 0.0;
+          #endif
+          float gust = sin(uWindTime * 1.85 + windPhase) * 0.022 + sin(uWindTime * 3.1 + windPhase * 1.7) * 0.008;
+          transformed.x += gust * swayH;
+          transformed.z += gust * 0.55 * swayH;`
+        );
+      };
+      material.customProgramCacheKey = () => 'tufo-grama-vento-v2';
     }
     const shared = Boolean(meta?.materialCompartilhado);
     parts.push({

@@ -3,10 +3,10 @@
   "nome": "Tufo de Grama",
   "categoria": "gramas",
   "arquivo": "tufo-grama.glb",
-  "alturaMetros": 0.42,
-  "alturaAlvoNoJogo": 0.42,
+  "alturaMetros": 0.22,
+  "alturaAlvoNoJogo": 0.26,
   "origem": "base",
-  "triangulos": 7,
+  "triangulos": 24,
   "sombra": true,
   "distanciaMaxima": 58,
   "substitui": "grass procedural (model 'grass' em src/world/ilha-velha-mata.js) e createGrassTuftGeometry em src/world/bonfim-pbr.js"

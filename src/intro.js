@@ -1,3 +1,5 @@
+import { installVideoSettings } from './ui/video-settings.js';
+
 const MIN_INTRO_MS = 3800;
 
 function formatMb(bytes) {
@@ -201,13 +203,12 @@ function bootIntro() {
     }
   });
 
+  const videoUi = installVideoSettings();
   const weakDevice = (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
     (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
-  const lightMode = new URLSearchParams(location.search).get('modo') === 'leve';
-  const lightBtn = document.getElementById('light-mode');
-  if (lightBtn && lightMode) lightBtn.hidden = true;
-  if (weakDevice && !lightMode && errEl) {
-    errEl.textContent = 'Computador modesto detectado: se travar, use o botão "Modo leve" no menu.';
+  const activeQuality = videoUi?.activeProfile?.quality;
+  if (weakDevice && activeQuality === 'maxima' && errEl) {
+    errEl.textContent = 'Computador modesto detectado: se preferir mais FPS, clique na engrenagem no canto direito e escolha Mediana ou Leve.';
     errEl.hidden = false;
   }
 

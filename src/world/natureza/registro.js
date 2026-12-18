@@ -7,7 +7,6 @@ import manacaAsset from '../../../modelos/Natureza/arvores/manaca/manaca.glb';
 import restingaAsset from '../../../modelos/Natureza/arbustos/restinga/restinga.glb';
 import heliconiaAsset from '../../../modelos/Natureza/arbustos/heliconia/heliconia.glb';
 import tufoGramaAsset from '../../../modelos/Natureza/gramas/tufo-grama/tufo-grama.glb';
-import tufoGramaBonfimAsset from '../../../modelos/Natureza/gramas/tufo-grama/tufo-grama-bonfim.glb';
 import pedraPraiaAsset from '../../../modelos/Natureza/pedras/pedra-praia/pedra-praia.glb';
 import pedraGranitoAsset from '../../../modelos/Natureza/pedras/pedra-granito/pedra-granito.glb';
 
@@ -35,8 +34,8 @@ export const NATUREZA = new Map([
   ['manaca', { asset: manacaAsset, meta: { ...manacaMeta, usarTint: true, materialCompartilhado: true } }],
   ['restinga', { asset: restingaAsset, meta: { ...restingaMeta, usarTint: true, materialCompartilhado: true } }],
   ['heliconia', { asset: heliconiaAsset, meta: { ...heliconiaMeta, usarTint: true, materialCompartilhado: true } }],
-  ['tufo-grama', { asset: tufoGramaAsset, meta: { ...tufoGramaMeta, usarTint: true, materialCompartilhado: true } }],
-  ['tufo-grama-bonfim', { asset: tufoGramaBonfimAsset, meta: { id: 'tufo-grama-bonfim', alturaMetros: 1, alturaAlvoNoJogo: 1, usarTint: true, materialCompartilhado: true } }],
+  ['tufo-grama', { asset: tufoGramaAsset, meta: { ...tufoGramaMeta, usarTint: true, materialCompartilhado: false } }],
+  ['tufo-grama-bonfim', { asset: tufoGramaAsset, meta: { id: 'tufo-grama-bonfim', alturaMetros: 0.22, alturaAlvoNoJogo: 0.22, usarTint: true, materialCompartilhado: false } }],
   ['pedra-praia', { asset: pedraPraiaAsset, meta: { ...pedraPraiaMeta, usarTint: true, materialCompartilhado: true } }],
   ['pedra-granito', { asset: pedraGranitoAsset, meta: { ...pedraGranitoMeta, usarTint: true, materialCompartilhado: true } }],
 ]);
