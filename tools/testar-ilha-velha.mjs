@@ -78,7 +78,7 @@ const village=island.village;
   follow(markers.fishing);
   assert.equal(uniforms.coastBounds.value,null);
 }
-assert.equal(village.root.children.length,8);
+assert.equal(village.root.children.length,12);
 const locals=village.root.getObjectByName('Moradores da Ilha Velha');
 village.detail(20,1,10);
 const morning=locals.count;
@@ -115,7 +115,7 @@ for(const {u,front,base} of village.rooms){
     assert(probe.distanceTo(start)<.03);
   }
 }
-const paving=village.root.children.find(mesh=>mesh.geometry.attributes.joint);
+const paving=village.root.children.find(mesh=>mesh.geometry?.attributes?.joint);
 assert.equal(paving.geometry.attributes.joint.count,paving.geometry.attributes.position.count);
 assert(paving.geometry.attributes.position.array.every(Number.isFinite));
 assert(island.forest.gardens.some(b=>b[2]==='banana'));
@@ -168,9 +168,9 @@ for(let i=4;i<water.count;i+=9){
 }
 assert(previous<0);
 const forest=island.tiles.flatMap(t=>t.plants);
-assert.deepEqual(new Set(forest.map(p=>p.kind)),new Set(['tree','palm','banana','scrub']));
+assert.deepEqual(new Set(forest.map(p=>p.kind)),new Set(['tree','palm','banana','scrub','restinga','grass']));
 assert(forest.every(p=>p.y>0 && Number.isFinite(p.scale)));
-assert([...island.forest.groups.keys()].filter(key=>key!=='shoreStones').length<=9);
+assert([...island.forest.groups.keys()].filter(key=>key!=='shoreStones').length<=13);
 const scree=island.tiles.flatMap(t=>t.stones);
 assert(scree.length>0 && scree.every(p=>p.scale<.63 && island.survey(p.x,p.z,null,true)<=.95));
 for(const {mesh} of island.forest.groups.values()){

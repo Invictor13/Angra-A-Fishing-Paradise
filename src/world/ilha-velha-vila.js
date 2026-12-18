@@ -1,5 +1,5 @@
 import {Group,Mesh,BoxGeometry,BufferGeometry,Float32BufferAttribute,Color,MeshStandardMaterial,
-  Vector3,Matrix4,Quaternion,Euler} from 'three';
+  InstancedMesh,MeshLambertMaterial,Object3D,PointLight,Vector3,Matrix4,Quaternion,Euler} from 'three';
 import {IslandCollision} from './collision.js';
 import {residents} from './ilha-velha-moradores.js';
 import {randomAt,bedHeight} from './seabed-field.js';
@@ -16,23 +16,53 @@ const plots=[
 ];
 const docks=[[406,68,96],[438,85,120],[478,96,131],[536,102,132]];
 export const street=[[382,105],[401,112],[420,124],[434,134],[449,137],[470,133],[493,135],[514,138],[536,136]];
-// Plant along fences and behind cottages, keeping the central gates and upper alleys free.
+// Plant along fences and behind cottages, keeping the central gates, street, and upper alleys free.
 export function villageGardens(){
   const beds=[];
+  function streetV(u){
+    let i=1;
+    while(i<street.length-1 && u>street[i][0])i++;
+    const [a,b]=street[i-1],[c,d]=street[i];
+    const t=Math.max(0,Math.min(1,(u-a)/(c-a)));
+    return b+t*(d-b);
+  }
   for(const [u,v,,hut] of plots){
     if(hut)continue;
     for(const side of [-1,1]){
-      for(let i=0;i<4;i++){
-        const x=u+side*(1.77+i*.84),z=v-5.12-randomAt(u,i,865)*.61;
-        if(Math.abs(x-408)<1.2 || Math.abs(x-386)<1.2 || Math.abs(x-411.5)<1.5 || Math.abs(x-381.5)<1.5)continue;
-        beds.push([x,z,'scrub',.42+.36*randomAt(u,i,866)]);
+      for(let i=0;i<3;i++){
+        const x=u+side*(1.85+i*.82);
+        const minZ=streetV(x)+2.05;
+        const z=Math.max(minZ,v-4.85-randomAt(u,i,865)*.38);
+        if(z>v-3.55 || Math.abs(x-408)<1.4 || Math.abs(x-386)<1.4 || Math.abs(x-411.5)<1.8 || Math.abs(x-381.5)<1.8)continue;
+        beds.push([x,z,'scrub',.36+.24*randomAt(u,i,866)]);
       }
       const x=u+side*6.85;
-      if(!plots.some(([a,b])=>Math.abs(a-x)<5.6 && Math.abs(b-v)<6) && Math.abs(x-411.5)>1.6 && Math.abs(x-381.5)>1.6)
-        beds.push([x,v+1.6,'banana',.84+.37*randomAt(u,side,867)]);
+      if(!plots.some(([a,b])=>Math.abs(a-x)<5.6 && Math.abs(b-v)<6) && Math.abs(x-411.5)>1.8 && Math.abs(x-381.5)>1.8)
+        beds.push([x,v+1.8,'banana',.86+.32*randomAt(u,side,867)]);
     }
   }
   return beds;
+}
+export function streetVAtCoord(u){
+  let i=1;
+  while(i<street.length-1 && u>street[i][0])i++;
+  const [a,b]=street[i-1],[c,d]=street[i];
+  const t=Math.max(0,Math.min(1,(u-a)/(c-a)));
+  return b+t*(d-b);
+}
+export function onVillageFootprint(u,v){
+  for(let i=1;i<street.length;i++){
+    const [a,b]=street[i-1],[x,z]=street[i];
+    const t=Math.max(0,Math.min(1,(u-a)/(x-a)));
+    if(Math.hypot(u-a-t*(x-a),v-b-t*(z-b))<2.4)return true;
+  }
+  return plots.some(([x,z, ,hut])=>Math.abs(x-u)<(hut?3.6:4.6) && Math.abs(z-v)<(hut?3.4:5.4)) ||
+    (Math.abs(u-449)<6.2 && Math.abs(v-151)<8.2) ||
+    (Math.abs(u-402)<4.0 && Math.abs(v-86.5)<4.0) ||
+    (Math.abs(u-538)<4.2 && Math.abs(v-142.5)<3.8) ||
+    (Math.abs(u-411.5)<1.6 && v>116 && v<144) ||
+    (Math.abs(u-381.5)<1.6 && v>104 && v<136) ||
+    docks.some(([x,a,b])=>Math.abs(u-x)<2.6 && v>=a && v<b+5);
 }
 export function villageReserve(u,v){
   for(let i=1;i<street.length;i++){
@@ -54,7 +84,8 @@ export function villageReserve(u,v){
 export function buildVillage(forest,photos){
   const {origin,forward:F,sea,survey}=forest;
   const root=new Group(),solid=new Group(),batches=new Map();
-  const roofs=[],lines=[];
+  const roofs=[],lines=[],buntingSpans=[],nightLights=[];
+  const lanternPosts=[];
   root.name='Ilha Velha · Vila caiçara';
   root.position.set(origin.x-46*F.x+429*F.z,sea,origin.z-46*F.z-429*F.x);
   root.rotation.y=Math.atan2(-F.x,-F.z);
@@ -149,16 +180,29 @@ export function buildVillage(forest,photos){
       z-=tread;
     }
     if(handrails && steps>=5){
-      const midY=(topY+groundEnd)*.5+.88;
+      const bottomY=height(u,z);
+      const actualRun=Math.max(.35,zStart-z);
+      const actualDrop=topY-bottomY;
+      const midY=(topY+bottomY)*.5+.88;
       const midZ=(zStart+z)*.5;
-      const slopeLen=Math.hypot(runTotal,drop);
-      const pitch=-Math.atan2(drop,runTotal);
+      const slopeLen=Math.hypot(actualRun,actualDrop);
+      // World -v maps to +Z, so descending toward the sea requires positive X-pitch.
+      const pitch=Math.atan2(actualDrop,actualRun);
       for(const s of [-1,1]){
         const rx=u+s*(width*.5-.06);
-        box('wood',rx,topY+.45,zStart-.08,.11,.94,.11,timber);
-        box('wood',rx,groundEnd+.45,z+.08,.11,.94,.11,timber);
-        if(steps>=8)box('wood',rx,(topY+groundEnd)*.5+.45,midZ,.11,.94,.11,timber);
-        box('wood',rx,midY,midZ,.09,.09,slopeLen+.18,timber,0,pitch);
+        const postTopFoot=Math.min(topY-.15,height(rx,zStart-.08)-.15);
+        const postBotFoot=Math.min(bottomY-.15,height(rx,z+.08)-.15);
+        const postTopH=topY+.92-postTopFoot;
+        const postBotH=bottomY+.92-postBotFoot;
+        box('wood',rx,postTopFoot+postTopH*.5,zStart-.08,.11,postTopH,.11,timber);
+        box('wood',rx,postBotFoot+postBotH*.5,z+.08,.11,postBotH,.11,timber);
+        if(steps>=8){
+          const midG=height(rx,midZ)-.15;
+          const midPostTop=(topY+bottomY)*.5+.92;
+          box('wood',rx,(midG+midPostTop)*.5,midZ,.11,midPostTop-midG,.11,timber);
+        }
+        box('wood',rx,midY,midZ,.09,.09,slopeLen+.16,timber,0,pitch);
+        box('wood',rx,midY-.36,midZ,.06,.06,slopeLen+.06,timber,0,pitch);
       }
     }
     return z;
@@ -242,7 +286,7 @@ export function buildVillage(forest,photos){
       box('plaster',x,y,front-.058,width+.26,t+.26,.13,chapel?0xc8a469:white);
       box('wood',x,y,front-.14,width,t,.085,trim);
       if(x!==u){
-        box('plaster',x,y,front-.2,width*.77,t*.79,.05,0x29383a);
+        box('window',x,y,front-.2,width*.77,t*.79,.05,0x29383a);
         box('wood',x,y,front-.25,.062,t,.06,white);
         box('wood',x,y,front-.25,width,.065,.06,white);
       }else box('wood',x,y,front-.2,.05,t,.05,0x392319);
@@ -253,7 +297,7 @@ export function buildVillage(forest,photos){
     for(const side of [-1,1])for(const off of [-.24,.24]){
       const x=u+side*w/2,y=base+(chapel?3.6:1.65),z=v+off*d;
       box('plaster',x,y,z,.19,1.56,1.28,white);
-      box('wood',x+side*.11,y,z,.08,1.34,1.08,0x334547);
+      box('window',x+side*.11,y,z,.08,1.34,1.08,0x334547);
       box('wood',x+side*.17,y,z,.08,1.34,.07,white);
     }
     if(!chapel){
@@ -297,8 +341,8 @@ export function buildVillage(forest,photos){
         box('wood',u+1.65,base+.25,porch+.22,.56,.50,.56,0xb38a57);
         if(u===390)box('wood',u+1.65,base+.72,porch+.25,.48,.42,.48,0xa57c4a);
         // Hanging veranda lantern right of the doorway
-        box('paint',u+1.1,base+2.08,porch-.14,.14,.26,.14,0xffe08a);
-        box('wood',u+1.1,base+2.24,porch-.14,.18,.07,.18,0x332b24);
+        box('lamp',u+1.1,base+2.08,porch-.14,.14,.26,.14,0xffe49a);
+        box('paint',u+1.1,base+2.24,porch-.14,.22,.07,.22,0x262b30);
       }
       // Rustic clay/plaster chimney on the blue cottage (390,115) matching 02-chegada-de-barco.
       if(u===390){
@@ -376,10 +420,12 @@ export function buildVillage(forest,photos){
         }
       }
     }
-    // Rubber tire fender & warm pier lantern post at the outer head of each pier.
+    // Rubber tire fender, mooring bollard & colonial lantern post at the outer head of each pier.
     box('paint',u+1.26,.78,start+1.8,.16,.58,.58,0x272a2e);
-    box('wood',u-.96,1.95,start+1.2,.14,2.05,.14,0x6e4d33);
-    box('paint',u-.96,2.98,start+1.2,.24,.30,.24,0xffe494);
+    box('wood',u+1.02,1.22,start+1.0,.22,.56,.22,0x5f422b);
+    box('paint',u-.96,1.95,start+1.2,.14,2.10,.14,0x272d32);
+    box('lamp',u-.96,3.06,start+1.2,.24,.30,.24,0xffe494);
+    box('paint',u-.96,3.25,start+1.2,.34,.09,.34,0x22272c);
   }
   // Beached painted wooden canoes resting angled on the cove sand (02-chegada-de-barco.png).
   for(const [bu,bv,bcol,byaw,bpitch] of [[394,74,0xd69b3a,.42,.06],[424,98,0x2e7588,-.34,.04],[524,127.5,0x497d56,.28,.05]]){
@@ -454,15 +500,20 @@ export function buildVillage(forest,photos){
   for(const sz of [125.5,130.5,135.5])for(const sx of [517.0,518.8])box('wood',sx,.45,sz,.16,2.4,.16,0x7d5638);
   box('wood',516.8,1.64-.08,124.9,1.8,.16,1.4,timber);
   box('solid',516.8,1.64-.08,124.9,1.8,.16,1.4,white);
-  // Keep gates open opposite doors and leave the path to the chapel clear.
-  for(const [x,z] of [[390,109],[404,116],[418,128],[465,138],[487,137]]){
+  // Keep gates open opposite doors, keep fences behind the street curb, and leave alleys/chapel clear.
+  for(const [x,vHouse] of [[390,115],[404,123],[418,135],[465,145],[487,144]]){
+    const idealZ=vHouse-5.25;
     for(const side of [-1,1]){
       const center=x+side*2.63;
-      box('solid',center,height(center,z)+.45,z,2.46,1,.11,white);
+      const z=Math.max(idealZ,streetVAt(center)+1.92);
+      if(z>vHouse-3.55 || Math.abs(center-411.5)<1.6)continue;
+      box('solid',center,height(center,z)+.45,z,2.38,1,.11,white);
       for(let j=0;j<10;j++){
-        const a=x+side*(1.46+j*.26),y=height(a,z);
-        box('wood',a,y+.48,z,.12,1.04+.07*Math.sin(j*2),.095,timber);
-        if(j<9)for(const h of [.28,.78])box('wood',a+side*.13,y+h,z+.08,.29,.095,.072,timber);
+        const a=x+side*(1.46+j*.25);
+        const pz=Math.max(idealZ,streetVAt(a)+1.92);
+        const y=height(a,pz);
+        box('wood',a,y+.48,pz,.12,1.04+.07*Math.sin(j*2),.095,timber);
+        if(j<9)for(const h of [.28,.78])box('wood',a+side*.125,y+h,pz+.08,.28,.095,.072,timber);
       }
     }
   }
@@ -597,6 +648,97 @@ export function buildVillage(forest,photos){
   path([[558,150],[574,160],[594,171],[616,184],[634,193]],1.55,false);
   path([[634,193],[656,198]],1.55,true);
   path([[656,198],[676,199],[686,200]],1.55,false);
+
+  // Colonial wrought-iron street lamp posts along Rua das Canoas, the churchyard, and pier entrances.
+  function addLampPost(u,v,armSide=1,baseY=null){
+    const y0=baseY??height(u,v);
+    const iron=0x23282d,brass=0x7c623a;
+    box('paint',u,y0+.26,v,.28,.54,.28,iron);
+    box('solid',u,y0+1.45,v,.22,2.9,.22,white);
+    box('paint',u,y0+1.65,v,.13,2.55,.13,iron);
+    box('paint',u,y0+2.95,v,.20,.08,.20,brass);
+    // Horizontal colonial bracket arm reaching out over the cobblestone street
+    const lx=u+armSide*.42;
+    box('paint',u+armSide*.22,y0+3.02,v,.52,.08,.08,iron);
+    box('paint',lx,y0+3.18,v,.32,.07,.32,iron);
+    box('lamp',lx,y0+2.96,v,.22,.28,.22,0xffe69c);
+    box('paint',lx,y0+2.79,v,.20,.06,.20,iron);
+    lanternPosts.push([lx,y0+2.96,v]);
+  }
+  const lampSpecs=[
+    [386,105.0,0],[397,111.2,1],[411.5,116.5,-1],[424,125.0,1],[438,133.5,-1],
+    [453,136.0,-1],[470,132.0,1],[486,133.0,-1],[505,135.5,-1],[526,135.2,1],
+    [445.5,140.2,1],[452.5,140.2,-1],
+  ];
+  for(const [lu,lv,side] of lampSpecs)addLampPost(lu,lv,side);
+
+  // Festive colonial bunting garlands (bandeirinhas) overhead along Rua das Canoas, churchyard & piers.
+  const garlandRoutes=[
+    [[390,111.8,height(390,111.8)+3.4],[397,111.2,height(397,111.2)+3.1]],
+    [[397,111.2,height(397,111.2)+3.1],[404,118.2,height(404,118.2)+3.5]],
+    [[404,118.2,height(404,118.2)+3.5],[411.5,116.5,height(411.5,116.5)+3.1]],
+    [[411.5,116.5,height(411.5,116.5)+3.1],[418,129.8,height(418,129.8)+3.5]],
+    [[418,129.8,height(418,129.8)+3.5],[424,125.0,height(424,125.0)+3.1]],
+    [[424,125.0,height(424,125.0)+3.1],[432,138.8,height(432,138.8)+3.5]],
+    [[438,133.5,height(438,133.5)+3.1],[445.5,140.2,height(445.5,140.2)+3.1]],
+    [[445.5,140.2,height(445.5,140.2)+3.1],[452.5,140.2,height(452.5,140.2)+3.1]],
+    [[452.5,140.2,height(452.5,140.2)+3.1],[465,139.2,height(465,139.2)+3.5]],
+    [[465,139.2,height(465,139.2)+3.5],[470,132.0,height(470,132.0)+3.1]],
+    [[470,132.0,height(470,132.0)+3.1],[487,138.8,height(487,138.8)+3.5]],
+    [[402-2.6,83.6,3.5],[402+2.6,83.6,3.5]],
+  ];
+  for(const [a,b] of garlandRoutes){
+    const segs=12;
+    const span=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const sag=Math.min(.65,span*.075);
+    for(let i=0;i<segs;i++){
+      const t0=i/segs,t1=(i+1)/segs;
+      const p0=[a[0]+(b[0]-a[0])*t0,a[2]+(b[2]-a[2])*t0-Math.sin(Math.PI*t0)*sag,-(a[1]+(b[1]-a[1])*t0)];
+      const p1=[a[0]+(b[0]-a[0])*t1,a[2]+(b[2]-a[2])*t1-Math.sin(Math.PI*t1)*sag,-(a[1]+(b[1]-a[1])*t1)];
+      lines.push(...p0,...p1);
+      if(i>0 && i<segs)buntingSpans.push({
+        x:(p0[0]+p1[0])*.5,y:(p0[1]+p1[1])*.5,z:(p0[2]+p1[2])*.5,
+        yaw:Math.atan2(p1[2]-p0[2],p1[0]-p0[0]),index:buntingSpans.length
+      });
+    }
+  }
+
+  // Street benches along the sea-wall promenade, barrels/crates, and terracotta flowerpots at entrances.
+  for(const [bu,bv,byaw] of [[425,123.5,-.55],[457,134.8,.15],[497,134.0,-.12],[444.2,141.8,0]]){
+    const by=height(bu,bv);
+    box('wood',bu,by+.42,bv,1.45,.09,.48,0xa57449,0,0,byaw);
+    box('wood',bu,by+.72,bv-.18,1.45,.28,.08,0x8d5e37,0,0,byaw);
+    box('solid',bu,by+.36,bv,1.48,.74,.52,white,0,0,byaw);
+    for(const lx of [-.56,.56])box('wood',bu+lx*Math.cos(byaw),by+.21,bv+lx*Math.sin(byaw),.11,.42,.42,0x6e4729,0,0,byaw);
+  }
+  for(const [pu,pv] of [[402.7,118.2],[405.3,118.2],[446.6,139.2],[451.4,139.2],[416.7,130.0],[419.3,130.0]]){
+    const py=height(pu,pv);
+    box('paint',pu,py+.22,pv,.38,.44,.38,0xb85b3b);
+    box('paint',pu,py+.46,pv,.44,.08,.44,0xc86d49);
+    box('paint',pu,py+.60,pv,.46,.28,.46,0x3f7b3a);
+    box('paint',pu+.06,py+.78,pv,.14,.14,.14,0xe85d3c);
+  }
+  for(const [cu,cv] of [[401.2,118.8],[478.8,128.5],[535.2,131.5]]){
+    const cy=cv<133 && cu>450 ? 1.01 : height(cu,cv);
+    box('wood',cu,cy+.34,cv,.54,.68,.54,0x7d5333);
+    box('paint',cu,cy+.54,cv,.57,.07,.57,0x2b3036);
+    box('paint',cu,cy+.16,cv,.57,.07,.57,0x2b3036);
+  }
+
+  // Strategic warm PointLights for night illumination (kept compact in 1 Group to preserve draw-call budget).
+  const lightsGroup=new Group();
+  lightsGroup.name='Luzes noturnas';
+  for(const [lu,lv,lyOff,dist] of [
+    [401,114,3.4,34],[424,126,3.4,32],[449,141,4.2,36],[477,132,3.4,32],[516,134,3.4,32],[438,90,3.4,34]
+  ]){
+    const lgt=new PointLight(0xffbe6a,0,dist,1.7);
+    lgt.position.set(lu,height(lu,lv)+lyOff,-lv);
+    lgt.visible=false;
+    lightsGroup.add(lgt);
+    nightLights.push(lgt);
+  }
+  root.add(lightsGroup);
+  const batchMaterials={};
   for(const [key,b] of batches){
     const geo=new BufferGeometry();
     geo.setAttribute('position',new Float32BufferAttribute(b.positions,3));
@@ -605,6 +747,15 @@ export function buildVillage(forest,photos){
     geo.computeVertexNormals();
     const [map,normalMap,roughnessMap]=photos?.[key]??[null,null,null];
     const mat=new MeshStandardMaterial({vertexColors:true,map,normalMap,roughnessMap});
+    if(key==='lamp'){
+      mat.emissive.setHex(0xffc76a);
+      mat.emissiveIntensity=0;
+      mat.roughness=.28;
+    }else if(key==='window'){
+      mat.emissive.setHex(0xffab4a);
+      mat.emissiveIntensity=0;
+      mat.roughness=.22;
+    }
     if(key==='plaster')ageWalls(mat,photos?.rock?.[0]);
     if(key==='rock'){
       while(joints.length<b.uv.length)joints.push(.5,.5);
@@ -626,13 +777,33 @@ export function buildVillage(forest,photos){
     }
     if(key==='paint')mat.side=DoubleSide;
     mat.color.multiplyScalar(key==='plaster'?1.65:key==='wood'?2.1:1);
+    batchMaterials[key]=mat;
     const mesh=new Mesh(geo,mat);
-    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.castShadow=mesh.receiveShadow=key!=='lamp' && key!=='window';
     (key==='solid'?solid:root).add(mesh);
   }
   cube.dispose();
+  // Instanced festive triangular bunting flags (1 draw call for the whole village)
+  const flagGeo=new BufferGeometry();
+  flagGeo.setAttribute('position',new Float32BufferAttribute([-0.13,0,0, 0.13,0,0, 0,-0.25,0],3));
+  flagGeo.computeVertexNormals();
+  const flags=new InstancedMesh(flagGeo,new MeshLambertMaterial({side:DoubleSide}),Math.max(1,buntingSpans.length));
+  flags.name='Bandeirinhas';
+  const fObj=new Object3D();
+  const flagPalette=[0xf4b942,0xd95d39,0x3ba89c,0xf7eed7,0xe76f51,0x52b788];
+  const fTint=new Color();
+  for(let i=0;i<buntingSpans.length;i++){
+    const f=buntingSpans[i];
+    fObj.position.set(f.x,f.y,f.z);
+    fObj.rotation.set(0,-f.yaw,0);
+    fObj.updateMatrix();
+    flags.setMatrixAt(i,fObj.matrix);
+    flags.setColorAt(i,fTint.setHex(flagPalette[i%flagPalette.length]));
+  }
+  if(buntingSpans.length)flags.instanceMatrix.needsUpdate=true;
+  if(flags.instanceColor && buntingSpans.length)flags.instanceColor.needsUpdate=true;
   const caps=clayTiles(roofs),nets=ropes(lines);
-  root.add(caps,nets);
+  root.add(caps,nets,flags);
   let sign;
   if(typeof document!=='undefined'){
     const canvas=document.createElement('canvas');
@@ -654,7 +825,7 @@ export function buildVillage(forest,photos){
   const locals=residents(street,rooms.find(r=>r.u===404),height,forest.cottonUrl,forest.residentSource);
   root.add(locals.mesh);
   function release(group){
-    for(const mesh of group.children){mesh.dispose?.();mesh.geometry.dispose();mesh.material.dispose();}
+    for(const mesh of group.children){mesh.dispose?.();mesh.geometry?.dispose();mesh.material?.dispose();}
   }
   release(solid);
   return {root,collider,rooms,counter,interaction(camera){
@@ -672,5 +843,15 @@ export function buildVillage(forest,photos){
     locals.update(root.visible?range:Infinity,time,hour,eye);
     caps.visible=range<145;
     nets.visible=range<120;
+    flags.visible=range<140;
+    const sunElev=Math.sin((hour-6)*Math.PI/12);
+    const night=1-Math.max(0,Math.min(1,(sunElev+0.08)/0.38));
+    if(batchMaterials.lamp)batchMaterials.lamp.emissiveIntensity=night*2.6;
+    if(batchMaterials.window)batchMaterials.window.emissiveIntensity=night*0.92;
+    const showLights=root.visible && night>0.02 && range<250;
+    for(const lgt of nightLights){
+      lgt.visible=showLights;
+      if(showLights)lgt.intensity=night*32;
+    }
   },dispose(){root.removeFromParent();locals.dispose();sign?.material.map.dispose();release(root);}};
 }
