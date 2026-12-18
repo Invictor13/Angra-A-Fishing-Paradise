@@ -1,0 +1,13 @@
+{
+  "id": "heliconia",
+  "nome": "Helicônia / Arbusto",
+  "categoria": "arbustos",
+  "arquivo": null,
+  "alturaMetros": 1.6,
+  "alturaAlvoNoJogo": 1.6,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 70,
+  "substitui": "scrub procedural (model 'scrub' em src/world/ilha-velha-mata.js)"
+}

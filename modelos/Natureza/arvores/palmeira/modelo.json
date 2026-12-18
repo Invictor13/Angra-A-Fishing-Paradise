@@ -1,0 +1,13 @@
+{
+  "id": "palmeira",
+  "nome": "Palmeira",
+  "categoria": "arvores",
+  "arquivo": null,
+  "alturaMetros": 10.6,
+  "alturaAlvoNoJogo": 10.6,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 360,
+  "substitui": "palm procedural (model 'palm' em src/world/ilha-velha-mata.js)"
+}

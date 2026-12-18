@@ -1,0 +1,13 @@
+{
+  "id": "pedra-granito",
+  "nome": "Pedra de Granito",
+  "categoria": "pedras",
+  "arquivo": null,
+  "alturaMetros": 1.6,
+  "alturaAlvoNoJogo": 1.6,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": false,
+  "distanciaMaxima": 120,
+  "substitui": "granite(maps, false) em src/world/ilha-velha-rio.js"
+}

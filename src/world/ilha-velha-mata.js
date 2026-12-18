@@ -5,6 +5,7 @@ import {noise,randomAt,bedHeight} from './seabed-field.js';
 import {granite} from './ilha-velha-rio.js';
 import {riverRows} from './ilha-velha-aguas.js';
 import {villageReserve,villageGardens,streetVAtCoord,onVillageFootprint} from './ilha-velha-vila.js';
+import {carregarEspecie,obterEspecieCarregada,obterGeometriaPorLod} from './natureza/carregador.js';
 
 const river=[[315,425],[323,385],[307,346],[331,309],[302,273],[274,259],[246,220],
   [198,205],[154,206],[114,189],[92,185]];
@@ -243,6 +244,10 @@ export class IslandForest{
 
   seed(tile){
     const {cos,sin}=Math;
+    if(!this.natureRequested){
+      this.natureRequested=true;
+      carregarEspecie('banana').then(d=>{if(d)this.last=null;});
+    }
     if(this.url && !this.atlas){
       this.atlas=new TextureLoader().load(this.url,texture=>{
         if(texture!==this.atlas)return;
@@ -366,7 +371,7 @@ export class IslandForest{
   }
 
   update(tiles,eye,visible){
-    for(const {mesh} of this.groups.values())mesh.visible=visible;
+    for(const g of this.groups.values())for(const m of (g.meshes??[g.mesh]))if(m)m.visible=visible;
     if(!visible || (this.last && this.last.distanceToSquared(eye)<64))return;
     this.last=eye.clone();
     for(const group of this.groups.values())group.list.length=0;
@@ -374,7 +379,10 @@ export class IslandForest{
       if(Math.abs(tile.x+32-eye.x)<100 && Math.abs(tile.z+32-eye.z)<100){
         for(const stone of tile.stones){
           if((stone.x-eye.x)**2+(stone.z-eye.z)**2>(22+stone.scale*78)**2)continue;
-          if(!this.groups.has('shoreStones'))this.groups.set('shoreStones',{...granite(this.maps,true),list:[]});
+          if(!this.groups.has('shoreStones')){
+            const st=granite(this.maps,true);
+            this.groups.set('shoreStones',{parts:[{geometria:st.geo,material:st.material}],geo:st.geo,material:st.material,scaleNorm:1,usarTint:true,glb:false,meshes:[],mesh:null,list:[]});
+          }
           this.groups.get('shoreStones').list.push(stone);
         }
       }
@@ -386,39 +394,59 @@ export class IslandForest{
         if(kind==='tree' && d>340**2 && plant.scale<.85)continue;
         const lod=(kind==='grass' || kind==='restinga')?(d<24**2?0:1):(d<(kind==='palm'?38:21)**2?0:kind==='tree' && d>68**2?2:1);
         const key=kind+lod;
-        if(!this.groups.has(key))this.groups.set(key,{geo:model(kind,lod),list:[]});
+        const existing=this.groups.get(key);
+        if(!existing || (lod===0 && !existing.glb && obterEspecieCarregada(kind))){
+          if(existing && !existing.glb){
+            for(const m of (existing.meshes??[existing.mesh])){m?.removeFromParent();m?.dispose();}
+            existing.geo?.dispose();
+          }
+          const spec=obterGeometriaPorLod(kind,lod,model);
+          this.groups.set(key,{parts:spec.parts,geo:spec.parts[0].geometria,scaleNorm:spec.scaleNorm,usarTint:spec.usarTint,glb:!spec.procedural,meshes:[],mesh:null,list:[]});
+        }
         this.groups.get(key).list.push(plant);
       }
     }
     const obj=new Object3D();
     for(const [key,group] of this.groups){
-      const {list,geo}=group;
-      let mesh=group.mesh;
-      if(!mesh || list.length>mesh.instanceMatrix.count){
-        mesh?.removeFromParent();
-        mesh?.dispose();
-        mesh=group.mesh=new InstancedMesh(geo,group.material??(geo.attributes.uv?this.leaves:this.material),2**Math.ceil(Math.log2(Math.max(16,list.length))));
-        mesh.castShadow=mesh.receiveShadow=key.endsWith('0');
-        if(mesh.castShadow)mesh.customDepthMaterial=this.depth;
-        mesh.name='Ilha Velha · '+key;
-        this.scene.add(mesh);
+      const {list,parts}=group;
+      const cap=2**Math.ceil(Math.log2(Math.max(16,list.length)));
+      if(!group.meshes.length || list.length>group.meshes[0].instanceMatrix.count){
+        for(const m of group.meshes){m.removeFromParent();m.dispose();}
+        group.meshes=[];
+        for(let pIdx=0;pIdx<parts.length;pIdx++){
+          const part=parts[pIdx];
+          const mat=part.material??group.material??(part.geometria.attributes.uv?this.leaves:this.material);
+          const m=new InstancedMesh(part.geometria,mat,cap);
+          m.castShadow=m.receiveShadow=key.endsWith('0');
+          if(m.castShadow)m.customDepthMaterial=part.depthMaterial??this.depth;
+          m.name=parts.length>1?`Ilha Velha · ${key}[${pIdx}]`:'Ilha Velha · '+key;
+          this.scene.add(m);
+          group.meshes.push(m);
+        }
+        group.mesh=group.meshes[0]??null;
       }
-      mesh.count=list.length;
+      const normScale=group.scaleNorm??1;
+      for(const m of group.meshes)m.count=list.length;
       for(let i=0;i<list.length;i++){
         const p=list[i];
         obj.position.set(p.x,p.y,p.z);
         obj.rotation.y=p.angle;
         // Alternate tall, narrow crowns with lower spreading trees.
         const aspect=p.kind==='tree'?1+.23*Math.sin(p.angle*3):1;
-        obj.scale.set(p.scale/aspect,p.scale*aspect,p.scale/aspect);
-        if(group.material)obj.scale.set(p.scale,p.scale*(.39+.16*Math.cos(p.angle)),p.scale*.74);
+        const s=p.scale*normScale;
+        obj.scale.set(s/aspect,s*aspect,s/aspect);
+        if(group.material)obj.scale.set(s,s*(.39+.16*Math.cos(p.angle)),s*.74);
         obj.updateMatrix();
-        mesh.setMatrixAt(i,obj.matrix);
-        mesh.setColorAt(i,p.tint);
+        for(const m of group.meshes){
+          m.setMatrixAt(i,obj.matrix);
+          if(group.usarTint!==false)m.setColorAt(i,p.tint);
+        }
       }
-      mesh.instanceMatrix.needsUpdate=true;
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-      mesh.computeBoundingSphere();
+      for(const m of group.meshes){
+        m.instanceMatrix.needsUpdate=true;
+        if(m.instanceColor)m.instanceColor.needsUpdate=true;
+        m.computeBoundingSphere();
+      }
     }
   }
 
@@ -433,11 +461,13 @@ export class IslandForest{
       }
     }
     for(const tile of tiles)tile.plants=tile.stones=null;
-    for(const {mesh,geo,material} of this.groups.values()){
-      material?.dispose();
-      mesh.removeFromParent();
-      mesh.dispose();
-      geo.dispose();
+    for(const group of this.groups.values()){
+      if(!group.glb)group.material?.dispose();
+      for(const m of (group.meshes??[group.mesh])){
+        m?.removeFromParent();
+        m?.dispose();
+      }
+      if(!group.glb)group.geo?.dispose();
     }
     this.groups.clear();
     this.last=null;

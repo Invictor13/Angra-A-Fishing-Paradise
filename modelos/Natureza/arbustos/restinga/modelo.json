@@ -1,0 +1,13 @@
+{
+  "id": "restinga",
+  "nome": "Restinga Costeira",
+  "categoria": "arbustos",
+  "arquivo": null,
+  "alturaMetros": 0.6,
+  "alturaAlvoNoJogo": 0.6,
+  "origem": "base",
+  "triangulos": 0,
+  "sombra": true,
+  "distanciaMaxima": 58,
+  "substitui": "restinga procedural (model 'restinga' em src/world/ilha-velha-mata.js e buildRestingaShrubs em src/world/bonfim-pbr.js)"
+}

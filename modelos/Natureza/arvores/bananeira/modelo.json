@@ -1,0 +1,13 @@
+{
+  "id": "bananeira",
+  "nome": "Bananeira",
+  "categoria": "arvores",
+  "arquivo": "bananeira.glb",
+  "alturaMetros": 3.76,
+  "alturaAlvoNoJogo": 2.3,
+  "origem": "base",
+  "triangulos": 7184,
+  "sombra": true,
+  "distanciaMaxima": 92,
+  "substitui": "banana procedural (model 'banana' em src/world/ilha-velha-mata.js)"
+}

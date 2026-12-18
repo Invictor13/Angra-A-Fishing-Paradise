@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module';
-import {readFileSync,writeFileSync} from 'node:fs';
-import {relative,sep} from 'node:path';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
+import {dirname,relative,resolve,sep} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 
@@ -15,11 +15,16 @@ const options={bundle:true,minify:true,format:'iife',target:'es2020',
   tsconfig:'jsconfig.json',legalComments:'eof',write:false};
 const packs=new Map();
 const resources={name:'angra-resources',setup(builder){
+  builder.onResolve({filter:/modelos\/Natureza\/.*\.glb$/},({path:spec,importer})=>{
+    const resolved=resolve(dirname(importer),spec);
+    if(!existsSync(resolved))return {path:spec,namespace:'natureza-missing'};
+  });
+  builder.onLoad({filter:/.*/,namespace:'natureza-missing'},()=>({contents:'export default null;',loader:'js'}));
   builder.onLoad({filter:/\.(glb|bin|jpg|webp)$/},({path})=>{
     const id=relative(process.cwd(),path).split(sep).join('/');
     const image=/\.(jpg|webp)$/.test(id);
     const pack=image?'textures':id.endsWith('igreja-bonfim-modulo.glb')?'island':
-      id.includes('/Peixes/')?'fauna':'environment';
+      id.includes('/Peixes/')?'fauna':id.includes('/Natureza/')?'natureza':'environment';
     if(!packs.has(pack))packs.set(pack,new Map());
     const raw=readFileSync(path);
     const data=image?'data:image/'+(id.endsWith('.webp')?'webp':'jpeg')+';base64,'+raw.toString('base64'):
