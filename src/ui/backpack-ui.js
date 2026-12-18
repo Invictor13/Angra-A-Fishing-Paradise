@@ -254,10 +254,13 @@ export class BackpackGearUI {
       }
     }
 
-    // Slot picker + quick tackle (only shown inside Mãos or always synced)
+    // Slot picker + quick tackle (side-by-side when Mãos is selected)
     const picker = document.getElementById('slot-picker');
     const tackleBox = document.getElementById('tackle');
-    if (tackleBox) tackleBox.hidden = this.selectedSlot !== 'hands';
+    const bottomRow = document.getElementById('gear-bottom-row');
+    const isHands = this.selectedSlot === 'hands';
+    if (tackleBox) tackleBox.hidden = !isHands;
+    if (bottomRow) bottomRow.classList.toggle('has-tackle', isHands);
     if (picker) {
       const slotMeta = EQUIPMENT_SLOTS.find(s => s.id === this.selectedSlot);
       const currentId = eq[this.selectedSlot] ?? null;
