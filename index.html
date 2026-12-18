@@ -51,7 +51,7 @@
           <div class="menu-actions">
             <button id="play" disabled>Carregando…</button>
             <button id="tour-open" class="secondary-button" disabled>Tour Automático</button>
-            <a id="light-mode" class="secondary-button" href="?modo=leve" title="Resolução e texturas menores para computadores fracos">Modo leve</a>
+            <button type="button" id="video-settings-btn" class="secondary-button" title="Escolher qualidade gráfica (Máxima, Mediana ou Leve)">Configurações de Vídeo <span id="video-current-label" class="menu-pill">Máxima</span></button>
           </div>
           <p id="load-error" role="alert" hidden></p>
         </div>
@@ -113,27 +113,51 @@
       </section>
       <dialog id="fishing-journal" class="fishing-journal game-modal" aria-labelledby="journal-title">
         <header class="log-title">
-          <div><small>ANGRA · BONFIM</small><h2 id="journal-title">Caderno de bordo</h2></div>
+          <div><small>GUIA DE CAMPO · ANGRA</small><h2 id="journal-title">Enciclopédia</h2></div>
           <form method="dialog"><button id="journal-close" class="modal-close" aria-label="Fechar">×</button></form>
         </header>
         <div class="log-level"><strong id="rank"></strong><progress id="log-progress" max="30"></progress><small id="xp"></small></div>
-        <nav id="log-nav" aria-label="Caderno">
-          <button data-page="species">Espécies</button><button data-page="upgrades">Mergulho</button><button data-page="album">Álbum</button>
+        <nav id="log-nav" aria-label="Enciclopédia">
+          <button data-page="species">Animais</button><button data-page="places">Lugares</button><button data-page="album">Álbum</button>
         </nav>
         <section id="species" data-sheet>
-          <div class="log-row"><label for="specimen" id="catalog"></label><select id="specimen"></select></div>
-          <canvas id="model-view" tabindex="0" aria-label="Modelo 3D. Arraste ou use as setas para girar."></canvas>
-          <small>Arraste ou use as setas para girar</small><div id="specimen-info"></div>
+          <div class="dex-layout">
+            <div class="dex-list-wrap">
+              <div class="log-row"><strong id="catalog"></strong></div>
+              <div id="species-dex" class="dex-grid" role="listbox" aria-label="Espécies"></div>
+              <select id="specimen" class="sr-only" aria-hidden="true"></select>
+            </div>
+            <div class="dex-detail">
+              <canvas id="model-view" tabindex="0" aria-label="Modelo 3D. Arraste ou use as setas para girar."></canvas>
+              <small>Arraste ou use as setas para girar</small>
+              <div id="specimen-info"></div>
+            </div>
+          </div>
         </section>
-        <section id="upgrades" data-sheet hidden>
-          <h3 id="points"></h3><div id="mods"></div>
-          <small>30 XP por nível · Captura +10 XP, espécie inédita +10 ou mais, local novo +5 e cada uma das primeiras dez fotos +3.</small>
-          <h3>Locais descobertos</h3><div id="journal-habitats" class="habitat-tags"></div>
+        <section id="places" data-sheet hidden>
+          <div class="log-row"><h3>Lugares de Angra</h3><small id="places-count"></small></div>
+          <div id="journal-habitats" class="places-grid"></div>
         </section>
         <section id="album" data-sheet hidden>
-          <div class="log-row"><h3>Fotos do passeio</h3><small id="photo-count"></small></div>
-          <small>Selecione a câmera (3) e pressione P para fotografar sem a interface.</small>
-          <div id="gallery"></div>
+          <div class="log-row"><h3>Álbum Fotográfico</h3><small id="photo-count"></small></div>
+          <div id="gallery" class="album-spread"></div>
+          <div class="album-nav">
+            <button type="button" id="album-prev">◀ Página anterior</button>
+            <small id="album-page-label"></small>
+            <button type="button" id="album-next">Próxima página ▶</button>
+          </div>
+          <div id="photo-lightbox" class="photo-lightbox" hidden role="dialog" aria-label="Foto ampliada">
+            <img id="lightbox-img" alt="">
+            <div class="lightbox-footer">
+              <div id="lightbox-caption" class="lightbox-caption"></div>
+              <div class="lightbox-actions">
+                <a id="lightbox-download" class="lightbox-btn">Baixar JPG</a>
+                <button type="button" id="lightbox-copy" class="lightbox-btn">Copiar</button>
+                <button type="button" id="lightbox-delete" class="lightbox-btn is-danger">Excluir</button>
+                <button type="button" id="lightbox-close" class="lightbox-btn">Fechar</button>
+              </div>
+            </div>
+          </div>
         </section>
         <footer><small id="save-state" role="status"></small><small>J · Voltar</small></footer>
       </dialog>
@@ -143,17 +167,35 @@
           <div><small>ANGRA · BONFIM</small><h2 id="backpack-title">Mochila</h2></div>
           <form method="dialog"><button id="backpack-close" class="modal-close" aria-label="Fechar">×</button></form>
         </header>
-        <section class="backpack-section">
+        <nav id="bag-nav" class="bag-nav" aria-label="Abas da mochila">
+          <button type="button" data-bag-tab="inventory" aria-pressed="true">Inventário</button>
+          <button type="button" data-bag-tab="gear" aria-pressed="false">Equipamento</button>
+          <button type="button" data-bag-tab="skills" aria-pressed="false">Skills</button>
+        </nav>
+        <section id="bag-inventory" class="backpack-section">
           <div class="log-row"><h3 id="stock-title">Viveiro</h3><small id="stock-hint">Soltar preserva recordes e XP</small></div>
-          <div id="stock" class="stock-grid"></div>
+          <div id="stock" class="rpg-slots"></div>
         </section>
-        <fieldset id="tackle">
-          <legend>Equipamento</legend>
-          <label>Isca<select id="bait"></select></label>
-          <label>Linha<select id="line"></select></label>
-          <label>Molinete<select id="reel"></select></label>
-          <small id="tackle-hint"></small>
-        </fieldset>
+        <section id="bag-gear" class="backpack-section" hidden>
+          <div id="bag-loadouts" class="loadouts-bar" aria-label="Loadouts salvos"></div>
+          <div class="paper-doll-layout">
+            <div id="doll-slots-left" class="doll-slots-col"></div>
+            <div id="doll-figure" class="doll-figure"></div>
+            <div id="doll-slots-right" class="doll-slots-col"></div>
+            <aside id="bag-attrs" class="bag-attrs-panel" aria-live="polite"></aside>
+          </div>
+          <div id="slot-picker" class="slot-picker"></div>
+          <fieldset id="tackle" class="rpg-gear-group tackle-quick">
+            <legend>Seleção rápida · Mãos</legend>
+            <div class="rpg-gear-grid">
+              <label class="gear-slot"><span>Isca</span><select id="bait"></select></label>
+              <label class="gear-slot"><span>Linha</span><select id="line"></select></label>
+              <label class="gear-slot"><span>Molinete</span><select id="reel"></select></label>
+            </div>
+            <small id="tackle-hint"></small>
+          </fieldset>
+        </section>
+        <section id="bag-skills" class="backpack-section" hidden></section>
         <footer><small id="backpack-save" role="status"></small><small>B · Voltar</small></footer>
       </dialog>
 
@@ -226,27 +268,35 @@
         <section id="world-map" hidden>
           <div class="world-chart">
             <canvas width="540" height="300" aria-label="Travessia entre a Bonfim e a Ilha Velha"></canvas>
-            <button id="world-bonfim">Igrejinha da Bonfim</button>
-            <button id="world-velha">Ilha Velha</button>
+            <button id="world-bonfim" aria-label="Igrejinha da Bonfim"><span>Igrejinha da Bonfim</span></button>
+            <button id="world-velha" aria-label="Ilha Velha"><span>Ilha Velha</span></button>
           </div>
-          <p id="crossing-info"></p>
-          <button id="crossing-go"></button>
+          <div class="world-actions"><button id="crossing-go"></button></div>
         </section>
         <section id="chart">
           <div id="chart-map">
-            <canvas width="360" height="200" aria-label="Profundidades da Bonfim"></canvas>
-            <svg id="chart-course" viewBox="-180 -65 360 200" aria-hidden="true"><line stroke="#ffe39f" stroke-dasharray="3 2"/></svg>
+            <canvas width="360" height="200" aria-label="Carta náutica da Bonfim"></canvas>
+            <svg id="chart-course" viewBox="-180 -65 360 200" aria-hidden="true"><line stroke="#ffe082" stroke-dasharray="4 3" stroke-width="1.8"/></svg>
             <i id="chart-player" title="Sua posição">▲</i>
-            <small>N ↑</small><span class="chart-scale">50 m</span>
+            <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+            <span class="chart-scale">50 m</span>
           </div>
-          <small class="chart-key">▲ Você · Verde indica descoberta · Azul escuro indica maior profundidade</small>
-          <div class="chart-row">
-            <select id="chart-destination" aria-label="Destino de mergulho"></select>
-            <button id="chart-action"></button>
-          </div>
-          <small id="chart-detail" role="status"></small>
         </section>
-        <footer><small>O ponto marcado guia a bússola (2)</small><small>M · Voltar</small></footer>
+        <footer><small></small><small>M · Voltar</small></footer>
+      </dialog>
+
+      <dialog id="video-modal" class="game-modal video-modal" aria-labelledby="video-title">
+        <header class="log-title">
+          <div><small>QUALIDADE GRÁFICA · ANGRA</small><h2 id="video-title">Configurações de Vídeo</h2></div>
+          <form method="dialog"><button id="video-close" class="modal-close" aria-label="Fechar">×</button></form>
+        </header>
+        <p class="video-intro">Escolha o equilíbrio entre fidelidade visual e desempenho para o seu dispositivo.</p>
+        <div id="video-presets" class="video-presets" role="radiogroup" aria-label="Qualidade de vídeo"></div>
+        <small id="video-note" role="status"></small>
+        <footer>
+          <button type="button" id="video-apply">Aplicar</button>
+          <small>Esc · Voltar</small>
+        </footer>
       </dialog>
       <div id="crossing" hidden><small></small><strong></strong><progress max="1" value="0"></progress></div>
       <p id="flight-controls" class="flight-controls" hidden>
@@ -301,14 +351,8 @@
 
         <div class="hud-tray">
           <div id="compass-hud" class="compass-hud" hidden>
-            <div class="compass-dial" aria-hidden="true">
-              <span id="compass-north">N</span>
-              <span id="compass-needle"></span>
-            </div>
-            <div class="compass-readout">
-              <strong id="compass-title">Bússola</strong>
-              <small id="compass-dist">Marque um destino no Mapa (M)</small>
-            </div>
+            <strong id="compass-dist"></strong>
+            <small id="compass-title"></small>
           </div>
           <div id="air" role="meter" aria-label="Oxigênio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
             O₂ <i></i><b>100%</b>

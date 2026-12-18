@@ -2,6 +2,7 @@ import { DiveChart } from '../ui/dive-chart.js';
 import { Album } from '../ui/album.js';
 import { placeThumbnail } from '../ui/place-thumbs.js';
 import { Specimen } from '../ui/specimen.js';
+import { BackpackGearUI, rarityClass } from '../ui/backpack-ui.js';
 import { progress, upgrades, improve, addCatch, sellFish, migrateRecords, computeAttributes } from './progression.js';
 const el=id=>document.getElementById(id);
 function node(tag,text){
@@ -37,6 +38,7 @@ export class FishingJournal {
     this.page='species';
     this.bagTab='inventory';
     this.viewer=new Specimen(el('model-view'),models,getReefMaps);
+    this.gearUi=new BackpackGearUI(this);
     this.album=new Album(el('gallery'),message=>{
       const toast=el('photo-note');
       toast.textContent=message;
@@ -76,6 +78,7 @@ export class FishingJournal {
     };
     for(const [id,choices] of Object.entries({bait:baits,line:lines,reel:reels})){
       const select=document.getElementById(id);
+      if(!select)continue;
       choices.forEach((choice,i)=>select.add(new Option(choice.name,i)));
       select.selectedIndex=choices[setup[id]]?Number(setup[id]):0;
       select.onchange=()=>{
@@ -83,9 +86,18 @@ export class FishingJournal {
         setup[id]=select.selectedIndex;
         this.records.setup=setup;
         refresh();
+        this.gearUi?.renderAttrsOnly?.();
         this.save();
       };
     }
+    this.syncTackleSelects=()=>{
+      const cur=this.records.setup??{};
+      for(const [id,choices] of Object.entries({bait:baits,line:lines,reel:reels})){
+        const select=document.getElementById(id);
+        if(select && 'selectedIndex' in select)select.selectedIndex=choices[cur[id]]?Number(cur[id]):0;
+      }
+      refresh();
+    };
     refresh();
   }
 
@@ -234,23 +246,26 @@ export class FishingJournal {
     }
     const invPane=el('bag-inventory');
     const gearPane=el('bag-gear');
+    const skillsPane=el('bag-skills');
     if(invPane)invPane.hidden=this.bagTab!=='inventory';
     if(gearPane)gearPane.hidden=this.bagTab!=='gear';
+    if(skillsPane)skillsPane.hidden=this.bagTab!=='skills';
     const kept=this.keptCount();
     el('stock-title').textContent='Viveiro · '+kept+(kept===1?' peixe guardado':' peixes guardados');
     el('stock-hint').textContent=stats.catches+' capturas no total · Soltar preserva recordes e XP';
     el('backpack-title').textContent=this.trading?'Venda do Pescador':'Mochila';
     this.backpackPanel.querySelector('header small').textContent=this.trading?'ANGRA · ILHA VELHA':'ANGRA';
     if(this.trading)el('stock-hint').textContent=stats.canSell
-      ?'5 peixes por 1 ponto de melhoria · '+stats.sold%5+'/5 · '+stats.available+' pontos disponíveis na mochila (B)'
-      :'Você já tem pontos suficientes para todas as melhorias.';
+      ?'5 peixes por 1 ponto de habilidade · '+stats.sold%5+'/5 · '+stats.available+' pontos disponíveis na mochila (B)'
+      :'Todos os pontos de habilidade já foram alcançados.';
     const stock=el('stock');
     stock.replaceChildren();
     for(const f of species){
       const r=this.records[f.id];
       if(!r?.kept)continue;
+      const rarityLabel=f.rarity??'Comum';
       const card=document.createElement('article');
-      card.className='rpg-slot';
+      card.className='rpg-slot '+rarityClass(rarityLabel);
       const count=node('span','×'+r.kept);
       count.className='slot-badge';
       card.append(count);
@@ -263,12 +278,12 @@ export class FishingJournal {
         card.append(img);
       }
       const title=node('strong',f.name);
-      const meta=node('small',
-        [f.rarity, r.best?weight.format(r.best)+' kg':null].filter(Boolean).join(' · ')
-      );
+      const meta=node('small',rarityLabel);
+      const rec=node('small',r.best?'Recorde · '+weight.format(r.best)+' kg':'Sem peso registrado');
+      rec.className='slot-record';
       const release=node('button','Soltar um');
       release.onclick=()=>{r.kept--;this.save();this.renderBackpack();};
-      card.append(title,meta,release);
+      card.append(title,meta,rec,release);
       if(this.trading){
         release.textContent='Vender um';
         release.disabled=!stats.canSell;
@@ -283,26 +298,8 @@ export class FishingJournal {
       empty.className='stock-empty';
       stock.append(empty);
     }
-    const pts=el('points');
-    if(pts)pts.textContent='Pontos disponíveis · '+stats.available;
-    const mods=el('mods');
-    if(mods){
-      mods.replaceChildren();
-      for(const u of upgrades){
-        const tier=this.records.mods?.[u.id]??0;
-        const row=document.createElement('div');
-        row.className='gear-slot';
-        const btn=node('button',tier===2?'Máximo':'Melhorar · 1 pt');
-        btn.disabled=tier===2||stats.available<1;
-        btn.onclick=()=>{
-          if(improve(this.records,u.id)){this.applyMods();this.save();this.renderBackpack();}
-        };
-        const label=node('strong',u.name);
-        const detail=node('small',u.values[tier]+(tier<2?' → '+u.values[tier+1]:'')+' '+u.unit);
-        row.append(label,detail,btn);
-        mods.append(row);
-      }
-    }
+    if(this.bagTab==='gear')this.gearUi?.render();
+    if(this.bagTab==='skills')this.skillsUi?.render();
   }
 
   show(camera){
