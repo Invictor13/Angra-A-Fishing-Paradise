@@ -6,6 +6,7 @@ import {randomAt,bedHeight} from './seabed-field.js';
 import {DoubleSide,CanvasTexture,PlaneGeometry,MeshBasicMaterial,SRGBColorSpace,NoColorSpace,RepeatWrapping,TextureLoader,Vector2} from 'three';
 import {clayTiles,fishingNet,ropes,canoe,ageWalls} from './ilha-velha-oficios.js';
 import {islandAerialFogGLSL} from './ilha-velha-rochas.js';
+import {buildColonialLanterns,addVillageLife} from './ilha-velha-detalhes.js';
 import trailUrl from '../../modelos/Ambientes/ilha-velha/trilha-barro.webp';
 import trailNormalUrl from '../../modelos/Ambientes/ilha-velha/trilha-barro-normal.webp';
 
@@ -88,7 +89,7 @@ export function buildVillage(forest,photos){
   const {origin,forward:F,sea,survey}=forest;
   const root=new Group(),solid=new Group(),batches=new Map();
   const roofs=[],lines=[],buntingSpans=[],nightLights=[];
-  const lanternPosts=[];
+  const lanternPosts=[],pierLanterns=[],porchLanterns=[];
   root.name='Ilha Velha · Vila caiçara';
   root.position.set(origin.x-46*F.x+429*F.z,sea,origin.z-46*F.z-429*F.x);
   root.rotation.y=Math.atan2(-F.x,-F.z);
@@ -284,24 +285,66 @@ export function buildVillage(forest,photos){
       box('wood',u+side*w*.49,base+h/2,front-.045,.18,h,.14,chapel?0xffd89b:timber);
     }
     box('tile',u,base+h+rise+.23,v,.24,.24,d+1.2,white);
-    const trim=chapel?0xc49b63:hut?0x68432d:0x386974;
+    const shutterColors=[0x2c6e7f,0x3f7a58,0xb8593c,0x365b84,0xc48b3b];
+    const trim=chapel?0xc49b63:hut?0x68432d:shutterColors[Math.abs(Math.round(u))%shutterColors.length];
     function opening(x,y,width,t){
-      box('plaster',x,y,front-.058,width+.26,t+.26,.13,chapel?0xc8a469:white);
+      // Raised white colonial surround frame
+      box('plaster',x,y,front-.058,width+.28,t+.28,.13,chapel?0xc8a469:white);
       box('wood',x,y,front-.14,width,t,.085,trim);
       if(x!==u){
-        box('window',x,y,front-.2,width*.77,t*.79,.05,0x29383a);
-        box('wood',x,y,front-.25,.062,t,.06,white);
-        box('wood',x,y,front-.25,width,.065,.06,white);
-      }else box('wood',x,y,front-.2,.05,t,.05,0x392319);
+        // Detailed shuttered colonial window with stone sill, muntin cross & hinged open shutters
+        box('rock',x,y-t*.5-.10,front-.19,width+.36,.11,.26,0xe2d8c5);
+        box('window',x,y,front-.20,width*.78,t*.80,.05,0x29383a);
+        box('wood',x,y,front-.25,.058,t*.92,.055,white);
+        box('wood',x,y,front-.25,width*.92,.058,.055,white);
+        box('wood',x,y+t*.22,front-.245,width*.90,.038,.045,white);
+        box('wood',x,y-t*.22,front-.245,width*.90,.038,.045,white);
+        // Open colonial louvered wood shutters flanking each window
+        for(const s of [-1,1]){
+          const sx=x+s*(width*.5+0.26);
+          box('wood',sx,y,front-.16,0.34,t*.96,0.055,trim,0,0,s*0.18);
+          for(let l=-2;l<=2;l++)box('paint',sx,y+l*(t*.15),front-.195,0.28,0.04,0.02,0x243436,0,0,s*0.18);
+          box('paint',x+s*(width*.5+0.08),y+t*.28,front-.18,0.06,0.08,0.04,0x272a2e);
+          box('paint',x+s*(width*.5+0.08),y-t*.28,front-.18,0.06,0.08,0.04,0x272a2e);
+        }
+      }else{
+        // Paneled colonial door with stone threshold, raised wood panels, transom & brass handle
+        box('rock',x,y-t*.5+.04,front-.22,width+.34,.10,.34,0xd9cfbc);
+        box('wood',x,y,front-.18,width*.92,t*.96,.065,trim);
+        for(const py of [-0.30,0.26]){
+          box('wood',x,y+t*py,front-.215,width*.68,t*.30,.045,0x4d3221);
+        }
+        box('paint',x+width*.30,y-.06,front-.235,0.07,0.16,0.04,0xd9b35a); // brass handle plate
+        box('paint',x+width*.30,y-.06,front-.265,0.045,0.045,0.05,0xeed07e); // brass knob
+        box('window',x,y+t*.5-.16,front-.215,width*.76,0.22,0.04,0x2c3c3e); // glass transom light
+      }
     }
     const door=chapel?3.4:2.23;
     if(hut)opening(u,base+door/2,1.2,door);
+    else {
+      // Walk-in colonial houses & chapel: stone threshold, overhead transom & ajar wooden door leaf!
+      const openW=chapel?2.1:1.62;
+      box('rock',u,base+.04,front-.16,openW+.38,.09,.48,0xd9cfbc);
+      box('wood',u,base+door-.02,front-.18,openW+.24,.10,.26,trim);
+      if(!chapel){
+        // Hinged paneled door swung open inward on the left jamb (leaves doorway fully walkable!)
+        const leafW=.78;
+        box('wood',u-openW*.5+.10,base+door*.5-.02,front+.42,leafW,door-.08,.07,trim,0,0,1.22);
+        box('paint',u-openW*.5+.26,base+.96,front+.76,0.06,0.14,0.06,0xd9b35a);
+      }
+    }
     for(const side of [-1,1])opening(u+side*w*.32,base+(chapel?4.35:1.65),1,1.45);
     for(const side of [-1,1])for(const off of [-.24,.24]){
       const x=u+side*w/2,y=base+(chapel?3.6:1.65),z=v+off*d;
       box('plaster',x,y,z,.19,1.56,1.28,white);
+      box('rock',x+side*.14,y-.82,z,.24,.10,1.44,0xe2d8c5); // side window sill
       box('window',x+side*.11,y,z,.08,1.34,1.08,0x334547);
-      box('wood',x+side*.17,y,z,.08,1.34,.07,white);
+      box('wood',x+side*.17,y,z,.075,1.34,.065,white);
+      box('wood',x+side*.17,y,z,.075,.065,1.08,white);
+      // Open side shutters on side walls
+      for(const sz of [-1,1]){
+        box('wood',x+side*.14,y,z+sz*.72,.055,1.34,.32,trim);
+      }
     }
     if(!chapel){
       const porch=front-1.17;
@@ -343,9 +386,8 @@ export function buildVillage(forest,photos){
         for(const lx of [-.34,.34])box('wood',u-1.95+lx,base+.19,front-.42,.09,.38,.32,0x7d5837);
         box('wood',u+1.65,base+.25,porch+.22,.56,.50,.56,0xb38a57);
         if(u===390)box('wood',u+1.65,base+.72,porch+.25,.48,.42,.48,0xa57c4a);
-        // Hanging veranda lantern right of the doorway
-        box('lamp',u+1.1,base+2.08,porch-.14,.14,.26,.14,0xffe49a);
-        box('paint',u+1.1,base+2.24,porch-.14,.22,.07,.22,0x262b30);
+        // Hanging colonial wrought-iron lantern right of the doorway
+        porchLanterns.push([u+1.1,base+1.98,porch-.14]);
       }
       // Rustic clay/plaster chimney on the blue cottage (390,115) matching 02-chegada-de-barco.
       if(u===390){
@@ -426,9 +468,8 @@ export function buildVillage(forest,photos){
     // Rubber tire fender, mooring bollard & colonial lantern post at the outer head of each pier.
     box('paint',u+1.26,.78,start+1.8,.16,.58,.58,0x272a2e);
     box('wood',u+1.02,1.22,start+1.0,.22,.56,.22,0x5f422b);
-    box('paint',u-.96,1.95,start+1.2,.14,2.10,.14,0x272d32);
-    box('lamp',u-.96,3.06,start+1.2,.24,.30,.24,0xffe494);
-    box('paint',u-.96,3.25,start+1.2,.34,.09,.34,0x22272c);
+    box('solid',u-.96,1.95,start+1.2,.20,2.20,.20,white);
+    pierLanterns.push([u-.96,1.01,start+1.2]);
   }
   // Beached painted wooden canoes resting angled on the cove sand (02-chegada-de-barco.png).
   for(const [bu,bv,bcol,byaw,bpitch] of [[394,74,0xd69b3a,.42,.06],[424,98,0x2e7588,-.34,.04],[524,127.5,0x497d56,.28,.05]]){
@@ -979,27 +1020,17 @@ export function buildVillage(forest,photos){
   buildDirtTrails();
 
   // Colonial wrought-iron street lamp posts along Rua das Canoas, the churchyard, and pier entrances.
-  function addLampPost(u,v,armSide=1,baseY=null){
-    const y0=baseY??height(u,v);
-    const iron=0x23282d,brass=0x7c623a;
-    box('paint',u,y0+.26,v,.28,.54,.28,iron);
-    box('solid',u,y0+1.45,v,.22,2.9,.22,white);
-    box('paint',u,y0+1.65,v,.13,2.55,.13,iron);
-    box('paint',u,y0+2.95,v,.20,.08,.20,brass);
-    // Horizontal colonial bracket arm reaching out over the cobblestone street
-    const lx=u+armSide*.42;
-    box('paint',u+armSide*.22,y0+3.02,v,.52,.08,.08,iron);
-    box('paint',lx,y0+3.18,v,.32,.07,.32,iron);
-    box('lamp',lx,y0+2.96,v,.22,.28,.22,0xffe69c);
-    box('paint',lx,y0+2.79,v,.20,.06,.20,iron);
-    lanternPosts.push([lx,y0+2.96,v]);
-  }
   const lampSpecs=[
     [386,105.0,0],[397,111.2,1],[411.5,116.5,-1],[424,125.0,1],[438,133.5,-1],
     [453,136.0,-1],[470,132.0,1],[486,133.0,-1],[505,135.5,-1],[526,135.2,1],
     [445.5,140.2,1],[452.5,140.2,-1],
   ];
-  for(const [lu,lv,side] of lampSpecs)addLampPost(lu,lv,side);
+  for(const [lu,lv,side] of lampSpecs){
+    const y0=height(lu,lv);
+    const dir=side===0?1:side;
+    box('solid',lu,y0+1.45,lv,.22,2.9,.22,white);
+    lanternPosts.push([lu+dir*.54,y0+3.14,lv]);
+  }
 
   // Festive colonial bunting garlands (bandeirinhas) overhead along Rua das Canoas, churchyard & piers.
   const garlandRoutes=[
@@ -1054,7 +1085,7 @@ export function buildVillage(forest,photos){
     box('paint',cu,cy+.16,cv,.57,.07,.57,0x2b3036);
   }
 
-  // Strategic warm PointLights for night illumination (kept compact in 1 Group to preserve draw-call budget).
+  // Strategic warm PointLights + colonial lanterns, bakery, chicken coop & beach campfires (1 Group = preserves 14-child test invariant!).
   const lightsGroup=new Group();
   lightsGroup.name='Luzes noturnas';
   for(const [lu,lv,lyOff,dist] of [
@@ -1092,6 +1123,9 @@ export function buildVillage(forest,photos){
       shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',islandAerialFogGLSL);
     };
   };
+  const colonialLanterns=buildColonialLanterns(lampSpecs,pierLanterns,porchLanterns,height,applyAerialFog);
+  lightsGroup.add(colonialLanterns.group);
+  const villageLife=addVillageLife(box,height,lightsGroup,nightLights,applyAerialFog);
   const batchMaterials={};
   for(const [key,b] of batches){
     const geo=new BufferGeometry();
@@ -1423,10 +1457,12 @@ export function buildVillage(forest,photos){
     const night=1-Math.max(0,Math.min(1,(sunElev+0.08)/0.38));
     if(batchMaterials.lamp)batchMaterials.lamp.emissiveIntensity=night*2.6;
     if(batchMaterials.window)batchMaterials.window.emissiveIntensity=night*0.92;
+    colonialLanterns.setNight(night);
+    villageLife.update(time,root.visible,night,range);
     const showLights=root.visible && night>0.02 && range<250;
     for(const lgt of nightLights){
       lgt.visible=showLights;
       if(showLights)lgt.intensity=night*32;
     }
-  },dispose(){root.removeFromParent();locals.dispose();sign?.material.map.dispose();release(root);}};
+  },dispose(){root.removeFromParent();locals.dispose();colonialLanterns.dispose();villageLife.dispose();sign?.material.map.dispose();release(root);}};
 }

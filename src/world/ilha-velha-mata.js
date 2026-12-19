@@ -77,18 +77,65 @@ export function model(kind,lod){
     return geo;
   }
   if(restinga){
-    const fans=lod?5:10;
-    for(let i=0;i<fans;i++){
-      const angle=i*2.399,w=0.58;
-      const r=i%3===0?0.08:0.28;
-      const cx=r*cos(angle),cz=r*sin(angle);
-      const cy=0.22+0.09*sin(i*3.1);
-      const tint=i%3===0?0xa2be74:i%2?0x84a85e:0xb4c780;
-      function edge(side,t){
-        const off=t*0.18;
-        return [cx+off*cos(angle)-side*w*sin(angle),cy+(t-0.38)*0.54,cz+off*sin(angle)+side*w*cos(angle)];
+    // True coastal beach restinga (salsa-da-praia / Ipomoea pes-caprae + low creeping dune grass):
+    // prostrate horizontal runners radiating FLAT across the sand, NOT upright bushes!
+    const runners=lod?4:7;
+    for(let i=0;i<runners;i++){
+      const ang=i*(6.283185/runners)+.35*sin(i*4.1);
+      const reach=lod?.95:1.15+.32*((i*5)%3)/2;
+      const segs=lod?3:5;
+      let px=0,py=.022,pz=0;
+      for(let s=1;s<=segs;s++){
+        const t=s/segs;
+        const bend=.22*sin(t*3.2+i*1.9);
+        const nx=cos(ang+bend)*reach*t;
+        const nz=sin(ang+bend)*reach*t;
+        const ny=.016+.035*sin(t*2.4+i)+.014*t;
+        // Thin trailing stem lying almost flush on the sand
+        const sw=.016*(1-t*.35);
+        const sx=-sin(ang+bend)*sw,sz=cos(ang+bend)*sw;
+        tri([px-sx,py,pz-sz],[nx-sx,ny,nz-sz],[nx+sx,ny,nz+sz],0x6f7f38);
+        tri([px-sx,py,pz-sz],[nx+sx,ny,nz+sz],[px+sx,py,pz+sz],0x5e6e2e);
+        // Rounded / bilobed waxy olive-yellow leaves sprouting flat along the runner
+        if(s>=1){
+          for(const side of [-1,1]){
+            if(lod && side<0 && s%2===0)continue;
+            const la=ang+bend+side*(1.05+.25*sin(s+i));
+            const leafR=.095+.035*(1-t*.45);
+            const lx=nx+cos(la)*.055,lz=nz+sin(la)*.055;
+            const ly=ny+.028+.02*cos(i+s);
+            const lTint=(i+s+side)%3===0?0x7d9c44:(i+s)%2?0x688b3a:0x8eab4e;
+            const fx=cos(la),fz=sin(la),rx=-fz,rz=fx;
+            const p0=[nx,ny+.012,nz];
+            const p1=[lx+rx*leafR*.68,ly+.016,lz+rz*leafR*.68];
+            const p2=[lx+fx*leafR*.92,ly+.004,lz+fz*leafR*.92];
+            const p3=[lx-rx*leafR*.68,ly+.016,lz-rz*leafR*.68];
+            tri(p0,p1,p2,lTint);
+            tri(p0,p2,p3,lTint,0.92);
+          }
+        }
+        // Occasional delicate pinkish-lilac salsa-da-praia blossom on LOD 0
+        if(!lod && s===segs-1 && i%2===0){
+          const bx=nx+.04*cos(ang+1.2),bz=nz+.04*sin(ang+1.2),by=ny+.075;
+          for(let p=0;p<4;p++){
+            const pa=p*1.57+i*.6;
+            const fx=cos(pa)*.048,fz=sin(pa)*.048;
+            const sx2=-sin(pa)*.032,sz2=cos(pa)*.032;
+            tri([bx,by,bz],[bx+fx+sx2,by+.025,bz+fz+sz2],[bx+fx-sx2,by+.025,bz+fz-sz2],p%2?0xd782b8:0xe59bc9);
+          }
+        }
+        px=nx;py=ny;pz=nz;
       }
-      blade(edge(-1,0),edge(-1,1),edge(1,1),edge(1,0),i%4===0?1:0,0,1,0,1,tint);
+    }
+    // Low wispy curved dune-grass shoots peeking cleanly from the crown
+    const blades=lod?4:8;
+    for(let i=0;i<blades;i++){
+      const a=i*2.399+.8,r=.04+.18*(i/blades);
+      const h=.16+.14*((i*3)%4)/3;
+      const ox=r*cos(a),oz=r*sin(a);
+      const wx=-sin(a)*.024,wz=cos(a)*.024;
+      const tx=ox+cos(a)*.19,tz=oz+sin(a)*.19;
+      tri([ox-wx,.005,oz-wz],[ox+wx,.005,oz+wz],[tx,h,tz],i%2?0x8ea854:0xa2b666);
     }
     const geo=new BufferGeometry();
     geo.setAttribute('position',new Float32BufferAttribute(points,3));
@@ -312,9 +359,9 @@ export class IslandForest{
                 tint:new Color(oh<1.2?0x7d766b:0xaba18e).multiplyScalar(.84+.26*rnd(89+k))});
             }
           }
-          if(h>.95 && rnd(88)<.70){
-            plants.push({x,z,y:this.sea+h-.08,kind:'restinga',scale:.68+.58*rnd(89),
-              angle:rnd(90)*6.283,tint:new Color().setHSL(.20+.06*rnd(91),.36,.58+.16*rnd(92))});
+          if(h>.75 && rnd(88)<.78){
+            plants.push({x,z,y:this.sea+h-.015,kind:'restinga',scale:.82+.68*rnd(89),
+              angle:rnd(90)*6.283,tint:new Color().setHSL(.20+.06*rnd(91),.38,.66+.14*rnd(92))});
           }
         }
       }
@@ -405,12 +452,15 @@ export class IslandForest{
         const lod=(kind==='grass' || kind==='restinga')?(d<24**2?0:1):(d<(kind==='palm'?38:21)**2?0:kind==='tree' && d>68**2?2:1);
         const key=kind+lod;
         const existing=this.groups.get(key);
-        if(!existing || (lod===0 && !existing.glb && obterEspecieCarregada(kind))){
+        const skipGlb = kind === 'restinga';
+        if(!existing || (!skipGlb && lod===0 && !existing.glb && obterEspecieCarregada(kind))){
           if(existing && !existing.glb){
             for(const m of (existing.meshes??[existing.mesh])){m?.removeFromParent();m?.dispose();}
             existing.geo?.dispose();
           }
-          const spec=obterGeometriaPorLod(kind,lod,model);
+          const spec = skipGlb
+            ? { parts: [{ geometria: model(kind, lod), material: null }], scaleNorm: 1, usarTint: true, procedural: true }
+            : obterGeometriaPorLod(kind,lod,model);
           this.groups.set(key,{parts:spec.parts,geo:spec.parts[0].geometria,scaleNorm:spec.scaleNorm,usarTint:spec.usarTint,glb:!spec.procedural,meshes:[],mesh:null,list:[]});
         }
         this.groups.get(key).list.push(plant);

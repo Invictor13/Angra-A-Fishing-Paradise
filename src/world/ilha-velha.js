@@ -583,6 +583,8 @@ export class IlhaVelha {
         uniform float isleSea,waterTime,waterSea,waterDay,waterGust;
         uniform sampler2D sandAtlas,siltPhoto;
         uniform sampler2D isle_sand,isle_sandNormal,isle_albedo,isle_normal,isle_arm;
+        float ivSedHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
+        float ivSedNoise(vec2 p){vec2 g=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ivSedHash(g),ivSedHash(g+vec2(1.,0.)),f.x),mix(ivSedHash(g+vec2(0.,1.)),ivSedHash(g+1.),f.x),f.y);}
       `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
         vec3 q=islandPoint;
@@ -596,19 +598,22 @@ export class IlhaVelha {
         float grit=dot(rgbStone,vec3(.3,.55,.15));
         float patches=texture2D(isle_albedo,q.xz*.032).g;
         float edge=clamp((patches-.15)*1.6+(grit-.15)*.8,-.27,.27);
-        float beach=smoothstep(.12,.84,habitat.x+edge*.56)*smoothstep(.74,.96,N.y);
+        float beach=smoothstep(.10,.82,habitat.x+edge*.56)*smoothstep(.66,.93,N.y);
         float cliff=smoothstep(.16,.78,max(habitat.y,1.-smoothstep(.64,.9,N.y))-edge)*(1.-beach);
         float plants=1.-cliff-beach;
         vec2 uvSand=q.xz*.88;
         vec3 dry=vec3(.84,.69,.46);
-        float wet=0.,ridge=0.;
+        float wet=0.,ridge=0.,sandBumpDune=0.;
         if(beach>.001){
           vec3 waterWorld=q;
-          float seaLevel=isleSea,beachBand=1.,mottling=patches;
+          float seaLevel=isleSea,beachBand=1.;
+          vec2 bedUV=q.xz+q.y*vec2(.51,.83);
+          float mottling=ivSedNoise(bedUV*.9)*.54+ivSedNoise(bedUV*3.8)*.30+ivSedNoise(bedUV*16.)*.16;
           ${beachSand}
           dry=finalBeach;
-          wet=beach*(wetSand*.75+dampHalo*.25);
-          ridge=rippleFade*cos(ripplePhase)*.13;
+          wet=beach*(wetSand*.78+dampHalo*.22);
+          ridge=rippleFade*cos(ripplePhase)*.17;
+          sandBumpDune=(sandHeight-.5)*tidalSmooth*.32;
         }
         vec3 granite=mix(vec3(grit),rgbStone,.52)*.82+vec3(.078,.070,.060);
         float wall=cliff*(1.-smoothstep(.45,.86,N.y));
@@ -628,16 +633,18 @@ export class IlhaVelha {
           clamp(.1+patches*1.7+grit*.75,0.,1.));
         vec3 surface=dry*beach+granite*cliff+scrub*plants;
         diffuseColor.rgb=mix(diffuseColor.rgb,surface,fadeNear);
-        vec2 s=texture2D(isle_sandNormal,uvSand).xy*2.-1.;
+        vec2 sA=texture2D(isle_sandNormal,uvSand).xy*2.-1.;
+        vec2 sB=texture2D(isle_sandNormal,mat2(.78,.62,-.62,.78)*q.xz*1.92+vec2(.37,.61)).xy*2.-1.;
+        vec2 s=sA*.62+sB*.38;
         vec2 a=texture2D(isle_normal,side).xy*2.-1.;
         vec2 b=texture2D(isle_normal,top).xy*2.-1.;
         vec2 c=texture2D(isle_normal,front).xy*2.-1.;
         vec3 bump=w.x*vec3(0.,a.y,a.x)+w.y*vec3(b.x,0.,b.y)+w.z*vec3(c,0.);
-        bump=bump*(cliff*.9+plants*.52)+vec3(s.x,0.,s.y)*(.62*beach-.36*wet)+vec3(.16,0.,1.)*ridge*beach;
+        bump=bump*(cliff*.9+plants*.52)+vec3(s.x,0.,s.y)*(.88*beach-.46*wet)+vec3(.18,0.,1.)*(ridge+sandBumpDune)*beach;
         normal=mat3(viewMatrix)*normalize(N+fadeNear*(bump-N*dot(N,bump)));
         vec2 arm=texture2D(isle_arm,top).rg;
         diffuseColor.rgb*=1.-fadeNear*cliff*.45*(1.-arm.r);
-        roughnessFactor=mix(1.,.91-.66*wet+cliff*(mix(arm.g,.29,wash)-.91),fadeNear);
+        roughnessFactor=mix(1.,.89-.71*wet+cliff*(mix(arm.g,.29,wash)-.89),fadeNear);
       `);
     };
   }
